@@ -25,6 +25,7 @@ await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>/导入
 out.openSettings = await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.title&&/设置|Settings/.test(x.title)||/^设置$/.test(x.textContent.trim()));if(!b)return false;b.click();return true;})()`); await sleep(700);
 out.stale = await ev(`(()=>{const t=document.querySelector('.settings-layout');return t?[...t.querySelectorAll('*')].filter(e=>e.children.length===0&&/暂未支持|预留|灰显/.test(e.textContent)).map(e=>e.textContent.trim()).slice(0,10):[];})()`);
 out.mayaTab = await ev(`(()=>{const b=[...document.querySelectorAll('.settings-nav button')].find(x=>/Maya/.test(x.textContent));if(!b)return false;b.click();return true;})()`); await sleep(600);
+out.apiBridge = await ev(`window.api.getMayaBridgeStatus()`); await sleep(300);
 out.enableBridge = await ev(`(()=>{const row=[...document.querySelectorAll('.settings-row')].find(r=>/双向接收|bidirectional/i.test(r.textContent));const cb=row&&row.querySelector('input[type=checkbox]');if(!cb)return 'no-row';if(!cb.checked)cb.click();return cb.checked;})()`); await sleep(1200);
 out.bridgeBefore = await ev(`(()=>{const t=document.querySelector('.settings-layout');return t?[...t.querySelectorAll('.badge,button')].map(e=>e.textContent.trim()).filter(Boolean).slice(0,12):[];})()`);
 const shotBefore = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(ROOT, 'demo/tools/out/settings-1.2.1.png'), Buffer.from(shotBefore.result.data, 'base64'));
