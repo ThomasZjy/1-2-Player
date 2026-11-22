@@ -1010,8 +1010,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           </div>
         </div>
       </div>
-      <div className="timeline-nav" title={tx("Maya 式范围条：拖两端缩放可视范围，拖中间平移；上方刻度跟随范围")}>
-        <span className="nav-bound left">{0}</span>
+      <div className="timeline-nav" title={tx("Maya 式范围条：拖两端缩放可视范围，拖中间平移；上方刻度跟随范围") + ` · ${Math.max(1, Math.round(visibleStartFrame) + 1)}–${Math.max(1, Math.round(visibleEndFrame))} / ${total}`}>
         <div className="timeline-nav-rail">
           <div className="timeline-nav-track" />
           {navWidth < 96 && (
@@ -1028,7 +1027,6 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
             <i className="timeline-nav-handle right" onPointerDown={(event) => startNavDrag(event, 'right')} />
           </div>
         </div>
-        <span className="nav-bound right">{total}</span>
       </div>
       {audioHint && (
         <div className="audio-hint" style={{ left: audioHint.x, top: audioHint.y }}>{audioHint.text}</div>

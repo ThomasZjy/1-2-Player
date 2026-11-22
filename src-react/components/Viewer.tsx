@@ -5,7 +5,6 @@ import { setAudioMeterLevel } from '../lib/audioMeter';
 import FbxLayer from './FbxLayer';
 import PerfOverlay from './PerfOverlay';
 import PaintOverlay from './PaintOverlay';
-import MontageEditor from './MontageEditor';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import { cropSize, timelineDuration } from '../lib/timeline';
 import { comboLabel } from '../lib/shortcuts';
@@ -21,6 +20,7 @@ interface Props {
   shortcuts: Record<string, string>;
   doubleClickSeekSeconds: number;
   showStats?: boolean;
+  onHideStats?: () => void;
   annotationDuration?: number;
 }
 
@@ -108,7 +108,7 @@ function constrainCornerCrop(
   };
 }
 
-export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, annotationDuration = 1 }: Props) {
+export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, annotationDuration = 1 }: Props) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -154,8 +154,6 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [paintColor, setPaintColor] = useState('#ff4d4f');
   const [paintWidth, setPaintWidth] = useState(6);
   const addAnnotation = useEditorStore((state) => state.addAnnotation);
-  const setMontageBox = useEditorStore((state) => state.setMontageBox);
-  const [montageEdit, setMontageEdit] = useState(false);
   const undo = useEditorStore((state) => state.undo);
   const viewRef = useRef({ zoom: 1, panX: 0, panY: 0 });
   const panRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
@@ -665,8 +663,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
                 points,
               })}
             />
-            <MontageEditor project={project} view={viewRef.current} active={montageEdit} onChange={setMontageBox} />
-            {showStats && <PerfOverlay compositor={compositor} />}
+            {showStats && <PerfOverlay compositor={compositor} onClose={onHideStats} />}
             <span className="viewport-label">
               {layout > 1 || manualMainChoice ? `主 · ${mainLabelSuffix}` : tr('viewer.main')}
             </span>
@@ -767,11 +764,6 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
             {tx('画笔')}
           </button>
-          {project.montage && (
-            <button className={`mini-btn${montageEdit ? ' active' : ''}`} onClick={() => setMontageEdit((value) => !value)} title={tx("拖动宫格移动位置，拖右下角缩放")}>
-              {tx('宫格')}
-            </button>
-          )}
         </div>
 
         {paintActive && (

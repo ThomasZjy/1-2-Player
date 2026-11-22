@@ -1,4 +1,5 @@
-import type { Clip, ImageSource, MontagePreset, Project, Source, Track, VideoSource } from '../types';
+import type { Clip, ImageSource, Montage, MontagePreset, Project, Source, Track, VideoSource } from '../types';
+import { pointInPolygon, splitRect } from './montage';
 import { encode as encodePng } from 'fast-png';
 import { ImageCache } from './imageCache';
 import { activeClips, cropSize, imageFrameAt } from './timeline';
@@ -704,6 +705,102 @@ export class Compositor {
     }
   }
 
+  private async drawOneClip(
+    ctx: CanvasRenderingContext2D,
+    project: Project,
+    item: { clip: Clip; track: Project['tracks'][number] },
+    frame: number,
+    forExport: boolean,
+    playing: boolean,
+    box?: { x: number; y: number; w: number; h: number },
+  ): Promise<void> {
+    const { clip, track } = item;
+    if (clip.type === 'sequence') {
+      await this.drawSequence(ctx, project, clip, frame, forExport, playing, box);
+      return;
+    }
+    const source = this.source(project, clip);
+    if (!source) return;
+    if (source.type === 'images' && clip.type === 'images') {
+      await this.drawImages(clip, source, frame, forExport, ctx, box);
+    } else if (source.type === 'video' && clip.type === 'video') {
+      await this.drawVideo(clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, track, clip, frame), ctx, box);
+    }
+  }
+
+  private async drawMontageNew(
+    ctx: CanvasRenderingContext2D,
+    project: Project,
+    montage: Montage,
+    frame: number,
+    forExport: boolean,
+    playing: boolean,
+  ): Promise<void> {
+    const find = (id: string | null | undefined) => (id ? this.clipById(project, id) : null);
+    const active = (item: { clip: Clip } | null) => !!item && !item.clip.disabled
+      && frame >= item.clip.start && frame < item.clip.start + item.clip.duration;
+    if (montage.mode === 'single') {
+      const base = find(montage.baseClipId);
+      if (active(base)) await this.drawOneClip(ctx, project, base!, frame, forExport, playing);
+      return;
+    }
+    if (montage.mode === 'pip') {
+      const base = find(montage.baseClipId);
+      if (active(base)) await this.drawOneClip(ctx, project, base!, frame, forExport, playing);
+      const pipItem = find(montage.pip?.clipId);
+      const pip = montage.pip;
+      if (!pip || !active(pipItem)) return;
+      const x = Math.round(pip.x * this.full.width);
+      const y = Math.round(pip.y * this.full.height);
+      const w = Math.max(2, Math.round(pip.w * this.full.width));
+      const h = Math.max(2, Math.round(pip.h * this.full.height));
+      ctx.save();
+      if (pip.shadow !== false) {
+        ctx.shadowColor = 'rgba(0,0,0,.55)';
+        ctx.shadowBlur = Math.max(6, Math.round(this.full.width * 0.012));
+        ctx.shadowOffsetY = Math.max(2, Math.round(this.full.height * 0.006));
+      }
+      ctx.beginPath();
+      const radius = Math.max(0, Math.min(pip.radius || 0, Math.min(w, h) / 2));
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+      ctx.clip();
+      await this.drawOneClip(ctx, project, pipItem!, frame, forExport, playing, { x, y, w, h });
+      ctx.restore();
+      if (pip.border !== false) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,.85)';
+        ctx.lineWidth = Math.max(2, Math.round(this.full.width * 0.002));
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+      }
+      return;
+    }
+    const polys = splitRect(montage.lines || []);
+    const regions = montage.regions || [];
+    for (let index = 0; index < polys.length; index += 1) {
+      const poly = polys[index];
+      const region = regions.find((item) => pointInPolygon(item.anchor, poly)) || regions[index];
+      const item = find(region?.clipId);
+      if (!active(item)) continue;
+      ctx.save();
+      ctx.beginPath();
+      poly.forEach((point, i) => {
+        const px = point.x * this.full.width;
+        const py = point.y * this.full.height;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.clip();
+      await this.drawOneClip(ctx, project, item!, frame, forExport, playing);
+      ctx.restore();
+    }
+  }
+
   async renderFull(project: Project, frame: number, forExport: boolean, playing: boolean, transparent = false, includeAnnotations = true): Promise<HTMLCanvasElement> {
     this.prepare(project);
     const frameChanged = !forExport && frame !== this.lastPreviewFrame;
@@ -717,11 +814,24 @@ export class Compositor {
     }
     const active = activeClips(project.tracks, frame);
     const montage = project.montage;
-    const montageItems = montage
-      ? montage.slots.map((clipId) => (clipId ? this.clipById(project, clipId) : null))
+    const legacyMontage = !!montage && !montage.mode;
+    const montageItems = legacyMontage && montage
+      ? (montage.slots || []).map((clipId) => (clipId ? this.clipById(project, clipId) : null))
       : [];
-    const montageActive = montageItems.filter((item): item is { clip: Clip; track: Project['tracks'][number] } =>
+    const newMontageItems: { clip: Clip; track: Project['tracks'][number] }[] = [];
+    if (montage?.mode) {
+      const ids = new Set<string>();
+      if (montage.baseClipId) ids.add(montage.baseClipId);
+      if (montage.pip?.clipId) ids.add(montage.pip.clipId);
+      for (const region of montage.regions || []) if (region.clipId) ids.add(region.clipId);
+      for (const id of ids) {
+        const item = this.clipById(project, id);
+        if (item) newMontageItems.push(item);
+      }
+    }
+    const activeMontageItems = (items: typeof montageItems) => items.filter((item): item is { clip: Clip; track: Project['tracks'][number] } =>
       !!item && !item.clip.disabled && frame >= item.clip.start && frame < item.clip.start + item.clip.duration);
+    const montageActive = legacyMontage ? activeMontageItems(montageItems) : activeMontageItems(newMontageItems);
     const useMontage = !!montage;
     const renderItems = useMontage ? montageActive : active;
     let videoPending = false;
@@ -747,7 +857,9 @@ export class Compositor {
       ctx.fillStyle = this.background;
       ctx.fillRect(0, 0, this.full.width, this.full.height);
     }
-    if (useMontage && montage && montage.preset === 'radial') {
+    if (useMontage && montage && montage.mode) {
+      await this.drawMontageNew(ctx, project, montage, frame, forExport, playing);
+    } else if (useMontage && montage && montage.preset === 'radial') {
       const cx = this.full.width / 2;
       const cy = this.full.height / 2;
       const corners = [
@@ -764,13 +876,7 @@ export class Compositor {
         ctx.lineTo(corners[(index + 1) % 4].x, corners[(index + 1) % 4].y);
         ctx.closePath();
         ctx.clip();
-        if (item.clip.type === 'sequence') {
-          await this.drawSequence(ctx, project, item.clip, frame, forExport, playing);
-        } else {
-          const source = this.source(project, item.clip);
-          if (source?.type === 'images' && item.clip.type === 'images') await this.drawImages(item.clip, source, frame, forExport, ctx);
-          else if (source?.type === 'video' && item.clip.type === 'video') await this.drawVideo(item.clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, frame), ctx);
-        }
+        await this.drawOneClip(ctx, project, item, frame, forExport, playing);
         ctx.restore();
       }
       ctx.save();
@@ -784,9 +890,11 @@ export class Compositor {
       }
       ctx.restore();
     } else if (useMontage && montage) {
-      const boxes = montageBoxes(montage.preset, this.full.width, this.full.height, montage.boxes);
+      const preset = (montage.preset || '2x2') as MontagePreset;
+      const slots = montage.slots || [];
+      const boxes = montageBoxes(preset, this.full.width, this.full.height, montage.boxes);
       // 中心+四周：先画四角小格，再画中心大格，重叠区域由中心覆盖。
-      const order = montage.preset === 'center' ? [1, 2, 3, 4, 0] : boxes.map((_, index) => index);
+      const order = preset === 'center' ? [1, 2, 3, 4, 0] : boxes.map((_, index) => index);
       for (const index of order) {
         const item = montageItems[index];
         if (!item || !montageActive.includes(item)) continue;
@@ -804,6 +912,7 @@ export class Compositor {
           await this.drawVideo(item.clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, frame), ctx, box);
         }
       }
+      void slots;
     } else {
       for (const item of active) {
         if (item.clip.type === 'sequence') {

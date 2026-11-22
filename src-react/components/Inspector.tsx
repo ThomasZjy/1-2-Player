@@ -134,6 +134,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const setMontage = useEditorStore((state) => state.setMontage);
   const setMontageBox = useEditorStore((state) => state.setMontageBox);
   const setMontageSlot = useEditorStore((state) => state.setMontageSlot);
+  const setMontageConfig = useEditorStore((state) => state.setMontageConfig);
   const nestClips = useEditorStore((state) => state.nestClips);
   const selectedSequence = selected?.type === 'sequence'
     ? (project.sequences || []).find((sequence) => sequence.id === selected.sequenceId)
@@ -181,7 +182,30 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const montageDef = project.montage ? MONTAGE_PRESETS.find((item) => item.value === project.montage?.preset) : null;
   const montageClipOptions = project.tracks
     .filter((track) => track.type === 'video')
-    .flatMap((track) => track.clips.filter((clip) => clip.type !== 'fbx').map((clip) => ({ id: clip.id, name: `${track.name} · ${clip.name}` })));
+    .flatMap((track) => track.clips.filter((clip) => clip.type !== 'fbx').map((clip) => {
+      const item = project.sources.find((candidate) => candidate.id === clip.sourceId);
+      const thumbUrl = item && item.type === 'images'
+        ? ((item.assets[0]?.path ? `file:///${item.assets[0].path.replace(/\\/g, '/')}` : '') || item.assets[0]?.thumbUrl || item.assets[0]?.originalUrl || '')
+        : (item && 'thumbUrl' in item ? (item.thumbUrl || (item as { path?: string }).path || '') : '');
+      return {
+        id: clip.id,
+        name: `${track.name} · ${clip.name}`,
+        type: (clip.type === 'sequence' ? 'sequence' : clip.type === 'video' ? 'video' : 'images') as 'video' | 'images' | 'sequence',
+        start: clip.start,
+        duration: clip.duration,
+        thumbUrl,
+      };
+    }));
+  const openMontageWindow = () => {
+    void window.api?.p1.openMontageWindow({
+      projectName: project.name,
+      width: project.width,
+      height: project.height,
+      fps: project.fpsValue || 24,
+      montage: project.montage || null,
+      clips: montageClipOptions,
+    });
+  };
   const [bulkHold, setBulkHold] = useState(3);
   const [csvMessage, setCsvMessage] = useState('');
   const [checkedFrames, setCheckedFrames] = useState<number[]>([]);
@@ -580,68 +604,24 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
           {tx("多画面拼接")} <span className="tag-p1">{tx("输出")}</span>
         </h2>
         <div className="field-row">
-          <span>{tx("布局")}</span>
-          <select
-            className="ratio-select"
-            value={project.montage?.preset ?? ''}
-            title={tx("开启后，预览与导出都按格子拼接，不再按轨道顺序叠加")}
-            onChange={(event) => setMontage((event.target.value || null) as MontagePreset | null)}
-          >
-            <option value="">{tx("关闭（按轨道叠加）")}</option>
-            {MONTAGE_PRESETS.map((item) => <option key={item.value} value={item.value}>{tx(item.label)}</option>)}
-          </select>
+          <span>{tx("当前构图")}</span>
+          <span className="muted small">
+            {project.montage?.mode === 'split'
+              ? tx('自由分割') + ` · ${project.montage.lines?.length || 0} 条线`
+              : project.montage?.mode === 'pip'
+                ? tx('画中画')
+                : project.montage?.mode === 'single'
+                  ? tx('单画面')
+                  : project.montage
+                    ? tx('旧版预设布局')
+                    : tx('关闭（按轨道叠加）')}
+          </span>
         </div>
-        {project.montage && montageDef && (
-          <div className="montage-slots">
-            {project.montage.slots.map((slot, index) => (
-              <div className="field-row" key={`${project.montage?.preset}-${index}`}>
-                <span>{tx(montageDef.slots[index] ?? `格子 ${index + 1}`)}</span>
-                <select
-                  className="ratio-select"
-                  value={slot ?? ''}
-                  onChange={(event) => setMontageSlot(index, event.target.value || null)}
-                >
-                  <option value="">{tx("留空")}</option>
-                  {montageClipOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </div>
-            ))}
-            {project.montage.preset !== 'radial' && (
-              <div className="montage-fine">
-                <span className="muted small">{tx('宫格位置（画面内可直接拖动/缩放）')}</span>
-                {project.montage.slots.map((slot, index) => {
-                  const box = montageBoxes(project.montage!.preset, project.width, project.height, project.montage!.boxes)[index]
-                    ?? { x: 0, y: 0, w: 0, h: 0 };
-                  const setField = (key: 'x' | 'y' | 'w' | 'h', value: number) => {
-                    const base = { x: box.x / project.width, y: box.y / project.height, w: box.w / project.width, h: box.h / project.height };
-                    const next = { ...base, [key]: Math.max(0, Math.min(1, value / 100)) };
-                    next.w = Math.max(0.05, next.w);
-                    next.h = Math.max(0.05, next.h);
-                    next.x = Math.min(next.x, 1 - next.w);
-                    next.y = Math.min(next.y, 1 - next.h);
-                    setMontageBox(index, next);
-                  };
-                  return (
-                    <div className="montage-fine-row" key={`box-${index}`}>
-                      <span>{tx(montageDef.slots[index] ?? `格子 ${index + 1}`)}</span>
-                      {([['x', 'X'], ['y', 'Y'], ['w', 'W'], ['h', 'H']] as const).map(([key, label]) => (
-                        <label key={key}>
-                          {label}
-                          <input
-                            type="number" min={0} max={100} step={1}
-                            value={Math.round((key === 'x' ? box.x / project.width : key === 'y' ? box.y / project.height : key === 'w' ? box.w / project.width : box.h / project.height) * 100)}
-                            onChange={(event) => setField(key, Number(event.target.value))}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+        <button className="mini-btn" onClick={openMontageWindow}>{tx("编辑构图…")}</button>
+        {project.montage && !project.montage.mode && (
+          <p className="muted small">{tx("旧版预设布局仍可预览/导出；点“编辑构图”可重建为自由分割或画中画。")}</p>
         )}
-        <p className="muted small">{tx("多画面会覆盖普通轨道叠加：每个格子绑定一个片段，片段只在自身时间范围内出现；格子内仍沿用片段自己的 Crop、对齐与不透明度。转场暂不参与拼接。")}</p>
+        <p className="muted small">{tx("在独立窗口中用直线把画面切开，或使用画中画；每个区域绑定一个片段，预览和导出共用同一套构图。")}</p>
       </section>
 
       <section>

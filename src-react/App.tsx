@@ -61,6 +61,7 @@ export default function App() {
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
   const setClipCrop = useEditorStore((state) => state.setClipCrop);
+  const setMontageConfig = useEditorStore((state) => state.setMontageConfig);
   const importPsdLayers = useEditorStore((state) => state.importPsdLayers);
   const playing = useEditorStore((state) => state.playing);
   const playbackRate = useEditorStore((state) => state.playbackRate);
@@ -98,6 +99,13 @@ export default function App() {
   const [annotationDuration, setAnnotationDuration] = useState(1);
   const importPsdRef = useRef<(filePath?: string) => void>(() => {});
   const [showStats, setShowStats] = useState(false);
+  const toggleStats = (next: boolean) => {
+    setShowStats(next);
+    void window.api?.getSettings().then((current) => {
+      if (!current) return;
+      void window.api?.updateSettings({ ...current, performance: { ...current.performance, showStats: next } });
+    });
+  };
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('load');
   const [busyText, setBusyText] = useState('');
   const [toast, setToast] = useState<{ text: string; type?: 'ok' | 'error' } | null>(null);
@@ -381,6 +389,10 @@ export default function App() {
       const data = payload as { clipId?: string; crop?: CropRect };
       if (data.clipId && data.crop) setClipCrop(data.clipId, data.crop);
     });
+    const offMontage = window.api.on('p1:montage-apply', (payload) => {
+      setMontageConfig((payload || null) as import('./types').Montage | null);
+      notify('多画面构图已应用');
+    });
     const offPsd = window.api.on('p1:open-psd', (payload) => {
       if (typeof payload === 'string' && payload) importPsdRef.current(payload);
     });
@@ -393,9 +405,10 @@ export default function App() {
       offMayaBridge();
       offMayaFrame();
       offCrop();
+      offMontage();
       offPsd();
     };
-  }, [notify, updateSource, setClipCrop]);
+  }, [notify, updateSource, setClipCrop, setMontageConfig]);
 
   // 设置与 Maya 状态。
   useEffect(() => {
@@ -1014,6 +1027,7 @@ export default function App() {
             <span className="muted small">{Math.round(uiScale * 100)}%</span>
           </div>
           <button className="mini-btn" onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>{tr('app.settings')}</button>
+          <button className={`mini-btn${showStats ? ' active' : ''}`} title={tx("显示/隐藏性能信息")} onClick={() => toggleStats(!showStats)}>{tx("性能")}</button>
           <button
             className={`mini-btn${showTimeline ? ' active' : ''}`}
             title={tx(showTimeline ? '收起时间线' : '展开时间线')}
@@ -1077,6 +1091,7 @@ export default function App() {
           shortcuts={shortcuts}
           doubleClickSeekSeconds={doubleClickSeekSeconds}
           showStats={showStats}
+          onHideStats={() => toggleStats(false)}
         />
         {showInspector && (
           <>

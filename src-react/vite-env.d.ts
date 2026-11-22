@@ -38,6 +38,9 @@ interface P1Api {
   cropPreview(payload: { clipId: string; crop: import('./types').CropRect }): void;
   applyCropWindow(payload: { clipId: string; crop: import('./types').CropRect }): void;
   cancelCropWindow(): void;
+  openMontageWindow(payload: import('./types').MontageWindowPayload): Promise<{ ok: boolean; reused?: boolean }>;
+  applyMontageWindow(payload: import('./types').Montage): void;
+  cancelMontageWindow(): void;
 }
 
 declare global {

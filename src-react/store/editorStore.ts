@@ -94,6 +94,7 @@ interface EditorState {
   setMontage: (preset: import('../types').MontagePreset | null) => void;
   setMontageSlot: (index: number, clipId: string | null) => void;
   setMontageBox: (index: number, box: { x: number; y: number; w: number; h: number } | null) => void;
+  setMontageConfig: (montage: import('../types').Montage | null) => void;
   addAnnotation: (annotation: Omit<import('../types').Annotation, 'id'>) => string;
   updateAnnotation: (id: string, patch: Partial<Omit<import('../types').Annotation, 'id'>>) => void;
   removeAnnotation: (id: string) => void;
@@ -270,7 +271,39 @@ export function normalizeProject(project: Project): Project {
       .filter((item) => item.points.length > 0)
       .sort((a, b) => a.frame - b.frame),
     montage: project.montage
-      ? {
+      ? project.montage.mode
+        ? {
+            mode: project.montage.mode,
+            baseClipId: project.montage.baseClipId || null,
+            lines: (project.montage.lines || []).slice(0, 4).map((line) => ({
+              id: String(line.id || ''),
+              x1: Math.max(0, Math.min(1, Number(line.x1) || 0)),
+              y1: Math.max(0, Math.min(1, Number(line.y1) || 0)),
+              x2: Math.max(0, Math.min(1, Number(line.x2) || 0)),
+              y2: Math.max(0, Math.min(1, Number(line.y2) || 0)),
+            })),
+            regions: (project.montage.regions || []).map((region) => ({
+              id: String(region.id || ''),
+              clipId: region.clipId || null,
+              anchor: {
+                x: Math.max(0, Math.min(1, Number(region.anchor?.x) || 0.5)),
+                y: Math.max(0, Math.min(1, Number(region.anchor?.y) || 0.5)),
+              },
+            })),
+            pip: project.montage.pip
+              ? {
+                  clipId: project.montage.pip.clipId || null,
+                  x: Math.max(0, Math.min(1, Number(project.montage.pip.x) || 0)),
+                  y: Math.max(0, Math.min(1, Number(project.montage.pip.y) || 0)),
+                  w: Math.max(0.05, Math.min(1, Number(project.montage.pip.w) || 0.28)),
+                  h: Math.max(0.05, Math.min(1, Number(project.montage.pip.h) || 0.28)),
+                  radius: Math.max(0, Math.min(64, Number(project.montage.pip.radius) || 0)),
+                  border: project.montage.pip.border !== false,
+                  shadow: project.montage.pip.shadow !== false,
+                }
+              : undefined,
+          }
+        : {
           ...project.montage,
           boxes: project.montage.boxes?.map((box) => (
             box
@@ -316,7 +349,19 @@ function cleanupOrphans(project: Project): Project {
       return id && clipIds.has(id) ? id : null;
     }),
     montage: project.montage
-      ? { ...project.montage, slots: project.montage.slots.map((id) => (id && clipIds.has(id) ? id : null)) }
+      ? project.montage.mode
+        ? {
+            ...project.montage,
+            baseClipId: project.montage.baseClipId && clipIds.has(project.montage.baseClipId) ? project.montage.baseClipId : null,
+            regions: (project.montage.regions || []).map((region) => ({
+              ...region,
+              clipId: region.clipId && clipIds.has(region.clipId) ? region.clipId : null,
+            })),
+            pip: project.montage.pip
+              ? { ...project.montage.pip, clipId: project.montage.pip.clipId && clipIds.has(project.montage.pip.clipId) ? project.montage.pip.clipId : null }
+              : undefined,
+          }
+        : { ...project.montage, slots: (project.montage.slots || []).map((id) => (id && clipIds.has(id) ? id : null)) }
       : undefined,
     sequences: (project.sequences || []).filter((sequence) =>
       project.tracks.some((track) => track.clips.some((clip) => clip.type === 'sequence' && clip.sequenceId === sequence.id)),
@@ -737,14 +782,14 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     }),
     setMontageSlot: (index, clipId) => set((state) => {
       if (!state.project.montage) return {};
-      const slots = state.project.montage.slots.slice();
+      const slots = (state.project.montage.slots || []).slice();
       slots[Math.max(0, Math.min(slots.length - 1, index))] = clipId;
       return { project: { ...state.project, montage: { ...state.project.montage, slots } } };
     }),
     setMontageBox: (index, box) => set((state) => {
       if (!state.project.montage) return {};
       const boxes = (state.project.montage.boxes || []).slice();
-      while (boxes.length < state.project.montage.slots.length) boxes.push(null);
+      while (boxes.length < (state.project.montage.slots || []).length) boxes.push(null);
       boxes[Math.max(0, Math.min(boxes.length - 1, index))] = box
         ? {
             x: Math.max(0, Math.min(1, box.x)),
@@ -754,6 +799,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           }
         : null;
       return { project: { ...state.project, montage: { ...state.project.montage, boxes } } };
+    }),
+    setMontageConfig: (montage) => set((state) => {
+      if (!montage) return { project: { ...state.project, montage: undefined } };
+      return { project: { ...state.project, montage } };
     }),
     addAnnotation: (annotation) => {
       const id = makeId('anno');

@@ -3,7 +3,7 @@ import type { Compositor } from '../lib/compositor';
 import { readPerfStats, type PerfSnapshot } from '../lib/perfStats';
 import { useEditorStore } from '../store/editorStore';
 
-export default function PerfOverlay({ compositor }: { compositor: Compositor }) {
+export default function PerfOverlay({ compositor, onClose }: { compositor: Compositor; onClose?: () => void }) {
   const project = useEditorStore((state) => state.project);
   const playing = useEditorStore((state) => state.playing);
   const [snap, setSnap] = useState<PerfSnapshot>(() => readPerfStats(24));
@@ -19,6 +19,7 @@ export default function PerfOverlay({ compositor }: { compositor: Compositor }) 
   const heap = memory ? Math.round(memory.usedJSHeapSize / 1048576) : null;
   return (
     <div className="perf-panel">
+      {onClose && <button type="button" className="perf-close" title="关闭性能面板" onClick={onClose}>×</button>}
       <div className="perf-row"><span>FPS</span><b>{playing && !snap.idle ? snap.fps.toFixed(1) : '—'}</b></div>
       <div className="perf-row"><span>Frame p50 / p95</span><b>{snap.p50.toFixed(1)} / {snap.p95.toFixed(1)} ms</b></div>
       <div className="perf-row"><span>Max</span><b>{snap.max.toFixed(1)} ms</b></div>

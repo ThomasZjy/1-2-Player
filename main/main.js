@@ -116,6 +116,7 @@ function resolveExportDir() {
 
 let mainWindow = null;
 let cropWindow = null;
+let montageWindow = null;
 
 // 裁剪窗口的位置/尺寸记忆：保存在 userData 下，多屏变化时夹回可见工作区。
 function cropBoundsFile() {
@@ -538,6 +539,54 @@ function registerIpc() {
     await win.loadFile(reactEntry, { query: { crop: '1' } });
     win.webContents.send('p1:crop-payload', payload);
     return { ok: true };
+  });
+
+  ipcMain.handle('p1:openMontageWindow', async (_event, payload) => {
+    if (montageWindow && !montageWindow.isDestroyed()) {
+      montageWindow.webContents.send('p1:montage-payload', payload);
+      montageWindow.focus();
+      return { ok: true, reused: true };
+    }
+    const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
+    const placement = testWindowPlacement();
+    const win = new BrowserWindow({
+      width: 1180,
+      height: 760,
+      minWidth: 900,
+      minHeight: 600,
+      ...(placement || {}),
+      title: '多画面构图 · ' + (payload && payload.projectName ? payload.projectName : ''),
+      backgroundColor: '#15171b',
+      show: false,
+      frame: true,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        preload: path.join(__dirname, 'preload.js'),
+      },
+    });
+    montageWindow = win;
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => { if (montageWindow === win) montageWindow = null; });
+    win.webContents.on('console-message', (event) => {
+      if (process.env.PT_DEBUG) console.log('[montage-renderer]', event.message || '');
+    });
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith('file://')) event.preventDefault();
+    });
+    await win.loadFile(reactEntry, { query: { montage: '1' } });
+    setTimeout(() => { if (!win.isDestroyed()) win.webContents.send('p1:montage-payload', payload); }, 250);
+    return { ok: true };
+  });
+
+  ipcMain.on('p1:montage-apply', (_event, payload) => {
+    send('p1:montage-apply', payload);
+    if (montageWindow && !montageWindow.isDestroyed()) montageWindow.close();
+  });
+  ipcMain.on('p1:montage-cancel', () => {
+    if (montageWindow && !montageWindow.isDestroyed()) montageWindow.close();
   });
 
   ipcMain.on('p1:crop-preview', (_event, payload) => send('p1:crop-preview', payload));
