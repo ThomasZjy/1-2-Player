@@ -1,0 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+const HOME = "C:/Users/zhang/.dsh";
+const file = path.join(HOME, "sessions", "--D-dsh-bin-playbacktool--", process.argv[2], "session.v4.jsonl.zstd");
+const buf = fs.readFileSync(file);
+const MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
+const cuts = [];
+for (let i = 0; i + 4 <= buf.length; i++) if (MAGIC.every((m, k) => buf[i + k] === m)) cuts.push(i);
+cuts.push(buf.length);
+const out = [];
+for (let i = 0; i < cuts.length - 1; i++) out.push(...zlib.zstdDecompressSync(buf.subarray(cuts[i], cuts[i + 1])).toString("utf8").split("\n").filter(Boolean));
+const recs = out.map((l) => JSON.parse(l));
+const bad = recs.filter((r) => /error|retry/i.test(r.type) && (r.type === "turn/end" || r.type === "llm/retry"));
+for (const r of bad.slice(-8)) console.log(JSON.stringify(r).slice(0, 400));
+console.log("--- tail types ---");
+for (const r of recs.slice(-12)) console.log(r.type, JSON.stringify(r.data ?? "").slice(0, 160));

@@ -1,0 +1,917 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { pathToFileURL } = require('node:url');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const markerCsv = require('../shared/markerCsv');
+
+const settingsStore = require('./settings');
+const media = require('./media');
+const sequences = require('./sequences');
+const proxy = require('./proxy');
+const exporter = require('./exporter');
+const ffmpeg = require('./ffmpeg');
+const cache = require('./cache');
+const p1 = require('./p1');
+const logger = require('./logger');
+const plugins = require('./plugins');
+const { MayaClient } = require('./maya');
+const { MayaBridge } = require('./mayaBridge');
+
+process.on('uncaughtException', (error) => {
+  try {
+    logger.error('main.uncaughtException', error, { phase: 'main' });
+    console.error('[main uncaught]', error);
+  } catch {}
+});
+
+process.on('unhandledRejection', (reason) => {
+  try {
+    const error = reason instanceof Error ? reason : new Error(String(reason));
+    logger.error('main.unhandledRejection', error, { phase: 'main' });
+    console.error('[main unhandledRejection]', error);
+  } catch {}
+});
+
+media.registerScheme();
+
+app.setName('1-2-Player');
+
+function isWritableDirectory(dir, deep = false) {
+  if (!dir) return false;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.12player-write-test-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(probe, 'ok', 'utf8');
+    fs.unlinkSync(probe);
+    if (deep) {
+      for (const sub of ['cache', 'logs']) {
+        const subdir = path.join(dir, sub);
+        fs.mkdirSync(subdir, { recursive: true });
+        const child = path.join(subdir, `.12player-write-test-${process.pid}-${Date.now()}`);
+        fs.writeFileSync(child, 'ok', 'utf8');
+        fs.unlinkSync(child);
+      }
+      const cacheProbe = path.join(dir, 'cache', `.probe-dir-${process.pid}-${Date.now()}`);
+      fs.mkdirSync(cacheProbe);
+      fs.rmdirSync(cacheProbe);
+    }
+    return true;
+  } catch (error) {
+    if (process.env.PT_DEBUG_USERDATA) console.error('[userData probe]', dir, error && error.code, error && error.message);
+    return false;
+  }
+}
+
+function portableUserData() {
+  const exeDir = path.dirname(process.execPath);
+  const marker = path.join(exeDir, 'portable.txt');
+  const enabled = process.argv.includes('--portable') || fs.existsSync(marker);
+  if (!enabled) return null;
+  return path.join(exeDir, 'data');
+}
+
+function chooseUserData() {
+  const candidates = [];
+  if (process.env.PT_USER_DATA) candidates.push(path.resolve(process.env.PT_USER_DATA));
+  const portable = portableUserData();
+  if (portable) candidates.push(portable);
+  candidates.push(app.getPath('userData'));
+  // 受限/沙箱进程下，工作区通常带有可写标签；优先于程序目录，避免 FFmpeg 子进程无法写入。
+  candidates.push(path.join(process.cwd(), '.user-data'));
+  candidates.push(path.join(path.dirname(process.execPath), 'user-data'));
+  try { candidates.push(path.join(app.getPath('temp'), '1-2-Player')); } catch {}
+  const seen = new Set();
+  for (const candidate of candidates) {
+    if (!candidate || seen.has(candidate)) continue;
+    seen.add(candidate);
+    if (isWritableDirectory(candidate, true)) {
+      app.setPath('userData', candidate);
+      console.log('[userData]', candidate);
+      return candidate;
+    }
+    console.warn('[userData] not writable:', candidate);
+  }
+  const fallback = app.getPath('userData');
+  console.error('[userData] no writable candidate, using', fallback);
+  return fallback;
+}
+
+chooseUserData();
+if (process.platform === 'win32') app.setAppUserModelId('com.1-2-player.app');
+
+function resolveExportDir() {
+  const settings = settingsStore.get();
+  const fallback = path.join(app.getPath('userData'), 'exports');
+  const candidates = [settings.export.lastDir, app.getPath('videos'), app.getPath('pictures'), fallback];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    if (isWritableDirectory(candidate)) return candidate;
+  }
+  fs.mkdirSync(fallback, { recursive: true });
+  return fallback;
+}
+
+let mainWindow = null;
+let cropWindow = null;
+
+// 裁剪窗口的位置/尺寸记忆：保存在 userData 下，多屏变化时夹回可见工作区。
+function cropBoundsFile() {
+  return path.join(app.getPath('userData'), 'crop-window.json');
+}
+
+function fitCropBounds(bounds) {
+  if (!bounds || typeof bounds !== 'object') return null;
+  const width = Math.max(760, Math.min(4000, Math.round(Number(bounds.width) || 1080)));
+  const height = Math.max(480, Math.min(3000, Math.round(Number(bounds.height) || 700)));
+  const x = Math.round(Number(bounds.x));
+  const y = Math.round(Number(bounds.y));
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const { screen } = require('electron');
+  const visible = screen.getAllDisplays().some((display) => {
+    const area = display.workArea;
+    return x < area.x + area.width && x + width > area.x && y < area.y + area.height && y + height > area.y;
+  });
+  return visible ? { x, y, width, height } : null;
+}
+
+function readCropBounds() {
+  try {
+    return fitCropBounds(JSON.parse(fs.readFileSync(cropBoundsFile(), 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+function writeCropBounds(bounds) {
+  try {
+    fs.writeFileSync(cropBoundsFile(), JSON.stringify(bounds), 'utf8');
+  } catch (error) {
+    if (process.env.PT_DEBUG) console.log('[crop-window] 保存位置失败', error.message);
+  }
+}
+let maya = null;
+let mayaBridge = null;
+let lastMayaInbound = 0;
+
+function send(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function formatDiagnostic(info) {
+  const lines = [info.message || '未知错误'];
+  if (info.code) lines.push('错误码：' + info.code);
+  if (info.stderr) lines.push('FFmpeg stderr：\n' + info.stderr);
+  if (info.args) lines.push('FFmpeg 参数：\n' + info.args.join(' '));
+  lines.push('日志文件：' + info.logPath);
+  return lines.join('\n\n');
+}
+
+// 自动化测试窗口位置：默认在带 --remote-debugging-port 的测试启动时移到屏幕外，
+// 避免弹窗打扰正在工作的显示器；PT_TEST_WINDOW=secondary 时放到副屏。
+function testWindowPlacement() {
+  const mode = process.env.PT_TEST_WINDOW
+    || (process.argv.some((arg) => String(arg).startsWith('--remote-debugging-port')) ? 'offscreen' : '');
+  if (mode === 'actual') return null;
+  if (mode === 'offscreen') return { x: -4000, y: -4000 };
+  if (mode === 'secondary') {
+    const { screen } = require('electron');
+    const displays = screen.getAllDisplays();
+    const primary = screen.getPrimaryDisplay();
+    const target = displays.find((display) => display.id !== primary.id) || primary;
+    return { x: target.workArea.x + 24, y: target.workArea.y + 24 };
+  }
+  return null;
+}
+
+function createWindow() {
+  const testPlacement = testWindowPlacement();
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 680,
+    ...(testPlacement || {}),
+    backgroundColor: '#15171b',
+    show: false,
+    frame: false,
+    title: '1-2-Player',
+    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+  win.once('ready-to-show', () => {
+    win.show();
+    if (process.env.PT_DEBUG) {
+      console.log('[window]', JSON.stringify({ bounds: win.getBounds(), content: win.getContentBounds() }));
+    }
+  });
+  win.webContents.on('console-message', (event) => {
+    if (process.env.PT_DEBUG) console.log('[renderer]', event.message || '');
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file://')) event.preventDefault();
+  });
+  const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
+  if (process.env.PT_REACT !== '0' && fs.existsSync(reactEntry)) {
+    win.loadFile(reactEntry);
+  } else {
+    win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  }
+
+  win.webContents.once('did-finish-load', async () => {
+    try {
+      const psdArg = process.argv.slice(1).find((arg) => /\.psd$/i.test(String(arg)) && fs.existsSync(String(arg)));
+      if (psdArg) {
+        setTimeout(() => {
+          if (!win.isDestroyed()) win.webContents.send('p1:open-psd', path.resolve(String(psdArg)));
+        }, 800);
+      }
+      if (process.env.PT_DEMO_DIR) {
+        const scan = await sequences.scan([process.env.PT_DEMO_DIR]);
+        if (scan.files.length && scan.groups.length) {
+          const group = scan.groups[0];
+          const sequence = await sequences.commit({
+            sessionId: scan.sessionId,
+            prefix: group.prefix,
+            rule: scan.rules[0],
+            hold: Number(process.env.PT_DEMO_HOLD) || 2,
+            fps: '24',
+          });
+          await win.webContents.executeJavaScript('window.__ptLoadDemo && window.__ptLoadDemo(' + JSON.stringify(sequence) + ')');
+          const internal = sequences.get(sequence.id);
+          if (internal) proxy.start(internal, settingsStore.get(), send).catch(() => {});
+        }
+      }
+      if (process.env.PT_UI_SCRIPT) {
+        await win.webContents.executeJavaScript(process.env.PT_UI_SCRIPT);
+      }
+    } catch (err) {
+      console.error('demo failed', err);
+    }
+    if (process.env.PT_SCREENSHOT) {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      try {
+        const image = await win.webContents.capturePage();
+        fs.writeFileSync(process.env.PT_SCREENSHOT, image.toPNG());
+      } catch (err) {
+        console.error('screenshot failed', err);
+      }
+      app.quit();
+    }
+  });
+  return win;
+}
+
+function windowFor(event) {
+  return BrowserWindow.fromWebContents(event.sender) || mainWindow;
+}
+
+function rememberImportPath(inputPath) {
+  try {
+    const stat = fs.statSync(inputPath);
+    const dir = stat.isDirectory() ? inputPath : path.dirname(inputPath);
+    if (!dir || !fs.existsSync(dir)) return;
+    const settings = settingsStore.get();
+    if (settings.ui.lastImportDir !== dir) {
+      settings.ui.lastImportDir = dir;
+      settingsStore.save(settings);
+    }
+  } catch {}
+}
+
+function registerIpc() {
+  ipcMain.handle('dialog:pickFolder', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '选择序列帧文件夹',
+      defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
+      properties: ['openDirectory'],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    rememberImportPath(result.filePaths[0]);
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('dialog:pickImages', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '选择序列帧图片',
+      defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff'] },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    rememberImportPath(result.filePaths[0]);
+    return result.filePaths;
+  });
+
+  ipcMain.handle('scan:paths', async (_event, paths) => {
+    if (!Array.isArray(paths) || !paths.length) throw new Error('没有收到文件');
+    const valid = paths.filter((p) => typeof p === 'string' && p.length > 0);
+    if (!valid.length) throw new Error('没有收到有效路径');
+    rememberImportPath(valid[0]);
+    return sequences.scan(valid);
+  });
+
+  ipcMain.handle('scan:analyze', async (_event, payload) => {
+    return sequences.analyze(payload.sessionId, payload.rule);
+  });
+
+  ipcMain.handle('import:commit', async (_event, payload) => {
+    const sequence = await sequences.commit(payload);
+    const settings = settingsStore.get();
+    settings.import.defaultHold = sequence.defaultHold;
+    settings.import.fps = sequence.fps;
+    settingsStore.save(settings);
+    const internal = sequences.get(sequence.id);
+    if (internal) {
+      proxy.start(internal, settings, send).catch((err) => {
+        send('proxy:error', { sequenceId: sequence.id, message: err.message || '代理生成失败' });
+      });
+    }
+    return sequence;
+  });
+
+  ipcMain.handle('proxy:cancel', async (_event, sequenceId) => {
+    proxy.cancel(sequenceId);
+    return true;
+  });
+
+  ipcMain.handle('p1:pickImageFolder', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '导入序列帧文件夹',
+      defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
+      properties: ['openDirectory'],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    rememberImportPath(result.filePaths[0]);
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('p1:pickImages', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '导入序列帧图片',
+      defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff'] },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    rememberImportPath(result.filePaths[0]);
+    return result.filePaths;
+  });
+
+  ipcMain.handle('p1:pickSingleImage', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '导入单张图片',
+      defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
+      properties: ['openFile'],
+      filters: [
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff'] },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    rememberImportPath(result.filePaths[0]);
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('p1:pickVideo', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '导入视频',
+      defaultPath: settings.ui.lastImportDir || app.getPath('videos'),
+      properties: ['openFile'],
+      filters: [
+        { name: '视频', extensions: p1.VIDEO_EXTENSIONS },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    rememberImportPath(result.filePaths[0]);
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('p1:pickFbx', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '导入 FBX 骨骼动画',
+      defaultPath: settings.ui.lastImportDir || app.getPath('documents'),
+      properties: ['openFile'],
+      filters: [
+        { name: 'FBX 模型', extensions: ['fbx'] },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    rememberImportPath(result.filePaths[0]);
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('p1:readFbx', async (_event, filePath) => {
+    const data = await fs.promises.readFile(filePath);
+    return { name: path.basename(filePath), data };
+  });
+
+  ipcMain.handle('p1:writePsdLayer', async (_event, dataUrl) => {
+    const match = /^data:image\/png;base64,(.+)$/.exec(String(dataUrl || ''));
+    if (!match) throw new Error('PSD 图层编码无效');
+    const buffer = Buffer.from(match[1], 'base64');
+    if (buffer.length > 128 * 1024 * 1024) throw new Error('PSD 图层超过 128MB');
+    const dir = path.join(app.getPath('userData'), 'psd-cache');
+    await fs.promises.mkdir(dir, { recursive: true });
+    const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 20);
+    const file = path.join(dir, hash + '.png');
+    if (!fs.existsSync(file)) await fs.promises.writeFile(file, buffer);
+    return pathToFileURL(file).href;
+  });
+
+  ipcMain.handle('p1:pickExposureCsv', async () => {
+    const fixture = process.env.PT_TEST_CSV;
+    if (fixture && fs.existsSync(fixture)) {
+      return { name: path.basename(fixture), text: await fs.promises.readFile(fixture, 'utf8') };
+    }
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '导入律表 / 曝光表 CSV',
+      defaultPath: lastImportDir || undefined,
+      properties: ['openFile'],
+      filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    const filePath = result.filePaths[0];
+    lastImportDir = path.dirname(filePath);
+    const stat = await fs.promises.stat(filePath);
+    if (stat.size > 5 * 1024 * 1024) throw new Error('CSV 超过 5MB');
+    const text = await fs.promises.readFile(filePath, 'utf8');
+    return { name: path.basename(filePath), text };
+  });
+
+  ipcMain.handle('p1:pickPsd', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '导入 PSD 分层',
+      defaultPath: settings.ui.lastImportDir || app.getPath('documents'),
+      properties: ['openFile'],
+      filters: [
+        { name: 'Photoshop 文档', extensions: ['psd'] },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    settingsStore.update({ ui: { ...settings.ui, lastImportDir: path.dirname(result.filePaths[0]) } });
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('p1:readPsd', async (_event, filePath) => {
+    const data = await fs.promises.readFile(filePath);
+    return { name: path.basename(filePath), data };
+  });
+
+  ipcMain.handle('p1:openCropWindow', async (_event, payload) => {
+    if (cropWindow && !cropWindow.isDestroyed()) {
+      cropWindow.webContents.send('p1:crop-payload', payload);
+      cropWindow.focus();
+      return { ok: true, reused: true };
+    }
+    const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
+    const cropPlacement = testWindowPlacement();
+    const savedBounds = cropPlacement ? null : readCropBounds();
+    const win = new BrowserWindow({
+      width: 1080,
+      height: 700,
+      minWidth: 760,
+      minHeight: 480,
+      ...(cropPlacement || savedBounds || {}),
+      title: '精调裁剪 · ' + (payload && payload.clip ? payload.clip.name : ''),
+      backgroundColor: '#15171b',
+      show: false,
+      frame: true,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        preload: path.join(__dirname, 'preload.js'),
+      },
+    });
+    cropWindow = win;
+    win.once('ready-to-show', () => win.show());
+    let boundsTimer = null;
+    const rememberBounds = () => {
+      if (cropPlacement || win.isDestroyed()) return;
+      writeCropBounds(win.getBounds());
+    };
+    const scheduleRemember = () => {
+      if (cropPlacement) return;
+      clearTimeout(boundsTimer);
+      boundsTimer = setTimeout(rememberBounds, 300);
+    };
+    win.on('resize', scheduleRemember);
+    win.on('move', scheduleRemember);
+    win.on('close', () => { clearTimeout(boundsTimer); rememberBounds(); });
+    win.on('closed', () => { if (cropWindow === win) cropWindow = null; });
+    win.webContents.on('console-message', (event) => {
+      if (process.env.PT_DEBUG) console.log('[crop-renderer]', event.message || '');
+    });
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith('file://')) event.preventDefault();
+    });
+    await win.loadFile(reactEntry, { query: { crop: '1' } });
+    win.webContents.send('p1:crop-payload', payload);
+    return { ok: true };
+  });
+
+  ipcMain.on('p1:crop-preview', (_event, payload) => send('p1:crop-preview', payload));
+  ipcMain.on('p1:crop-apply', (_event, payload) => {
+    send('p1:crop-apply', payload);
+    if (cropWindow && !cropWindow.isDestroyed()) cropWindow.close();
+  });
+  ipcMain.on('p1:crop-cancel', () => {
+    if (cropWindow && !cropWindow.isDestroyed()) cropWindow.close();
+  });
+
+  ipcMain.handle('p1:scanImages', async (_event, paths) => {
+    if (!Array.isArray(paths) || !paths.length) throw new Error('没有收到图片路径');
+    rememberImportPath(paths[0]);
+    return sequences.scan(paths);
+  });
+
+  ipcMain.handle('p1:analyzeImages', async (_event, payload) => {
+    return sequences.analyze(payload.sessionId, payload.rule);
+  });
+
+  ipcMain.handle('p1:saveMarkersCsv', async (event, payload) => {
+    const safe = payload || {};
+    const name = String(safe.name || '工程').replace(/[\\/:*?"<>|]/g, '_');
+    const result = await dialog.showSaveDialog(windowFor(event), {
+      title: '导出标注表',
+      defaultPath: `${name}-标注.csv`,
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+    try {
+      const csv = markerCsv.build(Array.isArray(safe.markers) ? safe.markers : [], Number(safe.fps) || 24);
+      await require('node:fs').promises.writeFile(result.filePath, csv, 'utf8');
+      return { ok: true, path: result.filePath };
+    } catch (error) {
+      return { ok: false, error: String(error && error.message ? error.message : error) };
+    }
+  });
+
+  ipcMain.handle('p1:detectNaming', async (_event, payload) => {
+    return sequences.detect(payload.sessionId, payload.mode);
+  });
+
+  ipcMain.handle('p1:commitImages', async (_event, payload) => {
+    const sequence = await p1.commitImages(payload);
+    void plugins.emit('media:import', { type: 'images', sequence });
+    return sequence;
+  });
+
+  ipcMain.handle('p1:getImageSource', async (_event, sequenceId) => {
+    const internal = sequences.get(sequenceId);
+    if (!internal) return null;
+    return p1.sourceFromSequence(sequences.publicSequence(internal));
+  });
+
+  ipcMain.handle('p1:importVideo', async (_event, filePath) => {
+    const source = await p1.importVideo(filePath);
+    void plugins.emit('media:import', { type: 'video', source });
+    return source;
+  });
+
+  ipcMain.handle('p1:importSingleImage', async (_event, filePath) => {
+    const source = await p1.importSingleImage(filePath);
+    void plugins.emit('media:import', { type: 'images', source });
+    return source;
+  });
+
+  ipcMain.handle('p1:pickAudio', async (event) => {
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '导入音频',
+      filters: [{ name: '音频', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] }],
+      properties: ['openFile'],
+    });
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
+  });
+
+  ipcMain.handle('p1:importAudio', async (_event, payload) => {
+    const source = await p1.importAudio(payload?.path, payload?.fps);
+    void plugins.emit('media:import', { type: 'audio', source });
+    return source;
+  });
+
+  ipcMain.handle('p1:waveform', async (_event, filePath) => {
+    try {
+      return { ok: true, data: await p1.waveform(filePath) };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  });
+
+  const collectCacheStats = () => {
+    const userData = app.getPath('userData');
+    const base = cache.root();
+    let videoBytes = 0;
+    try {
+      for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+        if (entry.isDirectory() && entry.name.startsWith('videos-')) {
+          videoBytes += cache.dirSize(path.join(base, entry.name));
+        }
+      }
+    } catch {}
+    const entries = [
+      { key: 'video', path: path.join(base, 'videos-*'), size: videoBytes },
+      { key: 'psd', path: path.join(userData, 'psd-cache'), size: cache.dirSize(path.join(userData, 'psd-cache')) },
+      { key: 'waveform', path: path.join(userData, 'waveforms'), size: cache.dirSize(path.join(userData, 'waveforms')) },
+      { key: 'export', path: path.join(base, 'p1-export'), size: cache.dirSize(path.join(base, 'p1-export')) },
+      { key: 'session', path: path.join(userData, 'session-cache'), size: cache.dirSize(path.join(userData, 'session-cache')) },
+    ];
+    return { base, entries, total: entries.reduce((sum, item) => sum + item.size, 0) };
+  };
+  ipcMain.handle('p1:cacheStats', () => collectCacheStats());
+  ipcMain.handle('p1:clearCache', (_event, keys) => {
+    const wanted = new Set(Array.isArray(keys) && keys.length ? keys : ['video', 'psd', 'waveform', 'export', 'session']);
+    const userData = app.getPath('userData');
+    const base = cache.root();
+    const remove = (target) => { try { fs.rmSync(target, { recursive: true, force: true }); } catch {} };
+    if (wanted.has('psd')) remove(path.join(userData, 'psd-cache'));
+    if (wanted.has('waveform')) remove(path.join(userData, 'waveforms'));
+    if (wanted.has('export')) remove(path.join(base, 'p1-export'));
+    if (wanted.has('session')) remove(path.join(userData, 'session-cache'));
+    if (wanted.has('video')) {
+      try {
+        for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+          if (entry.isDirectory() && entry.name.startsWith('videos-')) remove(path.join(base, entry.name));
+        }
+      } catch {}
+    }
+    return collectCacheStats();
+  });
+
+  ipcMain.handle('p1:separateAudio', async (_event, payload) => {
+    try {
+      const source = await p1.separateAudio(payload);
+      return { ok: true, source };
+    } catch (err) {
+      const info = logger.error('audio.separate', err, { payload });
+      return { ok: false, error: info, log: logger.tail() };
+    }
+  });
+
+  ipcMain.handle('p1:saveSession', async (_event, project) => {
+    const result = await p1.saveSession(project);
+    void plugins.emit('project:save', { project });
+    return result;
+  });
+  ipcMain.handle('p1:loadSession', async () => {
+    const result = await p1.loadSession();
+    void plugins.emit('project:load', { result });
+    return result;
+  });
+  ipcMain.handle('p1:clearSession', async () => p1.clearSession());
+
+  ipcMain.handle('p1:beginExport', async (_event, payload) => {
+    try {
+      void plugins.emit('export:before', { payload });
+      return await p1.beginFrameExport(payload);
+    } catch (err) {
+      const info = logger.error('export.begin', err, { payload });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:writeFrame', async (_event, payload) => {
+    try {
+      return p1.writeFrame(payload.jobId, payload.index, payload.buffer);
+    } catch (err) {
+      const info = logger.error('export.writeFrame', err, { jobId: payload.jobId, index: payload.index });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:finishExport', async (_event, payload) => {
+    try {
+      const result = await p1.finishFrameExport(payload.jobId, payload.count);
+      void plugins.emit('export:after', { jobId: payload.jobId, result });
+      return result;
+    } catch (err) {
+      const info = logger.error('export.finish', err, { jobId: payload.jobId, count: payload.count });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:cancelExport', async (_event, jobId) => p1.cancelFrameExport(jobId));
+
+  ipcMain.handle('logs:getRecent', async () => logger.tail());
+  ipcMain.handle('logs:open', async () => { logger.open(); return true; });
+
+  ipcMain.handle('ui:setZoom', async (event, factor) => {
+    const win = windowFor(event) || mainWindow;
+    const value = Math.max(0.8, Math.min(1.5, Number(factor) || 1));
+    if (win && !win.isDestroyed()) win.webContents.setZoomFactor(value);
+    return value;
+  });
+
+  ipcMain.handle('export:chooseMov', async (event, defaultName) => {
+    const settings = settingsStore.get();
+    const dir = resolveExportDir();
+    const result = await dialog.showSaveDialog(windowFor(event), {
+      title: '导出 H.264 MOV',
+      defaultPath: path.join(dir, defaultName || 'playback.mov'),
+      filters: [{ name: 'QuickTime 影片', extensions: ['mov'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    const chosen = path.resolve(result.filePath);
+    logger.info('export.chooseMov', { chosen });
+    settings.export.lastDir = path.dirname(chosen);
+    settingsStore.save(settings);
+    return chosen;
+  });
+
+  ipcMain.handle('export:defaultMovPath', async (_event, defaultName) => {
+    return path.join(resolveExportDir(), defaultName || 'playback.mov');
+  });
+
+  ipcMain.handle('export:defaultPngDir', async () => resolveExportDir());
+
+  ipcMain.handle('export:writableDir', async () => {
+    const dir = path.join(app.getPath('userData'), 'exports');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  });
+
+  ipcMain.handle('export:chooseDir', async (event) => {
+    const settings = settingsStore.get();
+    const result = await dialog.showOpenDialog(windowFor(event), {
+      title: '选择 PNG 序列导出目录',
+      defaultPath: resolveExportDir(),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    settings.export.lastDir = result.filePaths[0];
+    settingsStore.save(settings);
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('export:start', async (_event, payload) => {
+    return exporter.start(payload, send);
+  });
+
+  ipcMain.handle('export:cancel', async (_event, jobId) => {
+    exporter.cancel(jobId);
+    return true;
+  });
+
+  ipcMain.handle('settings:get', async () => settingsStore.get());
+
+  ipcMain.handle('settings:update', async (_event, patch) => {
+    const settings = settingsStore.update(patch || {});
+    if (maya) maya.configure(settings.maya);
+    if (mayaBridge) mayaBridge.configure(settings.maya);
+    return settings;
+  });
+
+  ipcMain.handle('maya:setFrame', async (_event, frame) => {
+    // Maya 回传帧后短时间内抑制回推，避免“播放器→Maya→播放器”循环。
+    if (Date.now() - lastMayaInbound > 250) {
+      if (maya) maya.setFrame(frame);
+      if (mayaBridge) {
+        const offset = Number(settingsStore.get().maya?.offset) || 0;
+        mayaBridge.gotoFrame(Math.round(Number(frame) || 1) + offset);
+      }
+    }
+    return true;
+  });
+
+  ipcMain.handle('maya:bridgeStatus', async () => (mayaBridge ? mayaBridge.status() : null));
+
+  ipcMain.handle('maya:reconnect', async () => {
+    if (!maya) return null;
+    const settings = settingsStore.get();
+    maya.configure(settings.maya);
+    return maya.status;
+  });
+
+  ipcMain.handle('maya:status', async () => (maya ? maya.status : null));
+
+  ipcMain.handle('app:info', async () => {
+    const settings = settingsStore.get();
+    const info = {
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      chrome: process.versions.chrome,
+      node: process.versions.node,
+      userData: app.getPath('userData'),
+      cache: cache.root(),
+      desktop: app.getPath('desktop'),
+      osVersion: typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : process.version,
+      userDataWritable: isWritableDirectory(app.getPath('userData'), true),
+      mayaDir: path.join(__dirname, '..', 'maya'),
+      ffmpegPath: ffmpeg.ffmpegPath(),
+      ffmpegVersion: null,
+      capabilities: null,
+      settings,
+    };
+    try {
+      info.ffmpegVersion = await ffmpeg.version();
+      info.capabilities = await ffmpeg.capabilities();
+    } catch (err) {
+      info.ffmpegError = err.message;
+    }
+    return info;
+  });
+
+  ipcMain.handle('window:control', async (event, action) => {
+    const win = windowFor(event);
+    if (!win) return false;
+    if (action === 'minimize') win.minimize();
+    else if (action === 'maximize') {
+      if (win.isMaximized()) win.unmaximize();
+      else win.maximize();
+    } else if (action === 'close') win.close();
+    return true;
+  });
+
+  ipcMain.handle('shell:openPath', async (_event, target) => {
+    if (typeof target !== 'string' || !target) return false;
+    await shell.openPath(target);
+    return true;
+  });
+
+  ipcMain.handle('shell:showItemInFolder', async (_event, target) => {
+    if (typeof target !== 'string' || !target) return false;
+    shell.showItemInFolder(target);
+    return true;
+  });
+}
+
+app.whenReady().then(async () => {
+  try {
+    Menu.setApplicationMenu(null);
+    media.installProtocol();
+    registerIpc();
+
+    const settings = settingsStore.get();
+    cache.cleanup(settings.performance.diskCacheMB * 1024 * 1024);
+    maya = new MayaClient((status) => {
+      send('maya:status', status);
+      void plugins.emit('maya:status', { status });
+    });
+    maya.configure(settings.maya);
+    mayaBridge = new MayaBridge(
+      (payload) => {
+        lastMayaInbound = Date.now();
+        const offset = Number(settingsStore.get().maya.offset) || 0;
+        const frame1 = Math.round(payload.frame - offset);
+        if (frame1 >= 1) send('p1:maya-frame', { frame: frame1, playing: payload.playing });
+      },
+      (status) => send('maya:bridge', status)
+    );
+    mayaBridge.configure(settings.maya);
+
+    mainWindow = createWindow();
+
+    mainWindow.webContents.once('did-finish-load', () => {
+      send('app:ready', { settings });
+    });
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+    });
+  } catch (error) {
+    try {
+      logger.error('app.ready', error, { phase: 'startup' });
+      dialog.showErrorBox('1-2-Player 启动失败', error && error.message ? error.message : String(error));
+    } catch {}
+  }
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  if (maya) maya.dispose();
+  if (mayaBridge) mayaBridge.dispose();
+  ffmpeg.cancelAll();
+  // 正常退出清理临时会话；崩溃时不会触发 before-quit，session.json 会保留用于恢复。
+  // 只清理真正使用过 P1 会话的运行，避免 P0 启动时误删 P1 的恢复快照。
+  if (p1.wasSessionActive()) p1.clearSession();
+});

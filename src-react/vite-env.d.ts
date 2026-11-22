@@ -1,0 +1,73 @@
+/// <reference types="vite/client" />
+
+import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, ScanResult } from './types';
+
+interface P1Api {
+  pickImageFolder(): Promise<string | null>;
+  pickImages(): Promise<string[] | null>;
+  pickVideo(): Promise<string | null>;
+  pickSingleImage(): Promise<string | null>;
+  pickAudio(): Promise<string | null>;
+  scanImages(paths: string[]): Promise<ScanResult>;
+  pickFbx(): Promise<string | null>;
+  readFbx(filePath: string): Promise<{ name: string; data: Uint8Array }>;
+  pickPsd(): Promise<string | null>;
+  readPsd(filePath: string): Promise<{ name: string; data: Uint8Array }>;
+  writePsdLayer(dataUrl: string): Promise<string>;
+  pickExposureCsv(): Promise<{ name: string; text: string } | null>;
+  analyzeImages(sessionId: string, rule: unknown): Promise<ScanResult>;
+  detectNaming(sessionId: string, mode: 'last' | 'secondLast' | number): Promise<ScanResult>;
+  saveMarkersCsv(payload: { name: string; fps: number; markers: { frame: number; note: string }[] }): Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
+  cacheStats(): Promise<{ base: string; entries: { key: string; path: string; size: number }[]; total: number }>;
+  clearCache(keys: string[]): Promise<{ base: string; entries: { key: string; path: string; size: number }[]; total: number }>;
+  commitImages(payload: unknown): Promise<unknown>;
+  getImageSource(sequenceId: string): Promise<unknown>;
+  importVideo(filePath: string): Promise<unknown>;
+  importSingleImage(filePath: string): Promise<unknown>;
+  importAudio(payload: { path: string; fps: number }): Promise<unknown>;
+  waveform(filePath: string): Promise<{ ok: boolean; data?: { duration: number; buckets: number; peaks: [number, number][] }; error?: string }>;
+  separateAudio(payload: unknown): Promise<unknown>;
+  saveSession(project: unknown): Promise<boolean>;
+  loadSession(): Promise<{ savedAt: number; project: unknown } | null>;
+  clearSession(): Promise<boolean>;
+  beginExport(payload: unknown): Promise<{ jobId: string }>;
+  writeFrame(jobId: string, index: number, buffer: ArrayBuffer): Promise<boolean>;
+  finishExport(jobId: string, count: number): Promise<{ outputPath: string; frames: number; expected: number }>;
+  cancelExport(jobId: string): Promise<boolean>;
+  openCropWindow(payload: import('./types').CropWindowPayload): Promise<{ ok: boolean; reused?: boolean }>;
+  cropPreview(payload: { clipId: string; crop: import('./types').CropRect }): void;
+  applyCropWindow(payload: { clipId: string; crop: import('./types').CropRect }): void;
+  cancelCropWindow(): void;
+}
+
+declare global {
+  interface Window {
+    api?: {
+      platform: string;
+      versions: { electron: string; chrome: string; node: string };
+      p1: P1Api;
+      getPathForFile(file: File): string;
+      setMayaFrame(frame: number): Promise<boolean>;
+      reconnectMaya(): Promise<MayaStatus | null>;
+      getMayaStatus(): Promise<MayaStatus | null>;
+      getMayaBridgeStatus(): Promise<MayaBridgeStatus | null>;
+      getSettings(): Promise<AppSettings>;
+      updateSettings(patch: unknown): Promise<AppSettings>;
+      getAppInfo(): Promise<AppInfo>;
+      openPath(path: string): Promise<boolean>;
+      showItemInFolder(path: string): Promise<boolean>;
+      chooseMovPath(defaultName: string): Promise<string | null>;
+      defaultMovPath(defaultName: string): Promise<string>;
+      defaultPngDir(): Promise<string>;
+      writableExportDir(): Promise<string>;
+      getRecentLog(): Promise<{ path: string; text: string; truncated: boolean }>;
+      openLog(): Promise<boolean>;
+      setZoom(factor: number): Promise<number>;
+      chooseDir(): Promise<string | null>;
+      on(channel: string, callback: (data: unknown) => void): () => void;
+      windowControl(action: string): Promise<boolean>;
+    };
+  }
+}
+
+export {};

@@ -1,0 +1,40 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+const ROOT = resolve('.').replace(/\\/g, '/'), PORT = 9413, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const cacheDir = join(process.env.APPDATA || '', '1-2-Player', 'session-cache');
+rmSync(cacheDir, { recursive: true, force: true }); mkdirSync(cacheDir, { recursive: true });
+const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+const child = spawn(join(ROOT, 'runtime/playbacktool.exe'), ['--no-sandbox', `--remote-debugging-port=${PORT}`], { cwd: ROOT, detached: true, stdio: 'ignore', env }); child.unref();
+let page = null;
+for (let i = 0; i < 80; i++) { try { const l = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); page = l.find((t) => t.type === 'page'); if (page) break; } catch {} await sleep(250); }
+const ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((res, rej) => { ws.addEventListener('open', res, { once: true }); ws.addEventListener('error', rej, { once: true }); });
+let seq = 0; const pending = new Map(); const problems = [];
+ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); } else if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails?.exception?.description || ''); });
+const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async (x) => { const r = await send('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+await send('Runtime.enable'); await sleep(3500);
+const cjk = (t) => (t.match(/[\u4e00-\u9fff]/g) || []).length;
+const out = {};
+out.switch = await ev(`(async()=>{const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+ const open=[...document.querySelectorAll('button')].find(b=>/设置|Settings|設定/.test((b.textContent||'')+' '+(b.title||''))); open?.click(); await sleep(500);
+ const tab=[...document.querySelectorAll('.settings-nav button')].find(b=>/工程|Project|プロジェクト/.test(b.textContent)); tab?.click(); await sleep(450);
+ const sel=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='en-US')); const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set; set.call(sel,'en-US'); sel.dispatchEvent(new Event('change',{bubbles:true})); await sleep(500);
+ const save=[...document.querySelectorAll('button')].find(b=>/保存设置|Save settings|設定を保存/.test(b.textContent)); save?.click(); await sleep(700); return sel.value;})()`);
+out.tabs = await ev(`(async()=>{const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+ const open=[...document.querySelectorAll('button')].find(b=>/Settings|設定/.test((b.textContent||'')+' '+(b.title||''))); open?.click(); await sleep(500);
+ const res=[]; for(const b of [...document.querySelectorAll('.settings-nav button')]){ b.click(); await sleep(300); res.push({tab:b.textContent.trim(), text:document.body.innerText}); }
+ const close=[...document.querySelectorAll('button')].find(b=>/×(Close|閉じる)/.test(b.textContent)); close?.click(); await sleep(300); return res;})()`);
+out.tabs = out.tabs.map((t) => ({ tab: t.tab, cjk: cjk(t.text), sample: [...new Set(t.text.match(/[\u4e00-\u9fff]+/g) || [])].slice(0, 40) }));
+out.export = await Promise.race([ev(`(async()=>{const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+ const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Export'); b?.click(); await sleep(700);
+ const text=document.body.innerText; const cjk=(text.match(/[\\u4e00-\\u9fff]/g)||[]).length;
+ const words=[...new Set(text.match(/[\\u4e00-\\u9fff]+/g)||[])].slice(0,60);
+ const close=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='×'); close?.click(); await sleep(250);
+ return {cjk, words};})()`), new Promise((r)=>setTimeout(()=>r({timeout:true}),15000))]);
+console.log('TABS_DONE', JSON.stringify({tabs:out.tabs, problems}).slice(0,4000));
+await send('Page.captureScreenshot', { format: 'png' }).then((r) => writeFileSync(join(ROOT, 'demo/tools/out/i18n-en-dialogs.png'), Buffer.from(r.data, 'base64')));
+out.problems = problems;
+console.log(JSON.stringify(out, null, 2));
+ws.close(); try { process.kill(-child.pid); } catch {}
+setTimeout(() => process.exit(0), 500);

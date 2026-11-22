@@ -1,0 +1,1103 @@
+import * as React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Clip, Keyframe, Track } from '../types';
+import { TRACK_HEIGHT, timelineDuration } from '../lib/timeline';
+import { canRedo, canUndo, useEditorStore } from '../store/editorStore';
+import { replaceClipMedia, separateClipAudio } from '../lib/clipActions';
+import { useT } from '../lib/i18n';
+import WaveformCanvas from './WaveformCanvas';
+import { translatePhrase } from '../lib/i18n';
+const tx = translatePhrase;
+
+type DragMode = 'move' | 'trim-left' | 'trim-right';
+
+interface DragState {
+  mode: DragMode;
+  clipId: string;
+  startX: number;
+  startY: number;
+  originalStart: number;
+  duration: number;
+  lastDelta: number;
+  lastStart: number;
+  lastTrack: string;
+  snapEdges: number[];
+  trackType: 'video' | 'audio';
+  trackId: string;
+  audioStartVolume: number;
+  audioVolumeMode: boolean;
+  el: HTMLDivElement | null;
+  previewStart: number;
+  previewTrackId: string;
+  members?: { clipId: string; start: number; duration: number; trackIndex: number; el: HTMLElement | null }[];
+  primaryIndex?: number;
+  trackDelta?: number;
+}
+
+interface Props {
+  height?: number;
+  trackHeight?: number;
+  onTrackHeightChange?: (height: number) => void;
+  onNotify?: (text: string, type?: 'ok' | 'error') => void;
+}
+
+const HEADER_WIDTH = 180;
+const RULER_HEIGHT = 28;
+const OVERSCAN_FRAMES = 120;
+const NEW_TRACK_ID = '__new-track__';
+
+function insertStartFor(clips: Clip[], movingId: string, desired: number, duration: number): number {
+  let next = Math.max(0, Math.round(desired));
+  const others = clips.filter((clip) => clip.id !== movingId).sort((a, b) => a.start - b.start);
+  for (let guard = 0; guard < others.length + 2; guard++) {
+    const hit = others.find((clip) => next < clip.start + clip.duration && next + duration > clip.start);
+    if (!hit) break;
+    next = hit.start + hit.duration;
+  }
+  return next;
+}
+const EASING_OPTIONS = [
+  ['linear', '线性'],
+  ['easeIn', '缓入'],
+  ['easeOut', '缓出'],
+  ['easeInOut', '缓入缓出'],
+  ['step', '阶梯'],
+] as const;
+
+export default function Timeline({ height, trackHeight, onTrackHeightChange, onNotify }: Props) {
+  const tr = useT();
+  const tx = translatePhrase;
+  const project = useEditorStore((state) => state.project);
+  const currentFrame = useEditorStore((state) => state.project.currentFrame);
+  const playing = useEditorStore((state) => state.playing);
+  const selectedClipId = useEditorStore((state) => state.selectedClipId);
+  const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
+  const setSelectedClips = useEditorStore((state) => state.setSelectedClips);
+  const selectedTrackId = useEditorStore((state) => state.selectedTrackId);
+  const moveClips = useEditorStore((state) => state.moveClips);
+  const zoom = useEditorStore((state) => state.zoom);
+  const timeDisplay = useEditorStore((state) => state.timeDisplay);
+  const undoable = useEditorStore(canUndo);
+  const redoable = useEditorStore(canRedo);
+  const setCurrentFrame = useEditorStore((state) => state.setCurrentFrame);
+  const setPlaying = useEditorStore((state) => state.setPlaying);
+  const setZoom = useEditorStore((state) => state.setZoom);
+  const selectClip = useEditorStore((state) => state.selectClip);
+  const selectTrack = useEditorStore((state) => state.selectTrack);
+  const moveClip = useEditorStore((state) => state.moveClip);
+  const trimClip = useEditorStore((state) => state.trimClip);
+  const splitClip = useEditorStore((state) => state.splitClip);
+  const removeClip = useEditorStore((state) => state.removeClip);
+  const toggleMute = useEditorStore((state) => state.toggleMute);
+  const toggleSolo = useEditorStore((state) => state.toggleSolo);
+  const setTrackVolume = useEditorStore((state) => state.setTrackVolume);
+  const addTrack = useEditorStore((state) => state.addTrack);
+  const removeTrack = useEditorStore((state) => state.removeTrack);
+  const undo = useEditorStore((state) => state.undo);
+  const redo = useEditorStore((state) => state.redo);
+  const endInteraction = useEditorStore((state) => state.endInteraction);
+  const setTrackHeightOf = useEditorStore((state) => state.setTrackHeightOf);
+  const resetTrackHeights = useEditorStore((state) => state.resetTrackHeights);
+  const updateKeyframe = useEditorStore((state) => state.updateKeyframe);
+  const removeKeyframe = useEditorStore((state) => state.removeKeyframe);
+  const pasteKeyframe = useEditorStore((state) => state.pasteKeyframe);
+  const copyClip = useEditorStore((state) => state.copyClip);
+  const cutClip = useEditorStore((state) => state.cutClip);
+  const pasteClip = useEditorStore((state) => state.pasteClip);
+  const clipboard = useEditorStore((state) => state.clipboard);
+  const toggleClipDisabled = useEditorStore((state) => state.toggleClipDisabled);
+  const setClipReverse = useEditorStore((state) => state.setClipReverse);
+  const setClipFreeze = useEditorStore((state) => state.setClipFreeze);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const headersRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const scrubbingRef = useRef(false);
+  const [scroll, setScroll] = useState({ left: 0, width: 1200 });
+  const [snapEnabled, setSnapEnabled] = useState(() => window.localStorage.getItem('p12.snap') !== '0');
+  const [snapFrame, setSnapFrame] = useState<number | null>(null);
+  const [kfMenu, setKfMenu] = useState<{ x: number; y: number; clipId: string; keyframeId: string } | null>(null);
+  const [clipMenu, setClipMenu] = useState<{ x: number; y: number; clipId: string } | null>(null);
+  const [laneMenu, setLaneMenu] = useState<{ x: number; y: number; frame: number; trackId: string } | null>(null);
+
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.kf-menu, .context-menu, .menu')) return;
+      setKfMenu(null);
+      setClipMenu(null);
+      setLaneMenu(null);
+      setAudioHint(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setKfMenu(null);
+        setClipMenu(null);
+        setLaneMenu(null);
+        setAudioHint(null);
+      }
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+  const [audioHint, setAudioHint] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [dragGhosts, setDragGhosts] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
+  const marqueeRef = useRef<{ x: number; y: number; base: string[]; additive: boolean; active: boolean; rect: DOMRect } | null>(null);
+  const kfClipboard = useRef<Keyframe | null>(null);
+  const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
+  const total = Math.max(1, timelineDuration(project.tracks));
+  const viewWidth = Math.max(1, scroll.width);
+  const tailPx = Math.max(120, Math.ceil(total * zoom * 0.1), Math.ceil(viewWidth * 0.1));
+  const contentWidth = Math.max(600, Math.ceil(total * zoom) + tailPx);
+  const contentFrames = Math.max(1, contentWidth / Math.max(0.02, zoom));
+  const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH - 48);
+  const minZoom = Math.min(1, Math.max(0.02, laneWidth / (Math.max(1, total) * 1.12)));
+  const rowHeight = Math.max(32, Math.min(110, trackHeight || TRACK_HEIGHT));
+  const [resizingTrack, setResizingTrack] = useState<{ id: string; height: number } | null>(null);
+  const resizeState = useRef<{ id: string; startY: number; startHeight: number; height: number } | null>(null);
+  const trackHeights = project.tracks.map((track) => {
+    const base = project.trackHeights?.[track.id] ?? rowHeight;
+    const value = resizingTrack?.id === track.id ? resizingTrack.height : base;
+    return Math.max(28, Math.min(320, value));
+  });
+  const trackTops: number[] = [];
+  let trackAcc = 0;
+  for (const value of trackHeights) { trackTops.push(trackAcc); trackAcc += value; }
+  const tracksHeight = trackHeights.reduce((sum, value) => sum + value, 0);
+  const topOf = (index: number) => (index < trackTops.length ? trackTops[index] : tracksHeight);
+  const heightOf = (index: number) => trackHeights[index] ?? rowHeight;
+  const clipHeightOf = (index: number) => Math.max(18, heightOf(index) - 16);
+  const indexAtY = (y: number) => {
+    for (let index = 0; index < trackHeights.length; index += 1) {
+      if (y < trackTops[index] + trackHeights[index]) return index;
+    }
+    return -1;
+  };
+  const startTrackResize = (event: React.PointerEvent, track: Track) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const index = project.tracks.findIndex((item) => item.id === track.id);
+    const startHeight = heightOf(index);
+    resizeState.current = { id: track.id, startY: event.clientY, startHeight, height: startHeight };
+    setResizingTrack({ id: track.id, height: startHeight });
+    const onMove = (moveEvent: PointerEvent) => {
+      const state = resizeState.current;
+      if (!state) return;
+      const next = Math.max(28, Math.min(320, state.startHeight + (moveEvent.clientY - state.startY)));
+      state.height = next;
+      setResizingTrack({ id: state.id, height: next });
+    };
+    const onUp = () => {
+      const state = resizeState.current;
+      resizeState.current = null;
+      if (state) setTrackHeightOf(state.id, state.height);
+      setResizingTrack(null);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // 虚拟化：只渲染视口附近的片段与刻度。
+  const visibleStart = Math.max(0, Math.floor((scroll.left - HEADER_WIDTH - 240) / zoom));
+  const visibleEnd = Math.ceil((scroll.left + scroll.width + 240) / zoom);
+  const viewStart = Math.max(0, Math.floor(visibleStart / 12) * 12 - OVERSCAN_FRAMES);
+  const viewEnd = Math.min(total + 1, visibleEnd + OVERSCAN_FRAMES);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    // 轨道头不参与 React 渲染节奏，直接同步 transform，滚动时零延迟。
+    const paintHeaders = () => {
+      if (headersRef.current) headersRef.current.style.transform = `translateX(${element.scrollLeft}px)`;
+    };
+    const update = () => {
+      setScroll({ left: element.scrollLeft, width: element.clientWidth });
+      paintHeaders();
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    element.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      element.removeEventListener('scroll', update);
+    };
+  }, []);
+
+  // 播放时跟随播放头，避免长序列跑出视口。
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !playing) return;
+    const x = currentFrame * zoom + HEADER_WIDTH;
+    const left = element.scrollLeft;
+    if (x < left + HEADER_WIDTH || x > left + element.clientWidth - 80) {
+      element.scrollLeft = Math.max(0, x - element.clientWidth * 0.4);
+    }
+  }, [currentFrame, playing, zoom]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.altKey) return;
+      event.preventDefault();
+      const current = useEditorStore.getState().zoom;
+      const st = useEditorStore.getState();
+      const totalFrames = Math.max(1, st.project.tracks.reduce((max, track) => Math.max(max, ...track.clips.map((clip) => clip.start + clip.duration)), 0));
+      const lane = Math.max(120, (element.clientWidth || 1) - HEADER_WIDTH - 48);
+      const fit = Math.min(1, Math.max(0.02, lane / (totalFrames * 1.12)));
+      setZoom(Math.max(fit, Math.min(64, current * (event.deltaY < 0 ? 1.15 : 0.87))));
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, [setZoom]);
+
+  useEffect(() => {
+    if (!kfMenu) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest('.kf-menu')) setKfMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setKfMenu(null); };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [kfMenu]);
+
+  useEffect(() => {
+    if (!laneMenu) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest('.kf-menu')) setLaneMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setLaneMenu(null); };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [laneMenu]);
+
+  const startKeyframeDrag = (event: React.PointerEvent<HTMLElement>, clip: Clip, keyframe: Keyframe) => {
+    event.stopPropagation();
+    event.preventDefault();
+    const clipElement = event.currentTarget.closest('.timeline-clip') as HTMLElement | null;
+    if (!clipElement) return;
+    const rect = clipElement.getBoundingClientRect();
+    const move = (moveEvent: PointerEvent) => {
+      const local = Math.max(0, Math.min(clip.duration, Math.round((moveEvent.clientX - rect.left) / zoom)));
+      updateKeyframe(clip.id, keyframe.id, { frame: local });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      endInteraction();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const menuKeyframe = (() => {
+    if (!kfMenu) return null;
+    const clip = project.tracks.flatMap((track) => track.clips).find((item) => item.id === kfMenu.clipId);
+    const keyframe = clip?.keyframes.find((item) => item.id === kfMenu.keyframeId);
+    return clip && keyframe ? { clip, keyframe } : null;
+  })();
+
+  const frameFromClientX = (clientX: number, element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    return Math.max(0, Math.min(total - 1, Math.round((clientX - rect.left) / zoom)));
+  };
+
+  const onRulerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    setPlaying(false);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    scrubbingRef.current = true;
+    setCurrentFrame(frameFromClientX(event.clientX, event.currentTarget));
+  };
+
+  const onRulerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current) return;
+    setCurrentFrame(frameFromClientX(event.clientX, event.currentTarget));
+  };
+
+  const onRulerUp = () => { scrubbingRef.current = false; };
+
+  const onClipPointerDown = (event: React.PointerEvent<HTMLDivElement>, clip: Clip) => {
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    setPlaying(false);
+    const additive = event.ctrlKey || event.metaKey;
+    const range = event.shiftKey && selectedClipId && selectedClipId !== clip.id;
+    if (range) {
+      const track = project.tracks.find((item) => item.clips.some((c) => c.id === clip.id));
+      const anchorTrack = project.tracks.find((item) => item.clips.some((c) => c.id === selectedClipId));
+      if (track && anchorTrack && track.id === anchorTrack.id) {
+        const from = track.clips.findIndex((c) => c.id === selectedClipId);
+        const to = track.clips.findIndex((c) => c.id === clip.id);
+        const [a, b] = from < to ? [from, to] : [to, from];
+        setSelectedClips(track.clips.slice(a, b + 1).map((c) => c.id));
+        return;
+      }
+    }
+    if (additive) {
+      selectClip(clip.id, { toggle: true });
+      return;
+    }
+    if (!selectedClipIds.includes(clip.id)) selectClip(clip.id);
+    const dragIds = selectedClipIds.includes(clip.id) ? selectedClipIds : [clip.id];
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* 合成事件无活动指针 */ }
+    const sourceTrack = project.tracks.find((track) => track.clips.some((item) => item.id === clip.id));
+    selectTrack(sourceTrack?.id || selectedTrackId);
+    const snapEdges = [0, currentFrame];
+    if (project.exportRange) snapEdges.push(project.exportRange.start, project.exportRange.end);
+    for (const track of project.tracks) {
+      for (const item of track.clips) {
+        if (item.id === clip.id) continue;
+        snapEdges.push(item.start, item.start + item.duration);
+      }
+    }
+    dragRef.current = {
+      mode: 'move',
+      clipId: clip.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      originalStart: clip.start,
+      duration: clip.duration,
+      lastDelta: 0,
+      lastStart: clip.start,
+      lastTrack: sourceTrack?.id || selectedTrackId,
+      snapEdges,
+      trackType: sourceTrack?.type || 'video',
+      trackId: sourceTrack?.id || selectedTrackId,
+      audioStartVolume: sourceTrack?.volume ?? 100,
+      audioVolumeMode: !!event.altKey && sourceTrack?.type === 'audio',
+      el: event.currentTarget,
+      previewStart: clip.start,
+      previewTrackId: sourceTrack?.id || selectedTrackId,
+      members: dragIds.map((id) => {
+        const memberTrack = project.tracks.find((item) => item.clips.some((c) => c.id === id));
+        const memberClip = memberTrack?.clips.find((c) => c.id === id);
+        if (!memberTrack || !memberClip) return null;
+        return {
+          clipId: id,
+          start: memberClip.start,
+          duration: memberClip.duration,
+          trackIndex: project.tracks.indexOf(memberTrack),
+          el: document.querySelector<HTMLElement>(`[data-clip-id="${id}"]`),
+        };
+      }).filter(Boolean) as { clipId: string; start: number; duration: number; trackIndex: number; el: HTMLElement | null }[],
+      primaryIndex: dragIds.indexOf(clip.id),
+      trackDelta: 0,
+    };
+  };
+
+  const onTrimPointerDown = (event: React.PointerEvent<HTMLDivElement>, clip: Clip, mode: DragMode) => {
+    event.stopPropagation();
+    setPlaying(false);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const sourceTrack = project.tracks.find((track) => track.clips.some((item) => item.id === clip.id));
+    dragRef.current = {
+      mode,
+      clipId: clip.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      originalStart: clip.start,
+      duration: clip.duration,
+      lastDelta: 0,
+      lastStart: clip.start,
+      lastTrack: sourceTrack?.id || selectedTrackId,
+      snapEdges: [],
+      trackType: sourceTrack?.type || 'video',
+      trackId: sourceTrack?.id || selectedTrackId,
+      audioStartVolume: sourceTrack?.volume ?? 100,
+      audioVolumeMode: false,
+      el: event.currentTarget,
+      previewStart: clip.start,
+      previewTrackId: sourceTrack?.id || selectedTrackId,
+    };
+  };
+
+  const onClipPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    const delta = Math.round(dx / zoom);
+    if (drag.trackType === 'audio' && drag.mode === 'move' && drag.audioVolumeMode) {
+      const track = project.tracks.find((item) => item.id === drag.trackId);
+      const next = Math.max(0, Math.min(200, Math.round(drag.audioStartVolume - dy)));
+      if (track) setTrackVolume(track.id, next);
+      setAudioHint({ x: event.clientX, y: event.clientY - 14, text: `${track?.name || '音频'}  ${next}%` });
+      return;
+    }
+    if (drag.mode === 'move') {
+      let targetTrackId = drag.lastTrack;
+      const lane = event.currentTarget.closest('.lane-stack') as HTMLElement | null;
+      if (lane) {
+        const rect = lane.getBoundingClientRect();
+        const index = indexAtY(event.clientY - rect.top);
+        const hovered = index >= 0 ? project.tracks[index] : null;
+        if (hovered && hovered.type === drag.trackType) targetTrackId = hovered.id;
+        else if ((!hovered && event.clientY > rect.top + tracksHeight) || event.clientY > rect.bottom - 12) {
+          // 拖到所有轨道下方的空白区域：松手时自动补一条同类型轨道。
+          targetTrackId = NEW_TRACK_ID;
+        }
+      }
+      let nextStart = Math.max(0, drag.originalStart + delta);
+      let guide: number | null = null;
+      if (snapEnabled) {
+        const tolerance = Math.max(1, 8 / zoom);
+        const edges = drag.snapEdges;
+        let best = tolerance + 1;
+        for (const edge of edges) {
+          if (Math.abs(nextStart - edge) < best) {
+            best = Math.abs(nextStart - edge);
+            nextStart = edge;
+            guide = edge;
+          }
+          const end = nextStart + drag.duration;
+          if (Math.abs(end - edge) < best) {
+            best = Math.abs(end - edge);
+            nextStart = edge - drag.duration;
+            guide = edge;
+          }
+        }
+        nextStart = Math.max(0, nextStart);
+      }
+      setSnapFrame(guide);
+      if (targetTrackId !== NEW_TRACK_ID && targetTrackId !== drag.trackId) {
+        const hoveredTrack = project.tracks.find((track) => track.id === targetTrackId);
+        if (hoveredTrack && hoveredTrack.type === drag.trackType) {
+          nextStart = insertStartFor(hoveredTrack.clips, drag.clipId, nextStart, drag.duration);
+        }
+      }
+      drag.previewStart = nextStart;
+      drag.previewTrackId = targetTrackId;
+      drag.lastStart = nextStart;
+      const targetIndex = targetTrackId === NEW_TRACK_ID
+        ? project.tracks.length
+        : Math.max(0, project.tracks.findIndex((track) => track.id === targetTrackId));
+      const primaryIndex = drag.primaryIndex ?? 0;
+      const primaryMember = drag.members?.[primaryIndex];
+      const trackDelta = primaryMember ? targetIndex - primaryMember.trackIndex : 0;
+      drag.trackDelta = trackDelta;
+      const deltaFrames = nextStart - drag.originalStart;
+      if (drag.members && drag.members.length > 1) {
+        const ghosts: { id: string; left: number; top: number; width: number; height: number }[] = [];
+        for (const member of drag.members) {
+          const memberStart = Math.max(0, member.start + deltaFrames);
+          const memberIndex = Math.max(0, Math.min(project.tracks.length, member.trackIndex + trackDelta));
+          const memberTrack = project.tracks[memberIndex];
+          const typeOk = memberIndex >= project.tracks.length || (!!memberTrack && (memberTrack.type === 'audio') === (drag.trackType === 'audio'));
+          const appliedIndex = typeOk ? memberIndex : member.trackIndex;
+          if (member.el) member.el.style.transform = `translateX(${(memberStart - member.start) * zoom}px)`;
+          ghosts.push({
+            id: member.clipId,
+            left: memberStart * zoom,
+            top: topOf(appliedIndex) + 8,
+            width: Math.max(12, member.duration * zoom),
+            height: clipHeightOf(appliedIndex),
+          });
+        }
+        setDragGhosts(ghosts);
+      } else if (drag.el) {
+        // 单个片段同样显示落点幽灵，落点轨道与多选保持一致。
+        drag.el.style.transform = `translateX(${(nextStart - drag.originalStart) * zoom}px)`;
+        setDragGhosts([{
+          id: drag.clipId,
+          left: nextStart * zoom,
+          top: topOf(targetTrackId === NEW_TRACK_ID ? project.tracks.length : targetIndex) + 8,
+          width: Math.max(12, drag.duration * zoom),
+          height: clipHeightOf(targetTrackId === NEW_TRACK_ID ? project.tracks.length : targetIndex),
+        }]);
+      }
+      drag.lastTrack = targetTrackId;
+    } else {
+      const edge = drag.mode === 'trim-left' ? 'left' : 'right';
+      trimClip(drag.clipId, edge, delta - drag.lastDelta);
+      drag.lastDelta = delta;
+    }
+  };
+
+  const onClipPointerUp = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setSnapFrame(null);
+    setAudioHint(null);
+    setDragGhosts([]);
+    if (drag) {
+      if (drag.el) drag.el.style.transform = '';
+      if (drag.mode === 'move' && !drag.audioVolumeMode) {
+        const deltaFrames = drag.previewStart - drag.originalStart;
+        const trackDelta = drag.trackDelta || 0;
+        const changed = deltaFrames !== 0 || trackDelta !== 0;
+        let createdTrackId: string | null = null;
+        if (changed && drag.previewTrackId === NEW_TRACK_ID) {
+          addTrack(drag.trackType as 'video' | 'audio');
+          const sameType = useEditorStore.getState().project.tracks.filter((track) => track.type === (drag.trackType === 'audio' ? 'audio' : 'video'));
+          createdTrackId = sameType[sameType.length - 1]?.id || null;
+        }
+        if (changed && drag.members && drag.members.length > 1) {
+          const moves: { clipId: string; trackId: string; start: number }[] = [];
+          for (const member of drag.members) {
+            const nextIndex = Math.max(0, Math.min(project.tracks.length, member.trackIndex + trackDelta));
+            const nextTrack = project.tracks[nextIndex];
+            const originalTrack = project.tracks[member.trackIndex];
+            const sameType = !!nextTrack && !!originalTrack && nextTrack.type === originalTrack.type;
+            moves.push({
+              clipId: member.clipId,
+              trackId: nextIndex >= project.tracks.length && createdTrackId ? createdTrackId : (sameType ? nextTrack.id : originalTrack.id),
+              start: Math.max(0, member.start + deltaFrames),
+            });
+            if (member.el) member.el.style.transform = '';
+          }
+          moveClips(moves);
+        } else if (changed) {
+          moveClip(drag.clipId, createdTrackId || drag.previewTrackId, drag.previewStart);
+        } else {
+          endInteraction();
+        }
+      } else {
+        endInteraction();
+      }
+    } else {
+      endInteraction();
+    }
+  };
+
+  const onMarqueeDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('.timeline-clip, .context-menu, button')) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    marqueeRef.current = {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      base: selectedClipIds,
+      additive: event.ctrlKey || event.metaKey,
+      active: false,
+      rect,
+    };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* 合成事件无活动指针 */ }
+    setPlaying(false);
+  };
+
+  const onMarqueeMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = marqueeRef.current;
+    if (!state) return;
+    const x = event.clientX - state.rect.left;
+    const y = event.clientY - state.rect.top;
+    const dx = x - state.x;
+    const dy = y - state.y;
+    if (!state.active && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+    state.active = true;
+    const left = Math.min(state.x, x);
+    const top = Math.min(state.y, y);
+    const w = Math.abs(dx);
+    const h = Math.abs(dy);
+    setMarquee({ x: left, y: top, w, h });
+    const ids: string[] = [];
+    project.tracks.forEach((track, index) => {
+      track.clips.forEach((clip) => {
+        const cx0 = clip.start * zoom;
+        const cx1 = (clip.start + clip.duration) * zoom;
+        const cy0 = topOf(index);
+        const cy1 = cy0 + heightOf(index);
+        if (cx1 >= left && cx0 <= left + w && cy1 >= top && cy0 <= top + h) ids.push(clip.id);
+      });
+    });
+    setSelectedClips(state.additive ? [...new Set([...state.base, ...ids])] : ids);
+  };
+
+  const onMarqueeUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = marqueeRef.current;
+    marqueeRef.current = null;
+    setMarquee(null);
+    if (!state) return;
+    if (!state.active) setCurrentFrame(frameFromClientX(event.clientX, contentRef.current || event.currentTarget));
+    endInteraction();
+  };
+
+  const onLaneContextMenu = (event: React.MouseEvent<HTMLDivElement>, track: Track) => {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    const rect = contentRef.current?.getBoundingClientRect();
+    const frame = rect ? frameFromClientX(event.clientX, contentRef.current as HTMLElement) : currentFrame;
+    setKfMenu(null);
+    setClipMenu(null);
+    setLaneMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 220)),
+      frame,
+      trackId: track.id,
+    });
+  };
+
+  const secondFrames = Math.max(1, Math.round(project.fpsValue || 24));
+  const RULER_STEPS = [1, 2, 5, 10, 12, 24, 48, 96, 240, 480, 960];
+  const minorPx = 10;
+  const labelPx = 56;
+  const minorStep = RULER_STEPS.find((step) => step * zoom >= minorPx) || RULER_STEPS[RULER_STEPS.length - 1];
+  const tickStep = RULER_STEPS.find((step) => step * zoom >= labelPx && step % minorStep === 0) || RULER_STEPS[RULER_STEPS.length - 1];
+  const minorTicks: number[] = [];
+  for (let frame = Math.max(0, Math.floor(viewStart / minorStep) * minorStep); frame <= viewEnd; frame += minorStep) {
+    if (frame % tickStep !== 0) minorTicks.push(frame);
+  }
+  const ticks: number[] = [];
+  for (let frame = Math.max(0, Math.floor(viewStart / tickStep) * tickStep); frame <= viewEnd; frame += tickStep) {
+    ticks.push(frame);
+  }
+
+  const clipsVisible = useMemo(() => {
+    const map = new Map<string, Clip[]>();
+    for (const track of project.tracks) {
+      map.set(track.id, track.clips.filter((clip) => clip.start + clip.duration >= viewStart && clip.start <= viewEnd));
+    }
+    return map;
+  }, [project.tracks, viewStart, viewEnd]);
+
+  const onTimelineScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    if (headersRef.current) headersRef.current.style.transform = `translateX(${element.scrollLeft}px)`;
+    setScroll({ left: element.scrollLeft, width: element.clientWidth });
+  };
+
+  const visibleStartFrame = Math.max(0, scroll.left / zoom);
+  const visibleEndFrame = Math.min(contentFrames, (scroll.left + Math.max(1, scroll.width)) / zoom);
+  const navWidth = Math.min(100, Math.max(2, ((visibleEndFrame - visibleStartFrame) / contentFrames) * 100));
+  // 保证滑块始终完整落在导航条内：滚到最右端时不会被裁掉/消失
+  const navLeft = Math.min(100 - navWidth, Math.max(0, (visibleStartFrame / contentFrames) * 100));
+
+  const laneTrack = laneMenu ? project.tracks.find((track) => track.id === laneMenu.trackId) : undefined;
+  const clipboardType = clipboard ? (clipboard.type === 'audio' ? 'audio' : 'video') : null;
+  const canPasteHere = Boolean(laneTrack && clipboardType && laneTrack.type === clipboardType);
+
+  const startNavDrag = (event: React.PointerEvent<HTMLElement>, mode: 'move' | 'left' | 'right') => {
+    event.preventDefault();
+    event.stopPropagation();
+    const nav = event.currentTarget.closest('.timeline-nav') as HTMLElement | null;
+    if (!nav) return;
+    navDrag.current = {
+      mode,
+      startX: event.clientX,
+      startScroll: scrollRef.current?.scrollLeft || 0,
+      startZoom: zoom,
+      navWidth: Math.max(1, nav.getBoundingClientRect().width),
+    };
+    const move = (moveEvent: PointerEvent) => {
+      const drag = navDrag.current;
+      const element = scrollRef.current;
+      if (!drag || !element) return;
+      const frameDelta = ((moveEvent.clientX - drag.startX) / drag.navWidth) * contentFrames;
+      const start = drag.startScroll / drag.startZoom;
+      const visible = Math.max(1, (element.clientWidth || scroll.width) / drag.startZoom);
+      if (drag.mode === 'move') {
+        const nextStart = Math.max(0, Math.min(Math.max(0, contentFrames - visible), start + frameDelta));
+        element.scrollLeft = nextStart * drag.startZoom;
+        // 滚动事件是异步派发的，这里立刻把轨道头拉回原位，避免拖动 PR 条时轨道头晚一帧、看起来左右跳。
+        if (headersRef.current) headersRef.current.style.transform = `translateX(${element.scrollLeft}px)`;
+        setScroll({ left: element.scrollLeft, width: element.clientWidth });
+        return;
+      }
+      const minFrames = Math.min(4, contentFrames);
+      let nextStart = start;
+      let nextVisible = visible;
+      if (drag.mode === 'left') {
+        nextStart = Math.max(0, Math.min(start + visible - minFrames, start + frameDelta));
+        nextVisible = start + visible - nextStart;
+      } else {
+        const nextEnd = Math.max(start + minFrames, Math.min(contentFrames, start + visible + frameDelta));
+        nextVisible = nextEnd - start;
+      }
+      const nextZoom = Math.max(minZoom, Math.min(64, (element.clientWidth || scroll.width) / nextVisible));
+      setZoom(nextZoom);
+      window.setTimeout(() => {
+        element.scrollLeft = nextStart * nextZoom;
+        if (headersRef.current) headersRef.current.style.transform = `translateX(${element.scrollLeft}px)`;
+        setScroll({ left: element.scrollLeft, width: element.clientWidth });
+      }, 0);
+    };
+    const up = () => {
+      navDrag.current = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const paneStyle = height ? { height, flexBasis: height } : undefined;
+  const menuClip = clipMenu
+    ? project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipMenu.clipId) || null
+    : null;
+  const runClipAction = async (action: () => Promise<string> | string) => {
+    setClipMenu(null);
+    try {
+      const message = await action();
+      if (message) onNotify?.(message, 'ok');
+    } catch (error) {
+      onNotify?.(error instanceof Error ? error.message : String(error), 'error');
+    }
+  };
+
+  return (
+    <section className="timeline-pane" style={paneStyle}>
+      <div className="timeline-tools">
+        <span className="timeline-title">{tx('时间线')}</span>
+        <span className="muted small">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 个片段 · ${total} 帧`)}</span>
+        <div className="spacer" />
+        <button className="mini-btn" disabled={!undoable} onClick={undo} title={tx("撤销 Ctrl+Z")}>{tr('timeline.undo')}</button>
+        <button className="mini-btn" disabled={!redoable} onClick={redo} title={tx("重做 Ctrl+Shift+Z")}>{tr('timeline.redo')}</button>
+        <span className="tool-sep" />
+        <button className="mini-btn" onClick={() => addTrack('video')} title={tx("在最上层新增视频轨")}>{tr('timeline.videoTrack')}</button>
+        <button className="mini-btn" onClick={() => addTrack('audio')} title={tx("在底部新增音频轨")}>{tr('timeline.audioTrack')}</button>
+        <button
+          className="mini-btn"
+          disabled={!selectedTrackId}
+          onClick={() => selectedTrackId && removeTrack(selectedTrackId)}
+          title={tx("删除选中轨道（连同其上的片段，可撤销）")}
+        >
+          {tx('删除轨道')}
+        </button>
+        <span className="tool-sep" />
+        <span className="zoom-label" title={tx("滚轮 + Ctrl 缩放")}>{tx(`缩放 ${zoom.toFixed(1)}×`)}</span>
+        <span className="tool-sep" />
+        <span className="muted small">{tx('轨高')}</span>
+        <button className="mini-btn" onClick={() => { resetTrackHeights(); onTrackHeightChange?.(rowHeight - 8); }} disabled={!onTrackHeightChange}>−</button>
+        <span className="zoom-label">{rowHeight}</span>
+        <button className="mini-btn" onClick={() => { resetTrackHeights(); onTrackHeightChange?.(rowHeight + 8); }} disabled={!onTrackHeightChange}>＋</button>
+        <button
+          className={`mini-btn${snapEnabled ? ' active' : ''}`}
+          title={tx("吸附到播放头、片段边缘和入出点")}
+          onClick={() => {
+            setSnapEnabled((current) => {
+              const next = !current;
+              window.localStorage.setItem('p12.snap', next ? '1' : '0');
+              return next;
+            });
+          }}
+        >
+          {tx('磁吸')}
+        </button>
+        <button
+          className="mini-btn"
+          disabled={!selectedClipId}
+          onClick={() => selectedClipId && splitClip(selectedClipId, currentFrame)}
+        >
+          {tx('分割')}
+        </button>
+        <button
+          className="mini-btn danger"
+          disabled={selectedClipIds.length === 0}
+          onClick={() => { for (const id of [...selectedClipIds]) removeClip(id); }}
+        >
+          {tx('删除')}
+        </button>
+      </div>
+
+      <div className="timeline-body">
+        <div className="timeline-scroll" ref={scrollRef} onScroll={onTimelineScroll}>
+          <div className="timeline-grid" style={{ minHeight: RULER_HEIGHT + Math.max(tracksHeight, rowHeight) }}>
+            <div className="track-headers" ref={headersRef} style={{ width: HEADER_WIDTH }}>
+              <div className="ruler-spacer" />
+              {project.tracks.map((track, index) => (
+                <TrackHeader
+                  key={track.id}
+                  track={track}
+                  rowHeight={heightOf(index)}
+                  active={selectedTrackId === track.id}
+                  onSelect={() => selectTrack(track.id)}
+                  onMute={() => toggleMute(track.id)}
+                  onSolo={() => toggleSolo(track.id)}
+                  onResize={(event) => startTrackResize(event, track)}
+                />
+              ))}
+            </div>
+
+            <div className="timeline-content" ref={contentRef} style={{ width: contentWidth }}>
+              <div
+                className="ruler"
+                onPointerDown={onRulerDown}
+                onPointerMove={onRulerMove}
+                onPointerUp={onRulerUp}
+              >
+                {minorTicks.map((frame) => (
+                  <i key={`m${frame}`} className="ruler-minor" style={{ left: frame * zoom }} />
+                ))}
+                {ticks.map((frame) => (
+                  <span key={frame} style={{ left: frame * zoom }}>
+                    {timeDisplay === 'timecode'
+                      ? `${String(Math.floor(frame / project.fpsValue / 3600)).padStart(2, '0')}:${String(Math.floor(frame / project.fpsValue / 60) % 60).padStart(2, '0')}:${String(Math.floor(frame / project.fpsValue) % 60).padStart(2, '0')}:${String(Math.round(frame % project.fpsValue)).padStart(2, '0')}`
+                      : `${frame}f`}
+                  </span>
+                ))}
+                {(project.markers || []).map((marker) => (
+                  <button
+                    key={marker.id}
+                    type="button"
+                    className="ruler-marker"
+                    style={{ left: marker.frame * zoom, borderColor: marker.color, color: marker.color }}
+                    title={`${marker.frame}f${marker.note ? ' · ' + marker.note : ''}`}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setCurrentFrame(Math.max(0, Math.min(total - 1, marker.frame)));
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div
+                className="lane-stack"
+                onPointerDown={onMarqueeDown}
+                onPointerMove={onMarqueeMove}
+                onPointerUp={onMarqueeUp}
+                onPointerCancel={onMarqueeUp}
+              >
+                {project.tracks.map((track, trackIndex) => (
+                  <div
+                    key={track.id}
+                    className={`lane ${track.type}${track.muted ? ' muted' : ''}`}
+                    style={{ height: heightOf(trackIndex) }}
+                    onContextMenu={(event) => onLaneContextMenu(event, track)}
+                  >
+                    {(clipsVisible.get(track.id) || []).map((clip) => {
+                      const clipSource = project.sources.find((source) => source.id === clip.sourceId);
+                      const audioSource = clipSource && clipSource.type === 'audio' ? clipSource : null;
+                      return (
+                      <div
+                        key={clip.id}
+                        data-clip-id={clip.id}
+                        className={`timeline-clip ${selectedClipIds.includes(clip.id) ? 'selected' : ''} ${clip.type}${clip.disabled ? ' disabled' : ''}`}
+                        style={{
+                          left: clip.start * zoom,
+                          width: Math.max(12, clip.duration * zoom),
+                          top: 8,
+                          height: clipHeightOf(trackIndex),
+                          lineHeight: `${clipHeightOf(trackIndex)}px`,
+
+                        }}
+                        onPointerDown={(event) => onClipPointerDown(event, clip)}
+                        onPointerMove={onClipPointerMove}
+                        onPointerUp={onClipPointerUp}
+                        onPointerCancel={onClipPointerUp}
+                        title={clip.type === 'audio' ? '按住 Alt 上下拖动调节音量；直接拖动移动片段' : undefined}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          selectClip(clip.id);
+                          setClipMenu({
+                            x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)),
+                            y: Math.max(8, Math.min(event.clientY, window.innerHeight - 300)),
+                            clipId: clip.id,
+                          });
+                        }}
+                      >
+                        {clip.type === 'audio' && audioSource && 'outFrame' in clip && (
+                          <WaveformCanvas
+                            path={audioSource.path}
+                            width={Math.max(12, clip.duration * zoom)}
+                            height={Math.max(12, clipHeightOf(trackIndex))}
+                            start={Math.max(0, clip.inFrame / Math.max(1, audioSource.durationFrames || 1))}
+                            end={Math.min(1, (clip.outFrame + 1) / Math.max(1, audioSource.durationFrames || 1))}
+                          />
+                        )}
+                        {clip.type === 'audio' && (
+                          <>
+                            <span className="audio-centerline" />
+                            <span className="audio-vol-line" style={{ bottom: `${Math.max(0, Math.min(100, track.volume / 2))}%` }} />
+                            <span className="audio-vol-tag">{track.volume}%</span>
+                          </>
+                        )}
+                        {clip.disabled && <span className="clip-badge disabled">{tx("停用")}</span>}
+                        {clip.type === 'fbx' && <span className="clip-badge fbx">FBX</span>}
+                        {clip.type === 'sequence' && <span className="clip-badge sequence" title={tx(`嵌套序列 · ${clip.name}`)}>{tx("嵌套")}</span>}
+                        {clip.reverse && <span className="clip-badge reverse">{tx("倒放")}</span>}
+                        {clip.freezeFrame && <span className="clip-badge freeze">{tx("定格")}</span>}
+                        {clip.transitionIn && <span className="clip-badge transition" title={tx(`入点转场 · ${clip.transitionIn.type} · ${clip.transitionIn.duration} 帧`)}>{tx("转场")}</span>}
+                        {clip.blendMode && clip.blendMode !== 'normal' && <span className="clip-badge blend">{clip.blendMode}</span>}
+                        <div
+                          className="trim-handle left"
+                          onPointerDown={(event) => onTrimPointerDown(event, clip, 'trim-left')}
+                          onPointerMove={(event) => { event.stopPropagation(); onClipPointerMove(event); }}
+                          onPointerUp={(event) => { event.stopPropagation(); onClipPointerUp(); }}
+                        />
+                        <span className="clip-label">{clip.name}</span>
+                        {selectedClipId === clip.id && clip.keyframes.length > 0 && (
+                          <div className="clip-kf-row">
+                            {clip.keyframes.map((keyframe) => (
+                              <i
+                                key={keyframe.id}
+                                className={`clip-kf-dot${keyframe.easing !== 'linear' ? ' eased' : ''}`}
+                                style={{ left: `${clip.duration ? Math.min(99.5, (keyframe.frame / clip.duration) * 100) : 0}%` }}
+                                title={tx(`关键帧 ${clip.start + keyframe.frame + 1} · ${keyframe.easing}`)}
+                                onPointerDown={(event) => startKeyframeDrag(event, clip, keyframe)}
+                                onContextMenu={(event) => {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  setKfMenu({
+                                    x: Math.max(8, Math.min(event.clientX, window.innerWidth - 190)),
+                                    y: Math.max(8, Math.min(event.clientY, window.innerHeight - 230)),
+                                    clipId: clip.id,
+                                    keyframeId: keyframe.id,
+                                  });
+                                }}
+                              />
+                            ))}
+                          </div>
+                        )}
+                        <div
+                          className="trim-handle right"
+                          onPointerDown={(event) => onTrimPointerDown(event, clip, 'trim-right')}
+                          onPointerMove={(event) => { event.stopPropagation(); onClipPointerMove(event); }}
+                          onPointerUp={(event) => { event.stopPropagation(); onClipPointerUp(); }}
+                        />
+                      </div>
+                      );
+                    })}
+                  </div>
+                ))}
+                <div
+                  className={`lane drop-zone${dragGhosts.some((ghost) => ghost.top >= tracksHeight) ? ' active' : ''}`}
+                  style={{ height: 44 }}
+                  title={tx("拖到这里会自动新建一条同类型轨道")}
+                >
+                  <span>{tx("拖到此处新建轨道")}</span>
+                </div>
+                {marquee && (
+                  <div className="marquee-box" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />
+                )}
+                {dragGhosts.map((ghost) => (
+                  <div key={ghost.id} className="drag-ghost" style={{ left: ghost.left, top: ghost.top, width: ghost.width, height: ghost.height }} />
+                ))}
+                <div className="playhead" style={{ left: currentFrame * zoom }} />
+                {snapFrame != null && <div className="snap-guide" style={{ left: snapFrame * zoom }} />}
+                {project.exportRange && (
+                  <div
+                    className="export-range"
+                    style={{
+                      left: project.exportRange.start * zoom,
+                      width: Math.max(1, (project.exportRange.end - project.exportRange.start) * zoom),
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="timeline-nav" title={tx("PR 式导航条：拖两端缩放可视范围，拖中间平移")}>
+        <div className="timeline-nav-track" />
+        <div className="timeline-nav-thumb" style={{ left: `${navLeft}%`, width: `${navWidth}%` }}>
+          <i className="timeline-nav-handle left" onPointerDown={(event) => startNavDrag(event, 'left')} />
+          <div className="timeline-nav-body" onPointerDown={(event) => startNavDrag(event, 'move')} />
+          <i className="timeline-nav-handle right" onPointerDown={(event) => startNavDrag(event, 'right')} />
+        </div>
+      </div>
+      {audioHint && (
+        <div className="audio-hint" style={{ left: audioHint.x, top: audioHint.y }}>{audioHint.text}</div>
+      )}
+      {kfMenu && menuKeyframe && (
+        <div className="kf-menu" style={{ left: kfMenu.x, top: kfMenu.y }} onContextMenu={(event) => event.preventDefault()}>
+          <button onClick={() => { setCurrentFrame(menuKeyframe.clip.start + menuKeyframe.keyframe.frame); setKfMenu(null); }}>{tx("跳到关键帧")}</button>
+          <button onClick={() => { kfClipboard.current = menuKeyframe.keyframe; setKfMenu(null); }}>{tx("复制")}</button>
+          <button
+            disabled={!kfClipboard.current}
+            onClick={() => {
+              if (kfClipboard.current) pasteKeyframe(menuKeyframe.clip.id, currentFrame, kfClipboard.current);
+              setKfMenu(null);
+            }}
+          >
+            {tx("粘贴到当前帧")}
+          </button>
+          <button onClick={() => { removeKeyframe(menuKeyframe.clip.id, menuKeyframe.keyframe.id); setKfMenu(null); }}>{tx("删除")}</button>
+          <div className="kf-menu-sep" />
+          <div className="kf-sub">
+            <span>{tx("补间曲线 ▸")}</span>
+            <div className="kf-submenu">
+              {EASING_OPTIONS.map(([value, label]) => (
+                <button
+                  key={value}
+                  onClick={() => {
+                    updateKeyframe(menuKeyframe.clip.id, menuKeyframe.keyframe.id, { easing: value });
+                    setKfMenu(null);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {clipMenu && menuClip && (
+        <div className="kf-menu clip-menu" style={{ left: clipMenu.x, top: clipMenu.y }} onContextMenu={(event) => event.preventDefault()}>
+          {menuClip.type === 'video' && (
+            <button onClick={() => void runClipAction(() => separateClipAudio(menuClip.id))}>{tr('clip.separateAudio')}</button>
+          )}
+          <button onClick={() => { copyClip(menuClip.id); setClipMenu(null); onNotify?.('已复制片段', 'ok'); }}>{tr('common.copy')}</button>
+          <button onClick={() => { cutClip(menuClip.id); setClipMenu(null); onNotify?.('已剪切片段', 'ok'); }}>{tr('common.cut')}</button>
+          <button disabled={!clipboard} onClick={() => { pasteClip(); setClipMenu(null); }}>{tr('clip.pasteAtPlayhead')}</button>
+          <div className="kf-menu-sep" />
+          <button onClick={() => { toggleClipDisabled(menuClip.id); setClipMenu(null); }}>
+            {menuClip.disabled ? tr('clip.enable') : tr('clip.disable')}
+          </button>
+          <button onClick={() => void runClipAction(() => replaceClipMedia(menuClip.id))}>{tr('clip.replace')}</button>
+          {menuClip.type === 'video' && (
+            <>
+              <button onClick={() => { setClipFreeze(menuClip.id, !menuClip.freezeFrame, currentFrame); setClipMenu(null); }}>
+                {menuClip.freezeFrame ? tr('clip.unfreeze') : tr('clip.freeze')}
+              </button>
+              <button onClick={() => { setClipReverse(menuClip.id, !menuClip.reverse); setClipMenu(null); }}>
+                {menuClip.reverse ? tr('clip.unreverse') : tr('clip.reverse')}
+              </button>
+            </>
+          )}
+          <div className="kf-menu-sep" />
+          <button className="danger" onClick={() => { removeClip(menuClip.id); setClipMenu(null); }}>{tr('clip.delete')}</button>
+        </div>
+      )}
+      {laneMenu && (
+        <div className="kf-menu clip-menu" style={{ left: laneMenu.x, top: laneMenu.y }} onContextMenu={(event) => event.preventDefault()}>
+          <div className="menu-caption">
+            {tx(`第 ${laneMenu.frame + 1} 帧`)} · {laneTrack?.name || ''}
+          </div>
+          {clipboard && laneTrack && !canPasteHere && (
+            <div className="menu-hint">剪贴板是{clipboard.type === 'audio' ? '音频' : '视频'}片段，不能粘贴到{laneTrack.type === 'audio' ? '音频' : '视频'}轨</div>
+          )}
+          <button disabled={!canPasteHere} onClick={() => { pasteClip(laneMenu.trackId, laneMenu.frame); setLaneMenu(null); }}>
+            {tx("粘贴到此位置")}
+          </button>
+          <button disabled={!canPasteHere} onClick={() => { pasteClip(laneMenu.trackId, currentFrame); setLaneMenu(null); }}>
+            {tr('clip.pasteAtPlayhead')}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TrackHeader({ track, rowHeight, active, onSelect, onMute, onSolo, onResize }: { track: Track; rowHeight: number; active: boolean; onSelect: () => void; onMute: () => void; onSolo: () => void; onResize: (event: React.PointerEvent) => void }) {
+  return (
+    <div className={`track-header ${track.type}${active ? ' active' : ''}`} style={{ height: rowHeight }} onClick={onSelect}>
+      <span className="track-kind">{track.type === 'video' ? 'V' : 'A'}</span>
+      <span className="track-name">{tx(track.name)}</span>
+      <button className={`solo-btn${track.solo ? ' active' : ''}`} title={tx('独奏：其他轨道静音')} onClick={(event) => { event.stopPropagation(); onSolo(); }}>
+        S
+      </button>
+      <button className={`mute-btn${track.muted ? ' muted' : ''}`} onClick={(event) => { event.stopPropagation(); onMute(); }}>
+        {track.muted ? '静音' : 'M'}
+      </button>
+      <span className="track-resize" title={tx("拖动调整这条轨道的高度")} onPointerDown={onResize} />
+    </div>
+  );
+}

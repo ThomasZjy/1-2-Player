@@ -1,0 +1,159 @@
+﻿# 生成免安装版：dist\1-2-Player
+# 用法：powershell -NoProfile -ExecutionPolicy Bypass -File .\pack-1-2-Player.ps1
+param(
+  [string]$OutDir = "dist",
+  [string]$AbsTarget = "",
+  [switch]$SkipBuild
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location -LiteralPath $root
+
+function Assert-UnderRoot([string]$Path) {
+  $full = [System.IO.Path]::GetFullPath($Path)
+  $base = [System.IO.Path]::GetFullPath($root)
+  if (-not $full.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "输出路径不在项目目录内：$full"
+  }
+}
+
+if (-not $SkipBuild -and -not (Test-Path -LiteralPath (Join-Path $root "dist-react\index.html"))) {
+  throw "缺少 dist-react。请先运行：pnpm build:react"
+}
+
+if ($AbsTarget) {
+  $target = [System.IO.Path]::GetFullPath($AbsTarget)
+} else {
+  $target = Join-Path $root (Join-Path $OutDir "1-2-Player")
+  Assert-UnderRoot $target
+}
+
+Write-Host "[1/6] 清理输出目录：$target"
+if (Test-Path -LiteralPath $target) {
+  Remove-Item -LiteralPath $target -Recurse -Force
+}
+New-Item -ItemType Directory -Path $target -Force | Out-Null
+
+Write-Host "[2/6] 复制 Electron 运行时"
+$appDir = Join-Path $root "runtime\resources\app"
+robocopy (Join-Path $root "runtime") $target /E /NFL /NDL /NJH /NJS /R:1 /W:1 /XD $appDir | Out-Null
+$legacyApp = Join-Path $target "resources\app"
+if (Test-Path -LiteralPath $legacyApp) {
+  Remove-Item -LiteralPath $legacyApp -Recurse -Force
+}
+
+Write-Host "[3/6] 复制应用代码"
+$packedApp = Join-Path $target "resources\app"
+New-Item -ItemType Directory -Path $packedApp -Force | Out-Null
+foreach ($dir in @("main", "renderer", "shared", "dist-react", "maya", "assets")) {
+  $source = Join-Path $root $dir
+  if (-not (Test-Path -LiteralPath $source)) { throw "缺少目录：$source" }
+  robocopy $source (Join-Path $packedApp $dir) /E /XD "__pycache__" /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
+}
+
+$pkgText = [System.IO.File]::ReadAllText((Join-Path $root "package.json"), [System.Text.Encoding]::UTF8)
+$pkg = $pkgText | ConvertFrom-Json
+$packedPkg = [ordered]@{
+  name = "1-2-player"
+  productName = "1-2-Player"
+  version = [string]$pkg.version
+  private = $true
+  description = "1-2-Player 本地审片与剪辑播放器"
+  main = "main/main.js"
+}
+$packedJson = $packedPkg | ConvertTo-Json
+[System.IO.File]::WriteAllText(
+  (Join-Path $packedApp "package.json"),
+  $packedJson,
+  (New-Object System.Text.UTF8Encoding($false))
+)
+
+Write-Host "[4/6] 复制内置 FFmpeg"
+robocopy (Join-Path $root "resources\ffmpeg") (Join-Path $target "resources\ffmpeg") /E /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
+
+Write-Host "[5/6] 重命名可执行文件"
+$exe = Join-Path $target "playbacktool.exe"
+if (-not (Test-Path -LiteralPath $exe)) { throw "运行时缺少 playbacktool.exe" }
+$targetAppExe = Join-Path $target "1-2-Player-app.exe"
+Move-Item -LiteralPath $exe -Destination $targetAppExe
+
+$targetExe = Join-Path $target "1-2-Player.exe"
+$launcherSource = Join-Path $root "scripts\launcher.cs"
+$csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path -LiteralPath $csc)) {
+  $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
+}
+if (-not (Test-Path -LiteralPath $launcherSource)) { throw "缺少启动器源码：$launcherSource" }
+if (-not (Test-Path -LiteralPath $csc)) { throw "找不到 .NET Framework csc.exe" }
+$icon = Join-Path $packedApp "assets\icon.ico"
+$cscArgs = @("/nologo", "/target:winexe", "/out:$targetExe", "/codepage:65001")
+if (Test-Path -LiteralPath $icon) { $cscArgs += "/win32icon:$icon" }
+$cscArgs += $launcherSource
+& $csc @cscArgs | Out-Null
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $targetExe)) {
+  throw "启动器编译失败：$targetExe"
+}
+
+Write-Host "[5b/8] 写入版本信息与产品名"
+$rcedit = Join-Path $root "node_modules\rcedit\bin\rcedit-x64.exe"
+if (Test-Path -LiteralPath $rcedit) {
+  $ver = (Get-Content -LiteralPath (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version
+  foreach ($exePath in @($targetExe, $targetAppExe)) {
+    & $rcedit $exePath --set-icon $icon --set-file-version $ver --set-product-version $ver `
+      --set-version-string "ProductName" "1-2-Player" `
+      --set-version-string "FileDescription" "1-2-Player" `
+      --set-version-string "CompanyName" "1-2-Player Dev" `
+      --set-version-string "LegalCopyright" "Copyright (c) 2026 1-2-Player Dev" `
+      --set-version-string "OriginalFilename" (Split-Path -Leaf $exePath) | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Warning "rcedit 失败：$exePath" }
+  }
+} else {
+  Write-Warning "未找到 rcedit，跳过版本信息写入。"
+}
+
+Write-Host "[6/7] 修正可执行文件完整性级别"
+# 工作区 ACL 为兼容受限进程带 Low 标签，会随继承落到新生成的 exe 上；
+# Windows 会按镜像标签降低进程完整性，导致应用无法写入 %APPDATA%。这里统一改回 Medium。
+Get-ChildItem -LiteralPath $target -Recurse -File -Include *.exe, *.dll -ErrorAction SilentlyContinue | ForEach-Object {
+  icacls $_.FullName /setintegritylevel M | Out-Null
+}
+
+Write-Host "[7/8] 生成构建信息"
+$bundleName = (Get-ChildItem -LiteralPath (Join-Path $packedApp "dist-react\assets") -Filter "index-*.js" -ErrorAction SilentlyContinue | Select-Object -First 1).Name
+$electronVersion = if (Test-Path -LiteralPath (Join-Path $target "version")) { (Get-Content -LiteralPath (Join-Path $target "version") -Raw).Trim() } else { "unknown" }
+$buildLines = @(
+  ("built_at: {0}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss")),
+  ("version: {0}" -f (Get-Content -LiteralPath (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version),
+  ("electron: {0}" -f $electronVersion),
+  ("renderer_bundle: {0}" -f $bundleName),
+  ("main/p1.js sha256: {0}" -f (Get-FileHash -LiteralPath (Join-Path $packedApp "main\p1.js") -Algorithm SHA256).Hash),
+  ("main/main.js sha256: {0}" -f (Get-FileHash -LiteralPath (Join-Path $packedApp "main\main.js") -Algorithm SHA256).Hash),
+  ("launcher.exe sha256: {0}" -f (Get-FileHash -LiteralPath $targetExe -Algorithm SHA256).Hash),
+  ("electron-app.exe sha256: {0}" -f (Get-FileHash -LiteralPath $targetAppExe -Algorithm SHA256).Hash)
+)
+[System.IO.File]::WriteAllLines((Join-Path $target "BUILD_INFO.txt"), $buildLines, (New-Object System.Text.UTF8Encoding($false)))
+
+Write-Host "[8/8] 创建快捷方式与使用说明"
+$ws = New-Object -ComObject WScript.Shell
+$link = $ws.CreateShortcut((Join-Path $target "1-2-Player.lnk"))
+$link.TargetPath = $targetExe
+$link.WorkingDirectory = $target
+$link.IconLocation = (Join-Path $packedApp "assets\icon.ico")
+$link.Description = "1-2-Player 本地审片与剪辑播放器"
+$link.Save()
+
+$readme = @(
+  "1-2-Player 免安装版",
+  "====================",
+  "",
+  "启动：双击 1-2-Player.exe 或 1-2-Player.lnk",
+  "内部：1-2-Player-app.exe 是 Electron 本体，请勿直接启动；启动器会自动传 --no-sandbox。",
+  "数据：设置与会话缓存在 %APPDATA%\1-2-Player；受限环境自动退到程序目录 .user-data",
+  "内置：resources\ffmpeg\ffmpeg.exe（H.264 / PNG / WebP）",
+  "说明：本目录可整体拷贝到其他 Windows 电脑，无需安装。"
+) -join "`r`n"
+$readme | Set-Content -LiteralPath (Join-Path $target "使用说明.txt") -Encoding UTF8
+
+$size = (Get-ChildItem -LiteralPath $target -Recurse -File | Measure-Object -Property Length -Sum).Sum
+Write-Host ("完成：{0}（{1:N0} MB）" -f $target, ($size / 1MB))

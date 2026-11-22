@@ -1,0 +1,40 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+const ROOT=resolve('.').replace(/\\/g,'/'), PORT=9344, sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+const cacheDir=join(process.env.APPDATA||'','1-2-Player','session-cache'); mkdirSync(cacheDir,{recursive:true});
+const cb={opacity:1,crop:{left:0,top:0,right:0,bottom:0},transform:{scale:1,x:0,y:0,rotation:0},disabled:false,blendMode:'normal',reverse:false,freezeFrame:false,keyframes:[]};
+const project={version:1,name:'crop-test',width:1920,height:1080,fpsValue:24,currentFrame:10,crop:{left:0,top:0,right:0,bottom:0},exportRange:null,viewportLayout:1,viewports:[null,null,null,null],viewportTransforms:[{zoom:1,panX:0,panY:0}],sources:[{id:'src-a',type:'video',name:'A',path:join(ROOT,'testdata/sample.mp4'),url:`file:///${ROOT}/testdata/sample.mp4`,proxyUrl:null,proxyPath:null,thumbUrl:null,thumbPath:null,width:640,height:360,fps:24,duration:2,durationFrames:48,alignment:'automatic'}],tracks:[{id:'t1',type:'video',name:'视频 1',muted:false,volume:100,clips:[{...cb,id:'a',name:'A',type:'video',sourceId:'src-a',start:0,duration:40,inFrame:0,outFrame:40}]}]};
+writeFileSync(join(cacheDir,'session.json'),JSON.stringify({version:1,savedAt:Date.now(),project}),'utf8');
+const env={...process.env}; delete env.ELECTRON_RUN_AS_NODE;
+const child=spawn(join(ROOT,'runtime/playbacktool.exe'),['--no-sandbox',`--remote-debugging-port=${PORT}`],{cwd:ROOT,detached:true,stdio:'ignore',env}); child.unref();
+let page=null; for(let i=0;i<80;i++){try{const l=await(await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();page=l.find(t=>t.type==='page');if(page)break;}catch{}await sleep(250);}
+const ws=new WebSocket(page.webSocketDebuggerUrl); await new Promise(r=>ws.addEventListener('open',r,{once:true}));
+let seq=0;const pending=new Map();const problems=[];
+ws.addEventListener('message',(e)=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(new Error(m.error.message)):p.resolve(m.result);}else if(m.method==='Runtime.exceptionThrown')problems.push(m.params.exceptionDetails?.exception?.description||'');});
+const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+const ev=async(x)=>{const r=await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+const clickAt=async(x,y)=>{await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});};
+const drag=async(x1,y1,x2,y2)=>{await send('Input.dispatchMouseEvent',{type:'mousePressed',x:x1,y:y1,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x2,y:y2,button:'left',buttons:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x2,y:y2,button:'left',clickCount:1});await sleep(200);};
+const setInput=async(i,v)=>{await ev(`(()=>{const el=document.querySelectorAll('.crop-fields input')[${i}];const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,${JSON.stringify(String(v))});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return el.value;})()`);await sleep(200);};
+await send('Runtime.enable'); await sleep(2500);
+await ev(`(async()=>{const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='恢复')?.click();await sleep(1500);[...document.querySelectorAll('button')].find(x=>x.textContent.includes('展开时间线'))?.click();await sleep(300);const a=document.querySelector('.timeline-clip');const r=a.getBoundingClientRect();a.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:r.x+10,clientY:r.y+10,pointerId:1,button:0}));a.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,clientX:r.x+10,clientY:r.y+10,pointerId:1}));await sleep(300);[...document.querySelectorAll('.inspector-tabs button')].find(b=>b.textContent.includes('片段'))?.click();await sleep(400);[...document.querySelectorAll('button')].find(b=>b.textContent.includes('精调裁剪'))?.click();await sleep(700);})()`);
+const out={};
+await setInput(0,20);await setInput(2,20);await setInput(1,20);await setInput(3,20);
+out.afterInputs=await ev(`[...document.querySelectorAll('.crop-fields input')].map(e=>e.value)`);
+const center=await ev(`(()=>{const b=document.querySelector('.crop-box').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};})()`);
+await drag(center.x,center.y,center.x+40,center.y+25);
+out.afterPan=await ev(`[...document.querySelectorAll('.crop-fields input')].map(e=>e.value)`);
+const edge=await ev(`(()=>{const b=document.querySelector('.crop-handle.e').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};})()`);
+await drag(edge.x,edge.y,edge.x-30,edge.y);
+out.afterEdge=await ev(`[...document.querySelectorAll('.crop-fields input')].map(e=>e.value)`);
+// 比例 1:1 后拖角
+await ev(`(()=>{const s=document.querySelector('.crop-fields select');const d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');d.set.call(s,'1:1');s.dispatchEvent(new Event('change',{bubbles:true}));})()`);await sleep(300);
+out.afterRatio=await ev(`(()=>{const b=document.querySelector('.crop-box').getBoundingClientRect();return {w:Math.round(b.width),h:Math.round(b.height)};})()`);
+const se=await ev(`(()=>{const b=document.querySelector('.crop-handle.se').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};})()`);
+await drag(se.x,se.y,se.x-40,se.y-30);
+out.afterRatioDrag=await ev(`(()=>{const b=document.querySelector('.crop-box').getBoundingClientRect();return {w:Math.round(b.width),h:Math.round(b.height)};})()`);
+console.log(JSON.stringify({out,problems},null,2));
+await send('Page.captureScreenshot',{format:'png'}).then(r=>writeFileSync(join(ROOT,'demo/tools/out/crop-test.png'),Buffer.from(r.data,'base64'))).catch(()=>{});
+try{child.kill();}catch{}
+ws.close();process.exit(0);

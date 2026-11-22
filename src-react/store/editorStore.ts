@@ -1,0 +1,1823 @@
+import { create } from 'zustand';
+import type {
+  PsdLayerInput,
+  AlignmentMode,
+  AudioClip,
+  Clip,
+  ClipTransform,
+  CropRect,
+  FbxCamera,
+  FbxClip,
+  FbxDisplay,
+  ImageClip,
+  ImageSource,
+  Marker,
+  Keyframe,
+  KeyframeProperty,
+  Project,
+  Source,
+  Track,
+  VideoClip,
+} from '../types';
+import {
+  cropSize,
+  defaultProject,
+  imageDuration,
+  imageFrames,
+  isImageSource,
+  makeId,
+  timelineDuration,
+} from '../lib/timeline';
+
+interface HistoryEntry {
+  project: Project;
+  label: string;
+  selectedClipId: string | null;
+}
+
+interface HistoryState {
+  past: HistoryEntry[];
+  future: HistoryEntry[];
+  /** 连续拖拽/连续输入时合并为一次撤销。 */
+  lastKey: string | null;
+  lastTime: number;
+}
+
+interface EditorState {
+  project: Project;
+  selectedClipId: string | null;
+  selectedClipIds: string[];
+  selectedTrackId: string;
+  playing: boolean;
+  playDirection: 'forward' | 'reverse';
+  masterVolume: number;
+  muted: boolean;
+  zoom: number;
+  playbackRate: number;
+  trackHeight: number;
+  cropEditing: boolean;
+  clipCropEditing: boolean;
+  cropRatio: number | null;
+  clipCropRatio: number | null;
+  clipboard: Clip | null;
+  clipboardCut: boolean;
+  history: HistoryState;
+  setProject: (project: Project) => void;
+  resetProject: () => void;
+  setCurrentFrame: (frame: number) => void;
+  setPlaying: (playing: boolean) => void;
+  setPlayDirection: (direction: 'forward' | 'reverse') => void;
+  setMasterVolume: (volume: number) => void;
+  toggleAudioMute: () => void;
+  setZoom: (zoom: number) => void;
+  setPlaybackRate: (rate: number) => void;
+  setTrackHeight: (height: number) => void;
+  setTrackHeightOf: (trackId: string, height: number | null) => void;
+  resetTrackHeights: () => void;
+  setCropEditing: (editing: boolean) => void;
+  setClipCropEditing: (editing: boolean) => void;
+  setCropRatio: (ratio: number | null) => void;
+  setClipCropRatio: (ratio: number | null) => void;
+  copyClip: (clipId: string) => void;
+  cutClip: (clipId: string) => void;
+  pasteClip: (trackId?: string, start?: number) => void;
+  toggleClipDisabled: (clipId: string) => void;
+  setClipBlend: (clipId: string, mode: import('../types').BlendMode) => void;
+  setClipReverse: (clipId: string, reverse: boolean) => void;
+  setClipFreeze: (clipId: string, freeze: boolean, atFrame?: number) => void;
+  setClipFbx: (clipId: string, patch: { actionName?: string; camera?: FbxCamera; display?: FbxDisplay }) => void;
+  replaceClipSource: (clipId: string, sourceId: string) => void;
+  setViewportLayout: (layout: 1 | 2 | 4) => void;
+  setViewportClip: (index: number, clipId: string | null) => void;
+  setViewportTransform: (index: number, patch: { zoom?: number; panX?: number; panY?: number }) => void;
+  swapViewportClips: (a: number, b: number) => void;
+  setMontage: (preset: import('../types').MontagePreset | null) => void;
+  setMontageSlot: (index: number, clipId: string | null) => void;
+  setMontageBox: (index: number, box: { x: number; y: number; w: number; h: number } | null) => void;
+  addAnnotation: (annotation: Omit<import('../types').Annotation, 'id'>) => string;
+  updateAnnotation: (id: string, patch: Partial<Omit<import('../types').Annotation, 'id'>>) => void;
+  removeAnnotation: (id: string) => void;
+  clearAnnotations: () => void;
+  /** 把选中的片段合并成一条嵌套序列，并用一个序列片段替换它们（最多两层）。 */
+  nestClips: (clipIds: string[], name?: string) => string | null;
+  loopPlayback: boolean;
+  toggleLoop: () => void;
+  stepImage: (direction: number) => void;
+  setFps: (fps: string) => void;
+  addSource: (source: Source) => void;
+  importPsdLayers: (layers: PsdLayerInput[], projectName: string) => void;
+  updateSource: (sourceId: string, patch: Partial<Source>) => void;
+  setSourceAlignment: (sourceId: string, alignment: AlignmentMode) => void;
+  addClip: (sourceId: string, trackId?: string, start?: number, range?: { duration: number; inFrame: number }) => string | null;
+  removeClip: (clipId: string) => void;
+  selectClip: (clipId: string | null, options?: { additive?: boolean; toggle?: boolean }) => void;
+  setSelectedClips: (clipIds: string[]) => void;
+  selectAllClips: () => void;
+  invertClipSelection: () => void;
+  clearClipSelection: () => void;
+  setClipsDuration: (clipIds: string[], duration: number) => void;
+  timeDisplay: 'frames' | 'timecode';
+  setTimeDisplay: (mode: 'frames' | 'timecode') => void;
+  selectTrack: (trackId: string) => void;
+  toggleMute: (trackId: string) => void;
+  toggleSolo: (trackId: string) => void;
+  setTrackVolume: (trackId: string, volume: number) => void;
+  addTrack: (type: 'video' | 'audio') => void;
+  removeTrack: (trackId: string) => boolean;
+  moveClip: (clipId: string, trackId: string, start: number) => void;
+  moveClips: (moves: { clipId: string; trackId: string; start: number }[]) => void;
+  trimClip: (clipId: string, edge: 'left' | 'right', deltaFrames: number) => void;
+  splitClip: (clipId: string, frame: number) => void;
+  setHolds: (clipId: string, assetId: string, hold: number) => void;
+  setHoldsBulk: (clipId: string, entries: { assetId: string; hold: number }[]) => void;
+  setClipOpacity: (clipId: string, opacity: number) => void;
+  setClipTransform: (clipId: string, patch: Partial<ClipTransform>) => void;
+  keyframeClip: (clipId: string, frame: number, properties?: KeyframeProperty[]) => void;
+  toggleKeyframe: (clipId: string, frame: number, properties?: KeyframeProperty[]) => void;
+  pasteKeyframe: (clipId: string, frame: number, source: Keyframe) => void;
+  updateKeyframe: (clipId: string, keyframeId: string, patch: Partial<Keyframe>) => void;
+  removeKeyframe: (clipId: string, keyframeId: string) => void;
+  setCrop: (crop: Partial<CropRect>) => void;
+  setClipCrop: (clipId: string, crop: Partial<CropRect>) => void;
+  setClipTransition: (clipId: string, transition: import('../types').TransitionIn | null) => void;
+  setClipFade: (clipId: string, patch: { fadeIn?: number; fadeOut?: number }) => void;
+  setClipAlignment: (clipId: string, alignment: AlignmentMode | null) => void;
+  addMarker: (note?: string, color?: string) => string;
+  updateMarker: (markerId: string, patch: { frame?: number; note?: string; color?: string }) => void;
+  removeMarker: (markerId: string) => void;
+  resetClipCrop: (clipId: string) => void;
+  setProjectSize: (width: number, height: number) => void;
+  setExportRange: (range: { start: number; end: number } | null) => void;
+  setName: (name: string) => void;
+  endInteraction: () => void;
+  undo: () => void;
+  redo: () => void;
+  totalDuration: () => number;
+}
+
+const HISTORY_LIMIT = 80;
+const COALESCE_MS = 900;
+
+function zeroCrop(): CropRect {
+  return { left: 0, top: 0, right: 0, bottom: 0 };
+}
+
+function clampCrop(crop: CropRect): CropRect {
+  const edge = (value: number) => Math.max(0, Math.min(0.95, Number(value) || 0));
+  let left = edge(crop.left);
+  let top = edge(crop.top);
+  let right = edge(crop.right);
+  let bottom = edge(crop.bottom);
+  if (left + right > 0.98) {
+    const scale = 0.98 / (left + right);
+    left *= scale;
+    right *= scale;
+  }
+  if (top + bottom > 0.98) {
+    const scale = 0.98 / (top + bottom);
+    top *= scale;
+    bottom *= scale;
+  }
+  return { left, top, right, bottom };
+}
+
+/** 兼容旧会话：补齐 clip.crop / transform / keyframes、source.alignment 等字段。 */
+export function normalizeProject(project: Project): Project {
+  const crop = clampCrop(project.crop || zeroCrop());
+  const seen = new Set<string>();
+  const tracks = (project.tracks || []).map((track) => ({
+    ...track,
+    muted: !!track.muted,
+    volume: typeof track.volume === 'number' ? Math.max(0, Math.min(200, track.volume)) : 100,
+    clips: (track.clips || [])
+      .filter((clip) => {
+        if (seen.has(clip.id)) return false;
+        seen.add(clip.id);
+        return true;
+      })
+      .map((clip) => {
+        const transform = clip.transform || { scale: 1, x: 0, y: 0 };
+        const keyframes = (clip.keyframes || [])
+          .filter((keyframe) => Number.isFinite(keyframe.frame))
+          .map((keyframe) => ({
+            ...keyframe,
+            opacity: keyframe.opacity == null ? undefined : Math.max(0, Math.min(1, keyframe.opacity)),
+            scale: keyframe.scale == null ? undefined : Math.max(0.01, keyframe.scale),
+            x: keyframe.x == null ? undefined : keyframe.x,
+            y: keyframe.y == null ? undefined : keyframe.y,
+            rotation: keyframe.rotation == null ? undefined : Number(keyframe.rotation) || 0,
+            easing: keyframe.easing || 'linear',
+          }))
+          .sort((a, b) => a.frame - b.frame);
+        return {
+          ...clip,
+          opacity: typeof clip.opacity === 'number' ? clip.opacity : 1,
+          crop: clampCrop(clip.crop || zeroCrop()),
+          transform: {
+            scale: Math.max(0.01, Number(transform.scale) || 1),
+            x: Number(transform.x) || 0,
+            y: Number(transform.y) || 0,
+            rotation: Number(transform.rotation) || 0,
+          },
+          disabled: !!clip.disabled,
+          blendMode: clip.blendMode || 'normal',
+          reverse: !!clip.reverse,
+          freezeFrame: !!clip.freezeFrame,
+          freezeAt: clip.type === 'video' && clip.freezeAt != null ? Number(clip.freezeAt) : undefined,
+          keyframes,
+          holds: clip.type === 'images' ? { ...(clip.holds || {}) } : undefined,
+        };
+      }) as Clip[],
+  }));
+  return {
+    ...project,
+    version: 1,
+    width: Math.max(64, Math.round(project.width || 1920)),
+    height: Math.max(64, Math.round(project.height || 1080)),
+    crop,
+    tracks,
+    sources: (project.sources || []).map((source) => (
+      source.type === 'audio' ? source : { ...source, alignment: source.alignment || 'automatic' }
+    )),
+    sequences: (project.sequences || []).map((sequence) => ({
+      ...sequence,
+      tracks: (sequence.tracks || []).map((track) => ({ ...track, clips: track.clips || [] })),
+    })),
+    currentFrame: Math.max(0, Math.round(project.currentFrame || 0)),
+    exportRange: project.exportRange || null,
+    markers: (project.markers || [])
+      .filter((marker) => marker && Number.isFinite(marker.frame))
+      .map((marker) => ({
+        id: String(marker.id || makeId('marker')),
+        frame: Math.max(0, Math.round(marker.frame)),
+        note: String(marker.note || ''),
+        color: /^#[0-9a-fA-F]{6}$/.test(marker.color || '') ? marker.color : '#f0c27d',
+      }))
+      .sort((a, b) => a.frame - b.frame),
+    annotations: (project.annotations || [])
+      .filter((item) => item && Array.isArray(item.points) && item.points.length > 0)
+      .map((item) => ({
+        id: String(item.id || makeId('anno')),
+        tool: (['pen', 'line', 'arrow', 'rect', 'ellipse'].includes(item.tool) ? item.tool : 'pen') as import('../types').AnnotationTool,
+        color: /^#[0-9a-fA-F]{6}$/.test(item.color || '') ? item.color : '#ff4d4f',
+        width: Math.max(1, Math.min(40, Number(item.width) || 4)),
+        frame: Math.max(0, Math.round(item.frame || 0)),
+        duration: Math.max(1, Math.round(item.duration || 1)),
+        points: item.points
+          .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
+          .map((point) => ({ x: Math.max(0, Math.min(1, point.x)), y: Math.max(0, Math.min(1, point.y)) })),
+      }))
+      .filter((item) => item.points.length > 0)
+      .sort((a, b) => a.frame - b.frame),
+    montage: project.montage
+      ? {
+          ...project.montage,
+          boxes: project.montage.boxes?.map((box) => (
+            box
+              ? {
+                  x: Math.max(0, Math.min(1, Number(box.x) || 0)),
+                  y: Math.max(0, Math.min(1, Number(box.y) || 0)),
+                  w: Math.max(0.04, Math.min(1, Number(box.w) || 1)),
+                  h: Math.max(0.04, Math.min(1, Number(box.h) || 1)),
+                }
+              : null
+          )),
+        }
+      : undefined,
+    viewportLayout: project.viewportLayout === 2 || project.viewportLayout === 4 ? project.viewportLayout : 1,
+    viewports: [0, 1, 2, 3].map((index) => project.viewports?.[index] || null),
+    viewportTransforms: [0, 1, 2, 3].map((index) => {
+      const transform = project.viewportTransforms?.[index];
+      return {
+        zoom: Math.max(0.25, Math.min(8, Number(transform?.zoom) || 1)),
+        panX: Number(transform?.panX) || 0,
+        panY: Number(transform?.panY) || 0,
+      };
+    }),
+  };
+}
+
+function updateTracks(project: Project, updater: (tracks: Track[]) => Track[]): Project {
+  return { ...project, tracks: updater(project.tracks) };
+}
+
+/** 删除片段/轨道后级联清理：没有片段引用的素材、指向已删除片段的视口槽位。 */
+function cleanupOrphans(project: Project): Project {
+  const used = new Set<string>();
+  const clipIds = new Set<string>();
+  for (const track of project.tracks) {
+    for (const clip of track.clips) { used.add(clip.sourceId); clipIds.add(clip.id); }
+  }
+  return {
+    ...project,
+    sources: project.sources.filter((source) => used.has(source.id)),
+    viewports: [0, 1, 2, 3].map((index) => {
+      const id = project.viewports?.[index] || null;
+      return id && clipIds.has(id) ? id : null;
+    }),
+    montage: project.montage
+      ? { ...project.montage, slots: project.montage.slots.map((id) => (id && clipIds.has(id) ? id : null)) }
+      : undefined,
+    sequences: (project.sequences || []).filter((sequence) =>
+      project.tracks.some((track) => track.clips.some((clip) => clip.type === 'sequence' && clip.sequenceId === sequence.id)),
+    ),
+  };
+}
+
+const MONTAGE_SLOT_COUNT: Record<string, number> = { '2x2': 4, '1+2': 3, '1+3': 4, center: 5, radial: 4 };
+
+function findClip(project: Project, clipId: string): { clip: Clip; track: Track } | null {
+  for (const track of project.tracks) {
+    const clip = track.clips.find((item) => item.id === clipId);
+    if (clip) return { clip, track };
+  }
+  return null;
+}
+
+function imageRange(source: ImageSource): { first: number; last: number } {
+  const numbers = source.assets.map((asset) => asset.frameNumber);
+  if (!numbers.length) return { first: 0, last: 0 };
+  return { first: Math.min(...numbers), last: Math.max(...numbers) };
+}
+
+function createClip(source: Source, start: number, projectFps: number): Clip | null {
+  if (source.type === 'audio') {
+    const duration = Math.max(1, Math.round(source.duration * projectFps));
+    const clip: AudioClip = {
+      id: makeId('clip'),
+      type: 'audio',
+      sourceId: source.id,
+      name: source.name,
+      start: Math.max(0, Math.round(start)),
+      duration,
+      opacity: 1,
+      crop: zeroCrop(),
+      transform: { scale: 1, x: 0, y: 0 },
+      keyframes: [],
+      inFrame: 0,
+      outFrame: duration,
+    };
+    return clip;
+  }
+  if (source.type === 'fbx') {
+    const duration = Math.max(1, Math.round(source.duration * projectFps));
+    const clip: FbxClip = {
+      id: makeId('clip'),
+      type: 'fbx',
+      sourceId: source.id,
+      name: source.name,
+      start: Math.max(0, Math.round(start)),
+      duration,
+      opacity: 1,
+      crop: zeroCrop(),
+      transform: { scale: 1, x: 0, y: 0 },
+      keyframes: [],
+      inFrame: 0,
+      outFrame: duration,
+      actionName: source.actionNames[0] || '',
+      camera: 'persp',
+      display: 'skinned',
+    };
+    return clip;
+  }
+  if (source.type === 'video') {
+    const duration = Math.max(1, Math.round(source.duration * projectFps));
+    const clip: VideoClip = {
+      id: makeId('clip'),
+      type: 'video',
+      sourceId: source.id,
+      name: source.name,
+      start: Math.max(0, Math.round(start)),
+      duration,
+      opacity: 1,
+      crop: zeroCrop(),
+      transform: { scale: 1, x: 0, y: 0 },
+      keyframes: [],
+      inFrame: 0,
+      outFrame: duration,
+    };
+    return clip;
+  }
+  if (source.type === 'images') {
+    const range = imageRange(source);
+    const clip: ImageClip = {
+      id: makeId('clip'),
+      type: 'images',
+      sourceId: source.id,
+      name: source.name,
+      start: Math.max(0, Math.round(start)),
+      duration: 1,
+      opacity: 1,
+      crop: zeroCrop(),
+      transform: { scale: 1, x: 0, y: 0 },
+      keyframes: [],
+      inFrame: range.first,
+      outFrame: range.last,
+      holds: {},
+    };
+    clip.duration = imageDuration(source, clip);
+    return clip;
+  }
+  return null;
+}
+
+function nextTrackNumber(tracks: Track[], type: 'video' | 'audio'): number {
+  const label = type === 'video' ? '视频' : '音频';
+  const usedIds = new Set(tracks.map((track) => track.id));
+  const usedNames = new Set(tracks.map((track) => track.name));
+  let max = 0;
+  for (const track of tracks) {
+    if (track.type !== type) continue;
+    const idMatch = /-(\d+)$/.exec(track.id);
+    if (idMatch) max = Math.max(max, Number(idMatch[1]) || 0);
+    const nameMatch = /(\d+)\s*$/.exec(track.name || '');
+    if (nameMatch) max = Math.max(max, Number(nameMatch[1]) || 0);
+  }
+  // 手工改过名字或早期版本残留的重名轨道，按 id/名称同时避让，避免出现两个“视频 1”。
+  let number = max + 1;
+  while (usedIds.has(`${type}-${number}`) || usedNames.has(`${label} ${number}`)) number += 1;
+  return number;
+}
+
+/**
+ * 跨轨拖动时不做覆盖：如果落点与目标轨已有片段重叠，
+ * 就顺延到最近一段片段的结尾，形成“插入到后面”的效果。
+ */
+function resolveInsertStart(clips: Clip[], movingId: string, desired: number, duration: number): number {
+  let next = Math.max(0, Math.round(desired));
+  const others = clips.filter((clip) => clip.id !== movingId).sort((a, b) => a.start - b.start);
+  for (let guard = 0; guard < others.length + 2; guard++) {
+    const hit = others.find((clip) => next < clip.start + clip.duration && next + duration > clip.start);
+    if (!hit) break;
+    next = hit.start + hit.duration;
+  }
+  return next;
+}
+
+export const useEditorStore = create<EditorState>()((set, get) => {
+  const emptyHistory = (): HistoryState => ({ past: [], future: [], lastKey: null, lastTime: 0 });
+
+  const clampFrameFor = (project: Project) => {
+    const max = Math.max(1, timelineDuration(project.tracks));
+    return { ...project, currentFrame: Math.max(0, Math.min(max - 1, project.currentFrame || 0)) };
+  };
+
+  const mutate = (label: string, updater: (project: Project) => Project, coalesceKey?: string) => {
+    const state = get();
+    const nextRaw = updater(state.project);
+    if (nextRaw === state.project) return;
+    const next = clampFrameFor(nextRaw);
+    const now = Date.now();
+    const same = !!coalesceKey && state.history.lastKey === coalesceKey && now - state.history.lastTime < COALESCE_MS;
+    const past = same
+      ? state.history.past
+      : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT);
+    set({
+      project: next,
+      history: { past, future: [], lastKey: coalesceKey || null, lastTime: now },
+    });
+  };
+
+  const restore = (target: Project, selectedId: string | null) => {
+    const project = clampFrameFor(normalizeProject(target));
+    const exists = !!selectedId && project.tracks.some((track) => track.clips.some((clip) => clip.id === selectedId));
+    const nextSelected = exists ? selectedId : null;
+    set({ project, selectedClipId: nextSelected, selectedClipIds: nextSelected ? [nextSelected] : [], playing: false });
+    return project;
+  };
+
+  return {
+    project: defaultProject(),
+    selectedClipId: null,
+    selectedClipIds: [],
+    timeDisplay: window.localStorage.getItem('p12.timeDisplay') === 'timecode' ? 'timecode' : 'frames',
+    selectedTrackId: 'video-1',
+    playing: false,
+    playDirection: 'forward',
+    masterVolume: (() => {
+      const raw = window.localStorage.getItem('p12.masterVolume');
+      const stored = raw == null ? 100 : Number(raw);
+      return Number.isFinite(stored) ? Math.max(0, Math.min(100, stored)) : 100;
+    })(),
+    muted: window.localStorage.getItem('p12.muted') === '1',
+    zoom: 8,
+    playbackRate: 1,
+    trackHeight: (() => {
+      const stored = Number(window.localStorage.getItem('p12.trackHeight'));
+      return Number.isFinite(stored) && stored >= 32 ? Math.min(110, stored) : 56;
+    })(),
+    cropEditing: false,
+    clipCropEditing: false,
+    cropRatio: null,
+    clipCropRatio: null,
+    clipboard: null,
+    clipboardCut: false,
+    loopPlayback: false,
+    history: emptyHistory(),
+    setProject: (project) => {
+      const normalized = clampFrameFor(normalizeProject(project));
+      set({
+        project: normalized,
+        selectedClipId: null,
+        selectedTrackId: normalized.tracks.find((track) => track.type === 'video')?.id || 'video-1',
+        playing: false,
+        zoom: 8,
+        history: emptyHistory(),
+      });
+    },
+    resetProject: () =>
+      set({
+        project: defaultProject(),
+        selectedClipId: null,
+        selectedTrackId: 'video-1',
+        playing: false,
+        zoom: 8,
+        history: emptyHistory(),
+      }),
+    setCurrentFrame: (frame) =>
+      set((state) => {
+        const max = Math.max(1, timelineDuration(state.project.tracks));
+        return { project: { ...state.project, currentFrame: Math.max(0, Math.min(max - 1, Math.round(frame))) } };
+      }),
+    setPlaying: (playing) => set({ playing }),
+    setPlayDirection: (direction) => set({ playDirection: direction }),
+    setMasterVolume: (volume) => {
+      const next = Math.max(0, Math.min(100, Math.round(Number(volume) || 0)));
+      window.localStorage.setItem('p12.masterVolume', String(next));
+      set({ masterVolume: next });
+    },
+    toggleAudioMute: () => {
+      set((state) => {
+        window.localStorage.setItem('p12.muted', state.muted ? '0' : '1');
+        return { muted: !state.muted };
+      });
+    },
+    setZoom: (zoom) => set({ zoom: Math.max(0.02, Math.min(64, zoom)) }),
+    setPlaybackRate: (rate) => {
+      const value = Math.max(0.1, Math.min(4, Number(rate) || 1));
+      set({ playbackRate: Math.round(value * 100) / 100 });
+    },
+    setTrackHeight: (height) => {
+      const next = Math.max(32, Math.min(110, Math.round(Number(height) || 56)));
+      window.localStorage.setItem('p12.trackHeight', String(next));
+      set({ trackHeight: next });
+    },
+    resetTrackHeights: () => {
+      mutate('重置轨道高度', (project) => ({ ...project, trackHeights: {} }));
+    },
+    setTrackHeightOf: (trackId, height) => {
+      mutate('调整轨道高度', (project) => {
+        const trackHeights = { ...(project.trackHeights || {}) };
+        if (height == null) delete trackHeights[trackId];
+        else trackHeights[trackId] = Math.max(28, Math.min(320, Math.round(Number(height) || 56)));
+        return { ...project, trackHeights };
+      });
+    },
+    setCropEditing: (editing) => set((state) => ({ cropEditing: !!editing, clipCropEditing: editing ? false : state.clipCropEditing })),
+    setClipCropEditing: (editing) => set((state) => ({ clipCropEditing: !!editing, cropEditing: editing ? false : state.cropEditing })),
+    setCropRatio: (ratio) => set({ cropRatio: ratio && ratio > 0 ? ratio : null }),
+    setClipCropRatio: (ratio) => set({ clipCropRatio: ratio && ratio > 0 ? ratio : null }),
+    copyClip: (clipId) => {
+      const found = findClip(get().project, clipId);
+      if (!found) return;
+      set({ clipboard: JSON.parse(JSON.stringify(found.clip)) as Clip, clipboardCut: false });
+    },
+    cutClip: (clipId) => {
+      const found = findClip(get().project, clipId);
+      if (!found) return;
+      set({ clipboard: JSON.parse(JSON.stringify(found.clip)) as Clip, clipboardCut: true });
+      get().removeClip(clipId);
+    },
+    pasteClip: (trackId, start) => {
+      const state = get();
+      const sourceClip = state.clipboard;
+      if (!sourceClip) return;
+      const type: 'video' | 'audio' = sourceClip.type === 'audio' ? 'audio' : 'video';
+      // 显式指定轨道时只认该轨，类型不匹配就放弃，避免“粘到别的轨”这种意外
+      const explicit = trackId
+        ? state.project.tracks.find((track) => track.id === trackId && track.type === type)
+        : undefined;
+      if (trackId && !explicit) return;
+      const target = explicit
+        || state.project.tracks.find((track) => track.id === state.selectedTrackId && track.type === type)
+        || state.project.tracks.find((track) => track.type === type);
+      if (!target) return;
+      const clip = JSON.parse(JSON.stringify(sourceClip)) as Clip;
+      clip.id = makeId('clip');
+      clip.start = Math.max(0, Math.round(start == null ? state.project.currentFrame : start));
+      clip.keyframes = clip.keyframes.map((keyframe) => ({ ...keyframe, id: makeId('kf') }));
+      const project = updateTracks(state.project, (tracks) =>
+        tracks.map((track) => (track.id === target.id ? { ...track, clips: [...track.clips, clip] } : track)),
+      );
+      set({
+        project: clampFrameFor(project),
+        selectedClipId: clip.id,
+        selectedTrackId: target.id,
+        history: {
+          past: [...state.history.past, { project: state.project, label: '粘贴片段', selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          future: [],
+          lastKey: null,
+          lastTime: Date.now(),
+        },
+      });
+      if (state.clipboardCut) set({ clipboardCut: false });
+    },
+    toggleClipDisabled: (clipId) =>
+      mutate('停用/启用片段', (project) =>
+        updateTracks(project, (tracks) => tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, disabled: !clip.disabled } : clip)),
+        }))),
+      ),
+    setClipBlend: (clipId, mode) =>
+      mutate('修改混合模式', (project) =>
+        updateTracks(project, (tracks) => tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, blendMode: mode } : clip)),
+        }))),
+      ),
+    setClipReverse: (clipId, reverse) =>
+      mutate(reverse ? '片段倒放' : '取消倒放', (project) =>
+        updateTracks(project, (tracks) => tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => (clip.id === clipId && clip.type === 'video' ? { ...clip, reverse } : clip)),
+        }))),
+      ),
+    setClipFreeze: (clipId, freeze, atFrame) =>
+      mutate(freeze ? '片段定格' : '取消定格', (project) =>
+        updateTracks(project, (tracks) => tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => {
+            if (clip.id !== clipId || clip.type !== 'video') return clip;
+            const freezeAt = atFrame == null
+              ? clip.freezeAt
+              : Math.max(clip.inFrame, Math.min(clip.outFrame - 1, Math.round(atFrame - clip.start + clip.inFrame)));
+            return { ...clip, freezeFrame: freeze, freezeAt: freeze ? freezeAt : undefined };
+          }),
+        }))),
+      ),
+    setClipFbx: (clipId, patch) =>
+      mutate('调整 FBX 片段', (project) =>
+        updateTracks(project, (tracks) => tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => (clip.id === clipId && clip.type === 'fbx' ? { ...clip, ...patch } : clip)),
+        }))),
+      ),
+    replaceClipSource: (clipId, sourceId) =>
+      mutate('替换片段素材', (project) => {
+        const found = findClip(project, clipId);
+        const source = project.sources.find((item) => item.id === sourceId);
+        if (!found || !source) return project;
+        const { clip } = found;
+        if ((clip.type === 'audio') !== (source.type === 'audio')) return project;
+        const next: Clip = { ...clip, sourceId, name: source.name };
+        if (next.type === 'video' || next.type === 'audio') {
+          const maxDuration = source.type === 'video' || source.type === 'audio'
+            ? Math.max(1, Math.round(source.duration * project.fpsValue))
+            : next.duration;
+          next.duration = Math.max(1, Math.min(next.duration, maxDuration));
+          next.inFrame = 0;
+          next.outFrame = next.duration;
+        } else if (next.type === 'images' && source.type === 'images') {
+          const range = imageRange(source);
+          next.inFrame = range.first;
+          next.outFrame = range.last;
+          next.holds = {};
+          next.duration = imageDuration(source, next);
+        }
+        return updateTracks(project, (tracks) => tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((item) => (item.id === clipId ? next : item)),
+        })));
+      }),
+    setViewportLayout: (layout) => set((state) => ({
+      project: {
+        ...state.project,
+        viewportLayout: layout === 2 || layout === 4 ? layout : 1,
+        viewports: [0, 1, 2, 3].map((index) => state.project.viewports?.[index] || null),
+      },
+    })),
+    setViewportClip: (index, clipId) => set((state) => {
+      const viewports = [0, 1, 2, 3].map((slot) => state.project.viewports?.[slot] || null);
+      viewports[Math.max(0, Math.min(3, index))] = clipId;
+      return { project: { ...state.project, viewports } };
+    }),
+    setViewportTransform: (index, patch) => set((state) => {
+      const transforms = [0, 1, 2, 3].map((slot) => {
+        const current = state.project.viewportTransforms?.[slot] || { zoom: 1, panX: 0, panY: 0 };
+        return slot === index
+          ? {
+            zoom: Math.max(0.25, Math.min(8, patch.zoom == null ? current.zoom : patch.zoom)),
+            panX: patch.panX == null ? current.panX : patch.panX,
+            panY: patch.panY == null ? current.panY : patch.panY,
+          }
+          : { ...current };
+      });
+      return { project: { ...state.project, viewportTransforms: transforms } };
+    }),
+    swapViewportClips: (a, b) => set((state) => {
+      if (a === b) return {};
+      const viewports = [0, 1, 2, 3].map((slot) => state.project.viewports?.[slot] || null);
+      const left = Math.max(0, Math.min(3, a));
+      const right = Math.max(0, Math.min(3, b));
+      [viewports[left], viewports[right]] = [viewports[right], viewports[left]];
+      return { project: { ...state.project, viewports } };
+    }),
+    setMontage: (preset) => set((state) => {
+      if (!preset) return { project: { ...state.project, montage: undefined } };
+      const count = MONTAGE_SLOT_COUNT[preset] ?? 4;
+      const existing = state.project.montage?.slots ?? [];
+      const ordered = state.project.tracks
+        .filter((track) => track.type === 'video')
+        .flatMap((track) => track.clips)
+        .sort((a, b) => a.start - b.start);
+      const slots = Array.from({ length: count }, (_, index) => existing[index] ?? ordered[index]?.id ?? null);
+      const boxes = state.project.montage?.preset === preset ? state.project.montage?.boxes : undefined;
+      return { project: { ...state.project, montage: { preset, slots, boxes } } };
+    }),
+    setMontageSlot: (index, clipId) => set((state) => {
+      if (!state.project.montage) return {};
+      const slots = state.project.montage.slots.slice();
+      slots[Math.max(0, Math.min(slots.length - 1, index))] = clipId;
+      return { project: { ...state.project, montage: { ...state.project.montage, slots } } };
+    }),
+    setMontageBox: (index, box) => set((state) => {
+      if (!state.project.montage) return {};
+      const boxes = (state.project.montage.boxes || []).slice();
+      while (boxes.length < state.project.montage.slots.length) boxes.push(null);
+      boxes[Math.max(0, Math.min(boxes.length - 1, index))] = box
+        ? {
+            x: Math.max(0, Math.min(1, box.x)),
+            y: Math.max(0, Math.min(1, box.y)),
+            w: Math.max(0.04, Math.min(1 - Math.max(0, box.x), box.w)),
+            h: Math.max(0.04, Math.min(1 - Math.max(0, box.y), box.h)),
+          }
+        : null;
+      return { project: { ...state.project, montage: { ...state.project.montage, boxes } } };
+    }),
+    addAnnotation: (annotation) => {
+      const id = makeId('anno');
+      mutate('添加画笔标注', (project) => ({
+        ...project,
+        annotations: [
+          ...(project.annotations || []),
+          {
+            ...annotation,
+            id,
+            duration: Math.max(1, Math.round(annotation.duration || 1)),
+            points: annotation.points.map((point) => ({
+              x: Math.max(0, Math.min(1, point.x)),
+              y: Math.max(0, Math.min(1, point.y)),
+            })),
+          },
+        ],
+      }));
+      return id;
+    },
+    updateAnnotation: (id, patch) => mutate('修改画笔标注', (project) => ({
+      ...project,
+      annotations: (project.annotations || []).map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    })),
+    removeAnnotation: (id) => mutate('删除画笔标注', (project) => ({
+      ...project,
+      annotations: (project.annotations || []).filter((item) => item.id !== id),
+    })),
+    clearAnnotations: () => mutate('清空画笔标注', (project) => ({ ...project, annotations: [] })),
+    nestClips: (clipIds, name) => {
+      const wanted = new Set(clipIds);
+      const picked: { id: string; trackId: string; start: number; duration: number }[] = [];
+      for (const track of get().project.tracks) {
+        if (track.type !== 'video') continue;
+        for (const clip of track.clips) {
+          if (!wanted.has(clip.id) || clip.type === 'sequence') continue;
+          picked.push({ id: clip.id, trackId: track.id, start: clip.start, duration: clip.duration });
+        }
+      }
+      // 只允许把普通片段合并成一层；序列片段不能再被嵌套（最多两层）。
+      if (!picked.length) return null;
+      const rangeStart = Math.min(...picked.map((item) => item.start));
+      const rangeEnd = Math.max(...picked.map((item) => item.start + item.duration));
+      const duration = Math.max(1, rangeEnd - rangeStart);
+      const sequenceId = makeId('seq');
+      const sequenceClipId = makeId('clip');
+      const sequenceClip: Clip = {
+        id: sequenceClipId,
+        sourceId: '',
+        name: name?.trim() || `嵌套序列 ${(get().project.sequences?.length || 0) + 1}`,
+        type: 'sequence',
+        sequenceId,
+        start: rangeStart,
+        duration,
+        inFrame: 0,
+        outFrame: duration - 1,
+        opacity: 1,
+        crop: zeroCrop(),
+        transform: { scale: 1, x: 0, y: 0, rotation: 0 },
+        keyframes: [],
+      };
+      mutate('合并为嵌套序列', (project) => {
+        const sequenceTracks = project.tracks
+          .filter((track) => track.type === 'video' && track.clips.some((clip) => wanted.has(clip.id)))
+          .map((track) => ({
+            ...track,
+            id: makeId('ntrack'),
+            clips: track.clips
+              .filter((clip) => wanted.has(clip.id) && clip.type !== 'sequence')
+              .map((clip) => ({ ...clip, start: Math.max(0, clip.start - rangeStart) })),
+          }))
+          .filter((track) => track.clips.length > 0);
+        const targetTrackId = picked[0].trackId;
+        const tracks = project.tracks.map((track) => {
+          const clips = track.clips.filter((clip) => !wanted.has(clip.id));
+          if (track.id === targetTrackId) clips.push(sequenceClip);
+          return { ...track, clips };
+        });
+        const sequence = { id: sequenceId, name: sequenceClip.name, tracks: sequenceTracks };
+        return { ...project, tracks, sequences: [...(project.sequences || []), sequence] };
+      });
+      set({ selectedClipId: sequenceClipId, selectedClipIds: [sequenceClipId] });
+      return sequenceClipId;
+    },
+    toggleLoop: () => set((state) => ({ loopPlayback: !state.loopPlayback })),
+    stepImage: (direction) => {
+      const state = get();
+      const frame = state.project.currentFrame;
+      for (const track of state.project.tracks) {
+        if (track.type !== 'video' || track.muted) continue;
+        for (const clip of track.clips) {
+          if (clip.type !== 'images') continue;
+          if (frame < clip.start || frame >= clip.start + clip.duration) continue;
+          const source = state.project.sources.find((item) => item.id === clip.sourceId);
+          if (!isImageSource(source)) continue;
+          const frames = imageFrames(source, clip);
+          const positions: number[] = [];
+          let offset = 0;
+          for (const item of frames) {
+            positions.push(clip.start + offset);
+            offset += item.hold;
+          }
+          const index = positions.findIndex((position, i) =>
+            frame >= position && frame < (positions[i + 1] == null ? clip.start + clip.duration : positions[i + 1]));
+          if (index < 0) continue;
+          const nextIndex = Math.max(0, Math.min(positions.length - 1, index + direction));
+          set({ project: { ...state.project, currentFrame: positions[nextIndex] }, playing: false });
+          return;
+        }
+      }
+      const max = Math.max(1, timelineDuration(state.project.tracks));
+      set({
+        project: { ...state.project, currentFrame: Math.max(0, Math.min(max - 1, frame + direction)) },
+        playing: false,
+      });
+    },
+    setFps: (fps) => {
+      const value = String(fps);
+      const parsed = value === '23.976' ? 24 * 1000 / 1001 : value === '29.97' ? 30 * 1000 / 1001 : Number(value) || 24;
+      mutate('修改帧率', (project) => ({ ...project, fps: value, fpsValue: parsed }));
+    },
+    addSource: (source) =>
+      set((state) => {
+        const first = state.project.sources.length === 0;
+        const fpsValue = source.type === 'images' ? source.fpsValue : source.fps;
+        return {
+          project: {
+            ...state.project,
+            name: first && state.project.name === '未命名序列' ? source.name : state.project.name,
+            fps: first ? (source.type === 'images' ? source.fps : String(source.fps)) : state.project.fps,
+            fpsValue: first && fpsValue > 0 ? fpsValue : state.project.fpsValue,
+            sources: [...state.project.sources, source],
+          },
+        };
+      }),
+    importPsdLayers: (layers, projectName) => {
+      if (!layers.length) return;
+      const base = get().project;
+      const width = Math.max(1, Math.round(layers[0].width || base.width));
+      const height = Math.max(1, Math.round(layers[0].height || base.height));
+      const sources: Source[] = layers.map((layer, index) => ({
+        id: `psd-src-${index + 1}`,
+        type: 'images',
+        name: layer.name,
+        path: `psd://${layer.name}`,
+        fps: base.fps,
+        fpsValue: base.fpsValue,
+        defaultHold: Math.max(1, Math.round(layer.duration)),
+        width,
+        height,
+        alignment: 'automatic',
+        prefix: layer.name,
+        missingFrames: [],
+        missingCount: 0,
+        assets: [{
+          id: `psd-asset-${index + 1}`,
+          name: layer.name,
+          path: `psd://${layer.name}`,
+          ext: 'png',
+          size: 0,
+          frameNumber: 1,
+          originalUrl: layer.dataUrl,
+          proxyUrl: null,
+          proxyPath: null,
+          thumbUrl: layer.dataUrl,
+          thumbPath: null,
+          width,
+          height,
+          hasAlpha: true,
+        }],
+      }));
+      const tracks: Track[] = layers.map((layer, index) => {
+        const duration = Math.max(1, Math.round(layer.duration));
+        return {
+          id: `psd-track-${layers.length - index}`,
+          type: 'video',
+          name: layer.name,
+          muted: false,
+          volume: 100,
+          clips: [{
+            id: `psd-clip-${index + 1}`,
+            sourceId: `psd-src-${index + 1}`,
+            type: 'images',
+            name: layer.name,
+            start: 0,
+            duration,
+            inFrame: 1,
+            outFrame: 1,
+            opacity: Math.max(0, Math.min(1, layer.opacity)),
+            crop: zeroCrop(),
+            transform: { scale: 1, x: 0, y: 0 },
+            keyframes: [],
+            holds: { [`psd-asset-${index + 1}`]: duration },
+          }],
+        };
+      });
+      mutate('导入 PSD 分层', (project) => ({
+        ...project,
+        name: projectName,
+        width,
+        height,
+        sources,
+        tracks,
+        currentFrame: 0,
+        markers: [],
+        sequences: [],
+        montage: undefined,
+        viewports: [null],
+      }));
+      const first = tracks[0]?.clips[0]?.id || null;
+      set({ selectedClipId: first, selectedClipIds: first ? [first] : [], selectedTrackId: tracks[0]?.id, playing: false });
+    },
+    updateSource: (sourceId, patch) =>
+      set((state) => ({
+        project: {
+          ...state.project,
+          sources: state.project.sources.map((source) =>
+            source.id === sourceId ? ({ ...source, ...patch } as Source) : source,
+          ),
+        },
+      })),
+    setSourceAlignment: (sourceId, alignment) =>
+      mutate('设置画面对齐', (project) => ({
+        ...project,
+        sources: project.sources.map((source) =>
+          source.id === sourceId ? ({ ...source, alignment } as Source) : source,
+        ),
+      })),
+    addClip: (sourceId, trackId, start, range) => {
+      const state = get();
+      const source = state.project.sources.find((item) => item.id === sourceId);
+      if (!source) return null;
+      const clip = createClip(source, start == null ? state.project.currentFrame : start, state.project.fpsValue);
+      if (!clip) return null;
+      if (range) {
+        clip.duration = Math.max(1, Math.round(range.duration));
+        if (clip.type === 'audio' || clip.type === 'video') {
+          clip.inFrame = Math.max(0, Math.round(range.inFrame));
+          clip.outFrame = clip.inFrame + clip.duration;
+        }
+      }
+      let targetId = trackId;
+      const targetType: 'video' | 'audio' = source.type === 'audio' ? 'audio' : 'video';
+      let target = targetId
+        ? state.project.tracks.find((track) => track.id === targetId && track.type === targetType)
+        : undefined;
+      let baseTracks = state.project.tracks;
+      if (!target) {
+        const clipEnd = clip.start + clip.duration;
+        const candidates = baseTracks.filter((track) => track.type === targetType);
+        target = candidates.find((track) => !track.clips.some((item) => item.start < clipEnd && item.start + item.duration > clip.start));
+        if (!target) {
+          const number = nextTrackNumber(baseTracks, targetType);
+          const created: Track = {
+            id: `${targetType}-${number}`,
+            type: targetType,
+            name: `${targetType === 'video' ? '视频' : '音频'} ${number}`,
+            muted: false,
+            volume: 100,
+            clips: [],
+          };
+          baseTracks = targetType === 'video' ? [created, ...baseTracks] : [...baseTracks, created];
+          target = created;
+        }
+        targetId = target.id;
+      }
+      const project = updateTracks({ ...state.project, tracks: baseTracks }, (tracks) =>
+        tracks.map((track) =>
+          track.id === targetId ? { ...track, clips: [...track.clips, clip] } : track,
+        ),
+      );
+      set({
+        project,
+        history: {
+          past: [...state.history.past, { project: state.project, label: '添加片段', selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          future: [],
+          lastKey: null,
+          lastTime: Date.now(),
+        },
+        selectedClipId: clip.id,
+        selectedClipIds: [clip.id],
+        selectedTrackId: targetId,
+      });
+      return clip.id;
+    },
+    removeClip: (clipId) => {
+      if (!findClip(get().project, clipId)) return;
+      mutate('删除片段', (project) => cleanupOrphans(updateTracks(project, (tracks) =>
+        tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== clipId) })),
+      )));
+      const next = get();
+      if (next.selectedClipIds.includes(clipId)) {
+        const ids = next.selectedClipIds.filter((id) => id !== clipId);
+        set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] || null });
+      }
+      if (!next.project.tracks.some((track) => track.id === next.selectedTrackId)) {
+        set({ selectedTrackId: next.project.tracks.find((track) => track.type === 'video')?.id || 'video-1' });
+      }
+    },
+    selectClip: (clipId, options) => {
+      const state = get();
+      if (!clipId) { set({ selectedClipId: null, selectedClipIds: [] }); return; }
+      if (options?.toggle) {
+        const ids = state.selectedClipIds.includes(clipId)
+          ? state.selectedClipIds.filter((id) => id !== clipId)
+          : [...state.selectedClipIds, clipId];
+        set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] || null });
+        return;
+      }
+      if (options?.additive) {
+        const ids = state.selectedClipIds.includes(clipId) ? state.selectedClipIds : [...state.selectedClipIds, clipId];
+        set({ selectedClipIds: ids, selectedClipId: clipId });
+        return;
+      }
+      set({ selectedClipId: clipId, selectedClipIds: [clipId] });
+    },
+    setSelectedClips: (clipIds) => {
+      const unique = [...new Set(clipIds)];
+      set({ selectedClipIds: unique, selectedClipId: unique[unique.length - 1] || null });
+    },
+    selectAllClips: () => {
+      const ids = get().project.tracks.flatMap((track) => track.clips.map((clip) => clip.id));
+      set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] || null });
+    },
+    invertClipSelection: () => {
+      const state = get();
+      const all = state.project.tracks.flatMap((track) => track.clips.map((clip) => clip.id));
+      const ids = all.filter((id) => !state.selectedClipIds.includes(id));
+      set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] || null });
+    },
+    clearClipSelection: () => set({ selectedClipId: null, selectedClipIds: [] }),
+    setClipsDuration: (clipIds, duration) => {
+      const target = Math.max(1, Math.round(duration));
+      const wanted = new Set(clipIds);
+      mutate('批量修改持续帧数', (project) => ({
+        ...project,
+        tracks: project.tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => {
+            if (!wanted.has(clip.id)) return clip;
+            const sequenceTotal = clip.type === 'sequence'
+              ? Math.max(0, ...(project.sequences || [])
+                .filter((sequence) => sequence.id === clip.sequenceId)
+                .flatMap((sequence) => sequence.tracks.flatMap((item) => item.clips.map((child) => child.start + child.duration))))
+              : 0;
+            const maxDuration = clip.type === 'images'
+              ? undefined
+              : clip.type === 'sequence'
+                ? Math.max(1, sequenceTotal - clip.inFrame)
+                : Math.max(1, (clip.outFrame ?? clip.duration) - clip.inFrame);
+            const next = maxDuration ? Math.min(target, maxDuration) : target;
+            if (clip.type === 'sequence') return { ...clip, duration: next, outFrame: clip.inFrame + next - 1 };
+            return { ...clip, duration: next };
+          }),
+        })),
+      }));
+    },
+    addMarker: (note, color) => {
+      const id = makeId('marker');
+      mutate('添加标注', (project) => ({
+        ...project,
+        markers: [...(project.markers || []), {
+          id,
+          frame: Math.max(0, Math.round(project.currentFrame)),
+          note: note ?? '',
+          color: color ?? '#f0c27d',
+        }].sort((a, b) => a.frame - b.frame),
+      }));
+      return id;
+    },
+    updateMarker: (markerId, patch) =>
+      mutate('修改标注', (project) => ({
+        ...project,
+        markers: (project.markers || [])
+          .map((marker) => (marker.id === markerId ? {
+            ...marker,
+            frame: patch.frame == null ? marker.frame : Math.max(0, Math.round(patch.frame)),
+            note: patch.note == null ? marker.note : patch.note,
+            color: patch.color == null ? marker.color : patch.color,
+          } : marker))
+          .sort((a, b) => a.frame - b.frame),
+      }), `marker:${markerId}`),
+    removeMarker: (markerId) =>
+      mutate('删除标注', (project) => ({
+        ...project,
+        markers: (project.markers || []).filter((marker) => marker.id !== markerId),
+      })),
+    setTimeDisplay: (mode) => {
+      window.localStorage.setItem('p12.timeDisplay', mode);
+      set({ timeDisplay: mode });
+    },
+    selectTrack: (trackId) => set({ selectedTrackId: trackId }),
+    toggleSolo: (trackId) =>
+      mutate('独奏轨道', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => (track.id === trackId ? { ...track, solo: !track.solo } : track)),
+        ),
+      ),
+    toggleMute: (trackId) =>
+      mutate('静音轨道', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => (track.id === trackId ? { ...track, muted: !track.muted } : track)),
+        ),
+      ),
+    setTrackVolume: (trackId, volume) =>
+      mutate('调整轨道音量', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => (track.id === trackId
+            ? { ...track, volume: Math.max(0, Math.min(200, Math.round(Number(volume) || 0))) }
+            : track)),
+        ), `volume:${trackId}`),
+    addTrack: (type) =>
+      mutate(type === 'video' ? '添加视频轨' : '添加音频轨', (project) => {
+        const number = nextTrackNumber(project.tracks, type);
+        const track: Track = {
+          id: `${type}-${number}`,
+          type,
+          name: `${type === 'video' ? '视频' : '音频'} ${number}`,
+          muted: false,
+          volume: 100,
+          clips: [],
+        };
+        const tracks = type === 'video' ? [track, ...project.tracks] : [...project.tracks, track];
+        return { ...project, tracks };
+      }),
+    removeTrack: (trackId) => {
+      const state = get();
+      const track = state.project.tracks.find((item) => item.id === trackId);
+      if (!track) return false;
+      const remaining = state.project.tracks.filter((item) => item.id !== trackId);
+      // 至少保留一条视频轨，避免时间线失去落点。
+      if (!remaining.some((item) => item.type === 'video')) return false;
+      // 轨道上的片段一起删除，并清理失去引用的素材与视口槽位。
+      mutate('删除轨道', (project) => cleanupOrphans({
+        ...project,
+        tracks: project.tracks.filter((item) => item.id !== trackId),
+      }));
+      const next = get();
+      const alive = new Set(next.project.tracks.flatMap((item) => item.clips.map((clip) => clip.id)));
+      const ids = next.selectedClipIds.filter((id) => alive.has(id));
+      if (ids.length !== next.selectedClipIds.length) {
+        set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] || null });
+      }
+      if (state.selectedTrackId === trackId) {
+        set({ selectedTrackId: next.project.tracks.find((item) => item.type === 'video')?.id || 'video-1' });
+      }
+      return true;
+    },
+    moveClip: (clipId, trackId, start) =>
+      mutate('移动片段', (project) => {
+        const found = findClip(project, clipId);
+        if (!found) return project;
+        const target = project.tracks.find((track) => track.id === trackId);
+        if (!target) return project;
+        if ((found.clip.type === 'audio') !== (target.type === 'audio')) return project;
+        const crossTrack = found.track.id !== trackId;
+        const desired = crossTrack
+          ? resolveInsertStart(target.clips, clipId, start, found.clip.duration)
+          : start;
+        const moved: Clip = { ...found.clip, start: Math.max(0, Math.round(desired)) };
+        return updateTracks(project, (tracks) =>
+          tracks.map((track) => {
+            const without = track.clips.filter((clip) => clip.id !== clipId);
+            if (track.id !== trackId) return { ...track, clips: without };
+            const next = [...without, moved];
+            const unique = next.filter((clip, index) => next.findIndex((item) => item.id === clip.id) === index);
+            return { ...track, clips: unique };
+          }),
+        );
+      }, `move:${clipId}`),
+    moveClips: (moves) =>
+      mutate('移动多个片段', (project) => {
+        let next = project;
+        for (const move of moves) {
+          const found = findClip(next, move.clipId);
+          if (!found) continue;
+          const target = next.tracks.find((track) => track.id === move.trackId);
+          if (!target) continue;
+          if ((found.clip.type === 'audio') !== (target.type === 'audio')) continue;
+          const crossTrack = found.track.id !== move.trackId;
+          const desired = crossTrack
+            ? resolveInsertStart(target.clips, move.clipId, move.start, found.clip.duration)
+            : move.start;
+          const moved: Clip = { ...found.clip, start: Math.max(0, Math.round(desired)) };
+          next = updateTracks(next, (tracks) =>
+            tracks.map((track) => {
+              const without = track.clips.filter((clip) => clip.id !== move.clipId);
+              if (track.id !== move.trackId) return { ...track, clips: without };
+              const unique = [...without, moved].filter((clip, index, all) => all.findIndex((item) => item.id === clip.id) === index);
+              return { ...track, clips: unique };
+            }),
+          );
+        }
+        return next;
+      }, `move-many:${moves.map((move) => move.clipId).join(',')}`),
+    trimClip: (clipId, edge, deltaFrames) =>
+      mutate('裁剪片段', (project) => {
+        const found = findClip(project, clipId);
+        if (!found) return project;
+        const { clip, track } = found;
+        const source = project.sources.find((item) => item.id === clip.sourceId);
+        if (clip.type === 'video' || clip.type === 'audio' || clip.type === 'fbx' || clip.type === 'sequence') {
+          const delta = Math.round(deltaFrames);
+          if (delta === 0) return project;
+          if (edge === 'left') {
+            const maxDelta = clip.duration - 1;
+            const applied = Math.max(-clip.inFrame, Math.min(maxDelta, delta));
+            if (!applied) return project;
+            const next: Clip = {
+              ...clip,
+              start: Math.max(0, clip.start + applied),
+              inFrame: clip.inFrame + applied,
+              duration: clip.duration - applied,
+            };
+            return updateTracks(project, (tracks) =>
+              tracks.map((item) =>
+                item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+              ),
+            );
+          }
+          const sequenceTotal = clip.type === 'sequence'
+            ? Math.max(1, Math.max(0, ...(project.sequences || [])
+              .filter((sequence) => sequence.id === clip.sequenceId)
+              .flatMap((sequence) => sequence.tracks.flatMap((item) => item.clips.map((child) => child.start + child.duration)))))
+            : 0;
+          const sourceDuration = clip.type === 'sequence'
+            ? sequenceTotal
+            : source && (source.type === 'video' || source.type === 'audio' || source.type === 'fbx')
+              ? Math.max(1, Math.round(source.duration * project.fpsValue))
+              : clip.outFrame;
+          const maxExtend = Math.max(1, sourceDuration - clip.outFrame);
+          const applied = Math.max(-clip.duration + 1, Math.min(maxExtend, delta));
+          if (!applied) return project;
+          const next: Clip = {
+            ...clip,
+            outFrame: clip.outFrame + applied,
+            duration: clip.duration + applied,
+          };
+          return updateTracks(project, (tracks) =>
+            tracks.map((item) =>
+              item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+            ),
+          );
+        }
+        if (clip.type !== 'images') return project;
+        if (!isImageSource(source)) return project;
+        const frames = imageFrames(source, clip);
+        const delta = Math.round(deltaFrames);
+        if (frames.length === 1) {
+          // 单张静帧没有“下一帧”可裁，按 PR 静帧逻辑直接改这一张的持续帧数。
+          const frame = frames[0];
+          const assetId = frame.assetId;
+          if (!assetId) return project;
+          const hold = Math.max(1, Math.round(clip.holds?.[assetId] ?? frame.hold ?? source.defaultHold ?? 1));
+          if (!delta) return project;
+          if (edge === 'left') {
+            const applied = Math.max(-(hold - 1), Math.min(hold - 1, delta));
+            if (!applied) return project;
+            const next: ImageClip = {
+              ...clip,
+              start: Math.max(0, clip.start + applied),
+              duration: Math.max(1, clip.duration - applied),
+              holds: { ...(clip.holds || {}), [assetId]: hold - applied },
+            };
+            return updateTracks(project, (tracks) =>
+              tracks.map((item) =>
+                item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+              ),
+            );
+          }
+          const applied = Math.max(-(hold - 1), Math.min(9999, delta));
+          if (!applied) return project;
+          const next: ImageClip = {
+            ...clip,
+            duration: Math.max(1, clip.duration + applied),
+            holds: { ...(clip.holds || {}), [assetId]: hold + applied },
+          };
+          return updateTracks(project, (tracks) =>
+            tracks.map((item) =>
+              item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+            ),
+          );
+        }
+        if (edge === 'left') {
+          const remove = Math.max(0, Math.min(frames.length - 1, delta));
+          if (!remove) return project;
+          const removedDuration = frames.slice(0, remove).reduce((sum, frame) => sum + frame.hold, 0);
+          const next: ImageClip = {
+            ...clip,
+            start: clip.start + removedDuration,
+            duration: clip.duration - removedDuration,
+            inFrame: frames[remove].frameNumber,
+          };
+          return updateTracks(project, (tracks) =>
+            tracks.map((item) =>
+              item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+            ),
+          );
+        }
+        const remove = Math.max(0, Math.min(frames.length - 1, delta));
+        if (!remove) return project;
+        const removedDuration = frames.slice(frames.length - remove).reduce((sum, frame) => sum + frame.hold, 0);
+        const next: ImageClip = {
+          ...clip,
+          duration: clip.duration - removedDuration,
+          outFrame: frames[frames.length - remove - 1].frameNumber,
+        };
+        return updateTracks(project, (tracks) =>
+          tracks.map((item) =>
+            item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+          ),
+        );
+      }, `trim:${clipId}:${edge}`),
+    splitClip: (clipId, frame) =>
+      mutate('分割片段', (project) => {
+        const found = findClip(project, clipId);
+        if (!found) return project;
+        const { clip, track } = found;
+        const local = Math.round(frame - clip.start);
+        if (local <= 0 || local >= clip.duration) return project;
+        if (clip.type === 'video' || clip.type === 'audio' || clip.type === 'fbx' || clip.type === 'sequence') {
+          const left: Clip = { ...clip, duration: local, outFrame: clip.inFrame + local };
+          const right: Clip = {
+            ...clip,
+            id: makeId('clip'),
+            start: clip.start + local,
+            duration: clip.duration - local,
+            inFrame: clip.inFrame + local,
+          };
+          return updateTracks(project, (tracks) =>
+            tracks.map((item) =>
+              item.id === track.id
+                ? { ...item, clips: item.clips.flatMap((c) => (c.id === clipId ? [left, right] : [c])) }
+                : item,
+            ),
+          );
+        }
+        const source = project.sources.find((item) => item.id === clip.sourceId);
+        if (clip.type !== 'images') return project;
+        if (!isImageSource(source)) return project;
+        const frames = imageFrames(source, clip);
+        let offset = 0;
+        let splitIndex = 0;
+        for (let i = 0; i < frames.length; i++) {
+          if (offset >= local) { splitIndex = i; break; }
+          offset += frames[i].hold;
+        }
+        if (splitIndex <= 0 || splitIndex >= frames.length) return project;
+        const leftDuration = offset;
+        const left: ImageClip = {
+          ...clip,
+          duration: leftDuration,
+          outFrame: frames[splitIndex - 1].frameNumber,
+        };
+        const right: ImageClip = {
+          ...clip,
+          id: makeId('clip'),
+          start: clip.start + leftDuration,
+          duration: clip.duration - leftDuration,
+          inFrame: frames[splitIndex].frameNumber,
+        };
+        return updateTracks(project, (tracks) =>
+          tracks.map((item) =>
+            item.id === track.id
+              ? { ...item, clips: item.clips.flatMap((c) => (c.id === clipId ? [left, right] : [c])) }
+              : item,
+          ),
+        );
+      }),
+    setHolds: (clipId, assetId, hold) =>
+      mutate('修改持续帧数', (project) => {
+        const found = findClip(project, clipId);
+        if (!found || found.clip.type !== 'images') return project;
+        const source = project.sources.find((item) => item.id === found.clip.sourceId);
+        if (!isImageSource(source)) return project;
+        const nextHold = Math.max(1, Math.min(999, Math.round(hold)));
+        const nextClip: ImageClip = {
+          ...found.clip,
+          holds: { ...found.clip.holds, [assetId]: nextHold },
+        };
+        nextClip.duration = imageDuration(source, nextClip);
+        return updateTracks(project, (tracks) =>
+          tracks.map((track) =>
+            track.id === found.track.id
+              ? { ...track, clips: track.clips.map((clip) => (clip.id === clipId ? nextClip : clip)) }
+              : track,
+          ),
+        );
+      }, `hold:${clipId}:${assetId}`),
+    setHoldsBulk: (clipId, entries) =>
+      mutate('批量修改持续帧数', (project) => {
+        const found = findClip(project, clipId);
+        if (!found || found.clip.type !== 'images' || !entries.length) return project;
+        const source = project.sources.find((item) => item.id === found.clip.sourceId);
+        if (!isImageSource(source)) return project;
+        const holds = { ...found.clip.holds };
+        for (const entry of entries) {
+          if (!entry || !entry.assetId) continue;
+          holds[entry.assetId] = Math.max(1, Math.min(999, Math.round(entry.hold)));
+        }
+        const nextClip: ImageClip = { ...found.clip, holds };
+        nextClip.duration = imageDuration(source, nextClip);
+        return updateTracks(project, (tracks) =>
+          tracks.map((track) =>
+            track.id === found.track.id
+              ? { ...track, clips: track.clips.map((clip) => (clip.id === clipId ? nextClip : clip)) }
+              : track,
+          ),
+        );
+      }),
+    setClipOpacity: (clipId, opacity) =>
+      mutate('修改不透明度', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId ? { ...clip, opacity: Math.max(0, Math.min(1, opacity)) } : clip,
+            ),
+          })),
+        ), `opacity:${clipId}`),
+    setClipTransform: (clipId, patch) =>
+      mutate('修改画面变换', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId
+                ? {
+                  ...clip,
+                  transform: {
+                    scale: Math.max(0.01, Math.min(10, patch.scale == null ? clip.transform.scale : patch.scale)),
+                    x: Math.max(-200, Math.min(200, patch.x == null ? clip.transform.x : patch.x)),
+                    y: Math.max(-200, Math.min(200, patch.y == null ? clip.transform.y : patch.y)),
+                    rotation: Math.max(-3600, Math.min(3600, patch.rotation == null ? (clip.transform.rotation || 0) : patch.rotation)),
+                  },
+                }
+                : clip,
+            ),
+          })),
+        ), `transform:${clipId}`),
+    keyframeClip: (clipId, frame, properties) => {
+      const props: KeyframeProperty[] = properties && properties.length
+        ? properties
+        : ['opacity', 'scale', 'x', 'y', 'rotation'];
+      mutate('打关键帧', (project) => {
+        const found = findClip(project, clipId);
+        if (!found) return project;
+        const { clip } = found;
+        const at = Math.round(frame - clip.start);
+        if (at < 0 || at > clip.duration) return project;
+        const values: Pick<Keyframe, 'opacity' | 'scale' | 'x' | 'y' | 'rotation'> = {};
+        if (props.includes('opacity')) values.opacity = clip.opacity;
+        if (props.includes('scale')) values.scale = clip.transform.scale;
+        if (props.includes('x')) values.x = clip.transform.x;
+        if (props.includes('y')) values.y = clip.transform.y;
+        if (props.includes('rotation')) values.rotation = clip.transform.rotation || 0;
+        const existing = clip.keyframes.find((keyframe) => keyframe.frame === at);
+        const next: Keyframe = existing
+          ? { ...existing, ...values }
+          : { id: makeId('kf'), frame: at, easing: 'linear', ...values };
+        return updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((item) => item.id === clipId
+              ? {
+                ...item,
+                keyframes: (existing
+                  ? item.keyframes.map((keyframe) => keyframe.id === existing.id ? next : keyframe)
+                  : [...item.keyframes, next]).sort((a, b) => a.frame - b.frame),
+              }
+              : item),
+          })),
+        );
+      });
+    },
+    toggleKeyframe: (clipId, frame, properties) => {
+      const props: KeyframeProperty[] = properties && properties.length
+        ? properties
+        : ['opacity', 'scale', 'x', 'y', 'rotation'];
+      mutate('切换关键帧', (project) => {
+        const found = findClip(project, clipId);
+        if (!found) return project;
+        const { clip } = found;
+        const at = Math.round(frame - clip.start);
+        if (at < 0 || at > clip.duration) return project;
+        const existing = clip.keyframes.find((keyframe) => keyframe.frame === at);
+        if (!existing) {
+          const values: Pick<Keyframe, 'opacity' | 'scale' | 'x' | 'y' | 'rotation'> = {};
+          if (props.includes('opacity')) values.opacity = clip.opacity;
+          if (props.includes('scale')) values.scale = clip.transform.scale;
+          if (props.includes('x')) values.x = clip.transform.x;
+          if (props.includes('y')) values.y = clip.transform.y;
+          if (props.includes('rotation')) values.rotation = clip.transform.rotation || 0;
+          const next: Keyframe = { id: makeId('kf'), frame: at, easing: 'linear', ...values };
+          return updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((item) => item.id === clipId
+                ? { ...item, keyframes: [...item.keyframes, next].sort((a, b) => a.frame - b.frame) }
+                : item),
+            })),
+          );
+        }
+        const next: Keyframe = { ...existing };
+        const anyPresent = props.some((property) => next[property] != null);
+        if (anyPresent) {
+          for (const property of props) delete next[property];
+        } else {
+          if (props.includes('opacity')) next.opacity = clip.opacity;
+          if (props.includes('scale')) next.scale = clip.transform.scale;
+          if (props.includes('x')) next.x = clip.transform.x;
+          if (props.includes('y')) next.y = clip.transform.y;
+          if (props.includes('rotation')) next.rotation = clip.transform.rotation || 0;
+        }
+        const hasChannels = next.opacity != null || next.scale != null || next.x != null || next.y != null || next.rotation != null;
+        if (!hasChannels) {
+          return updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((item) => item.id === clipId
+                ? { ...item, keyframes: item.keyframes.filter((keyframe) => keyframe.id !== existing.id) }
+                : item),
+            })),
+          );
+        }
+        return updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((item) => item.id === clipId
+              ? { ...item, keyframes: item.keyframes.map((keyframe) => keyframe.id === existing.id ? next : keyframe) }
+              : item),
+          })),
+        );
+      });
+    },
+    pasteKeyframe: (clipId, frame, source) => mutate('粘贴关键帧', (project) => {
+      const found = findClip(project, clipId);
+      if (!found) return project;
+      const at = Math.max(0, Math.min(found.clip.duration, Math.round(frame - found.clip.start)));
+      const existing = found.clip.keyframes.find((keyframe) => keyframe.frame === at);
+      const channels: Partial<Keyframe> = {};
+      if (source.opacity != null) channels.opacity = source.opacity;
+      if (source.scale != null) channels.scale = source.scale;
+      if (source.x != null) channels.x = source.x;
+      if (source.y != null) channels.y = source.y;
+      const next: Keyframe = existing
+        ? { ...existing, ...channels, easing: source.easing }
+        : { id: makeId('kf'), frame: at, easing: source.easing, ...channels };
+      return updateTracks(project, (tracks) =>
+        tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((item) => item.id === clipId
+            ? {
+              ...item,
+              keyframes: (existing
+                ? item.keyframes.map((keyframe) => keyframe.id === existing.id ? next : keyframe)
+                : [...item.keyframes, next]).sort((a, b) => a.frame - b.frame),
+            }
+            : item),
+        })),
+      );
+    }),
+    updateKeyframe: (clipId, keyframeId, patch) =>
+      mutate('修改关键帧', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => clip.id === clipId
+              ? {
+                ...clip,
+                keyframes: clip.keyframes
+                  .map((keyframe) => keyframe.id === keyframeId
+                    ? {
+                      ...keyframe,
+                      frame: patch.frame == null ? keyframe.frame : Math.round(patch.frame),
+                      opacity: patch.opacity == null ? keyframe.opacity : Math.max(0, Math.min(1, patch.opacity)),
+                      scale: patch.scale == null ? keyframe.scale : Math.max(0.01, patch.scale),
+                      x: patch.x == null ? keyframe.x : patch.x,
+                      y: patch.y == null ? keyframe.y : patch.y,
+                      easing: patch.easing || keyframe.easing,
+                    }
+                    : keyframe)
+                  .sort((a, b) => a.frame - b.frame),
+              }
+              : clip),
+          })),
+        ), `keyframe:${clipId}:${keyframeId}`),
+    removeKeyframe: (clipId, keyframeId) =>
+      mutate('删除关键帧', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => clip.id === clipId
+              ? { ...clip, keyframes: clip.keyframes.filter((keyframe) => keyframe.id !== keyframeId) }
+              : clip),
+          })),
+        )),
+    setCrop: (crop) =>
+      mutate('全局 Crop', (project) => ({
+        ...project,
+        crop: clampCrop({
+          left: crop.left == null ? project.crop.left : crop.left,
+          top: crop.top == null ? project.crop.top : crop.top,
+          right: crop.right == null ? project.crop.right : crop.right,
+          bottom: crop.bottom == null ? project.crop.bottom : crop.bottom,
+        }),
+      }), 'crop:global'),
+    setClipAlignment: (clipId, alignment) =>
+      mutate('片段对齐', (project) => ({
+        ...project,
+        tracks: project.tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => {
+            if (clip.id !== clipId) return clip;
+            if (alignment == null) {
+              const next = { ...clip };
+              delete next.alignment;
+              return next;
+            }
+            return { ...clip, alignment };
+          }),
+        })),
+      })),
+    setClipFade: (clipId, patch) =>
+      mutate('片段淡入淡出', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => {
+              if (clip.id !== clipId) return clip;
+              const clamp = (value: number | undefined, fallback: number) =>
+                value == null ? fallback : Math.max(0, Math.min(9999, Math.round(value)));
+              const fadeIn = clamp(patch.fadeIn, clip.fadeIn ?? 0);
+              const fadeOut = clamp(patch.fadeOut, clip.fadeOut ?? 0);
+              const next = { ...clip };
+              if (fadeIn > 0) next.fadeIn = fadeIn;
+              else delete next.fadeIn;
+              if (fadeOut > 0) next.fadeOut = fadeOut;
+              else delete next.fadeOut;
+              return next;
+            }),
+          })),
+        ), `fade:${clipId}`),
+    setClipTransition: (clipId, transition) =>
+      mutate('片段转场', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => {
+              if (clip.id !== clipId) return clip;
+              if (!transition) {
+                const next = { ...clip };
+                delete next.transitionIn;
+                return next;
+              }
+              return {
+                ...clip,
+                transitionIn: {
+                  type: transition.type,
+                  duration: Math.max(1, Math.min(240, Math.round(transition.duration))),
+                },
+              };
+            }),
+          })),
+        )),
+    setClipCrop: (clipId, crop) =>
+      mutate('片段 Crop', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId
+                ? {
+                  ...clip,
+                  crop: clampCrop({
+                    left: crop.left == null ? clip.crop.left : crop.left,
+                    top: crop.top == null ? clip.crop.top : crop.top,
+                    right: crop.right == null ? clip.crop.right : crop.right,
+                    bottom: crop.bottom == null ? clip.crop.bottom : crop.bottom,
+                  }),
+                }
+                : clip,
+            ),
+          })),
+        ), `clip-crop:${clipId}`),
+    resetClipCrop: (clipId) =>
+      mutate('重置片段 Crop', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, crop: zeroCrop() } : clip)),
+          })),
+        )),
+    setProjectSize: (width, height) =>
+      // 只改底片分辨率：不触碰 clip.start / duration / keyframes / 时间线结构。
+      mutate('修改画面尺寸', (project) => ({
+        ...project,
+        width: Math.max(64, Math.min(7680, Math.round(width / 2) * 2)),
+        height: Math.max(64, Math.min(4320, Math.round(height / 2) * 2)),
+      }), 'project-size'),
+    setExportRange: (range) =>
+      mutate('设置导出范围', (project) => ({ ...project, exportRange: range })),
+    setName: (name) =>
+      mutate('重命名序列', (project) => ({ ...project, name }), 'name'),
+    endInteraction: () =>
+      set((state) => ({ history: { ...state.history, lastKey: null, lastTime: 0 } })),
+    undo: () => {
+      const state = get();
+      const entry = state.history.past[state.history.past.length - 1];
+      if (!entry) return;
+      const rest = state.history.past.slice(0, -1);
+      const project = restore(entry.project, entry.selectedClipId);
+      set({
+        history: {
+          past: rest,
+          future: [{ project: state.project, label: entry.label, selectedClipId: state.selectedClipId }, ...state.history.future].slice(0, HISTORY_LIMIT),
+          lastKey: null,
+          lastTime: 0,
+        },
+        project,
+      });
+    },
+    redo: () => {
+      const state = get();
+      const entry = state.history.future[0];
+      if (!entry) return;
+      const rest = state.history.future.slice(1);
+      const project = restore(entry.project, entry.selectedClipId);
+      set({
+        history: {
+          past: [...state.history.past, { project: state.project, label: entry.label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          future: rest,
+          lastKey: null,
+          lastTime: 0,
+        },
+        project,
+      });
+    },
+    totalDuration: () => timelineDuration(get().project.tracks),
+  };
+});
+
+export function selectedClip(state: EditorState): Clip | null {
+  if (!state.selectedClipId) return null;
+  for (const track of state.project.tracks) {
+    const clip = track.clips.find((item) => item.id === state.selectedClipId);
+    if (clip) return clip;
+  }
+  return null;
+}
+
+export function selectedClipEnd(state: EditorState): number {
+  const clip = selectedClip(state);
+  return clip ? clip.start + clip.duration : 0;
+}
+
+export function canUndo(state: EditorState): boolean {
+  return state.history.past.length > 0;
+}
+
+export function canRedo(state: EditorState): boolean {
+  return state.history.future.length > 0;
+}
+
+export function projectOutputSize(project: Project): { width: number; height: number } {
+  return cropSize(project);
+}

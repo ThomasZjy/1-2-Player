@@ -1,0 +1,234 @@
+# -*- coding: utf-8 -*-
+"""PlaybackTool Maya 双向桥接脚本（Python 2.7 / 3 兼容）。
+
+在 Maya 脚本编辑器中运行：
+
+    import sys
+    sys.path.append(r"D:\\dsh-bin\\playbacktool\\maya")
+    import p12_bridge
+    p12_bridge.start(port=17891)
+
+播放器会监听 127.0.0.1:17891（设置 → Maya 同步 → 双向端口）。
+本脚本连接后：
+  - Maya 时间线变化 → 发送 {"type":"frame","frame":N}
+  - 播放器拖动/播放 → 收到 {"type":"goto","frame":N} → 在主线程 set currentTime
+
+Maya 2018（Python 2.7）到 2024（Python 3）均可用。
+"""
+
+from __future__ import print_function
+
+import json
+import socket
+import threading
+import time
+
+try:
+    import maya.cmds as cmds
+    from maya.utils import executeDeferred
+except Exception:  # 在 Maya 外导入时允许语法检查/单元测试
+    cmds = None
+    executeDeferred = None
+try:
+    from maya.api import OpenMaya as om
+except Exception:
+    om = None
+
+DEFAULT_HOST = '127.0.0.1'
+DEFAULT_PORT = 17891
+
+_state = {
+    'thread': None,
+    'stop': None,
+    'sock': None,
+    'job': None,
+    'port': DEFAULT_PORT,
+    'host': DEFAULT_HOST,
+    'last_apply': 0.0,
+    'event_cb': None,
+}
+
+
+def _log(message):
+    print('[PlaybackTool] ' + message)
+
+
+def _set_frame(frame):
+    if cmds is None:
+        return False
+    value = int(round(float(frame)))
+    _state['last_apply'] = time.time()
+    try:
+        cmds.currentTime(value, edit=True, update=True)
+    except Exception:
+        cmds.currentTime(value, edit=True)
+    return True
+
+
+def _apply_goto(frame):
+    """由 executeDeferred 投递到 Maya 主线程。"""
+    try:
+        _set_frame(frame)
+    except Exception as exc:
+        _log('set frame failed: %r' % (exc,))
+
+
+def _current_frame():
+    if cmds is None:
+        return 1
+    try:
+        return int(round(cmds.currentTime(query=True)))
+    except Exception:
+        return 1
+
+
+def _send(obj):
+    sock = _state.get('sock')
+    if not sock:
+        return False
+    try:
+        sock.sendall((json.dumps(obj) + '\n').encode('utf-8'))
+        return True
+    except Exception:
+        return False
+
+
+def _on_time_changed(*_args):
+    # 播放器回推后 Maya 会触发 timeChanged；极短时间内的回传忽略，避免循环。
+    if time.time() - _state.get('last_apply', 0.0) < 0.15:
+        return
+    _send({'type': 'frame', 'frame': _current_frame()})
+
+
+def _register_time_events():
+    """优先用 OpenMaya 事件回调（拖动时逐帧触发），失败再用 scriptJob。"""
+    remove_time_events()
+    if om is not None:
+        try:
+            _state['event_cb'] = om.MEventMessage.addEventCallback('timeChanged', _on_time_changed)
+            return 'OpenMaya'
+        except Exception as exc:
+            _log('OpenMaya timeChanged failed: %r' % (exc,))
+    if cmds is not None:
+        try:
+            _state['job'] = cmds.scriptJob(event=['timeChanged', _on_time_changed], protected=True)
+            return 'scriptJob'
+        except Exception as exc:
+            _log('scriptJob failed: %r' % (exc,))
+    return None
+
+
+def remove_time_events():
+    cb = _state.get('event_cb')
+    if cb is not None and om is not None:
+        try:
+            om.MEventMessage.removeCallback(cb)
+        except Exception:
+            pass
+    _state['event_cb'] = None
+    job = _state.get('job')
+    if job and cmds is not None:
+        try:
+            cmds.scriptJob(kill=job, force=True)
+        except Exception:
+            pass
+    _state['job'] = None
+
+
+def _reader(sock):
+    buffer = b''
+    while not _state['stop'].is_set():
+        try:
+            chunk = sock.recv(4096)
+        except Exception:
+            break
+        if not chunk:
+            break
+        buffer += chunk
+        while b'\n' in buffer:
+            line, buffer = buffer.split(b'\n', 1)
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                message = json.loads(line.decode('utf-8'))
+            except Exception:
+                continue
+            if not isinstance(message, dict):
+                continue
+            if message.get('type') == 'goto':
+                frame = message.get('frame')
+                if isinstance(frame, (int, float)) and 1 <= frame <= 1000000:
+                    if executeDeferred is not None:
+                        executeDeferred(_apply_goto, frame)
+                    else:
+                        _apply_goto(frame)
+    try:
+        sock.close()
+    except Exception:
+        pass
+    _state['sock'] = None
+
+
+def _connect_loop(host, port):
+    stop = _state['stop']
+    while not stop.is_set():
+        try:
+            sock = socket.create_connection((host, port), 2.0)
+        except Exception:
+            stop.wait(2.0)
+            continue
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        _state['sock'] = sock
+        _send({'type': 'hello', 'app': 'maya', 'version': 1})
+        _send({'type': 'frame', 'frame': _current_frame()})
+        _log('connected to %s:%d' % (host, port))
+        _reader(sock)
+        _log('disconnected')
+        stop.wait(1.0)
+
+
+def start(host=DEFAULT_HOST, port=DEFAULT_PORT):
+    """启动双向桥；重复调用会先停止旧连接。"""
+    if cmds is None:
+        raise RuntimeError('p12_bridge 只能在 Maya 内运行')
+    stop()
+    _state['host'] = host or DEFAULT_HOST
+    _state['port'] = int(port or DEFAULT_PORT)
+    _state['stop'] = threading.Event()
+    thread = threading.Thread(target=_connect_loop, args=(_state['host'], _state['port']))
+    thread.daemon = True
+    thread.start()
+    _state['thread'] = thread
+    mode = _register_time_events()
+    _log('time events: %s' % (mode or 'none'))
+    _log('bridge starting -> %s:%d' % (_state['host'], _state['port']))
+    return True
+
+
+def stop():
+    """停止桥接并清理 scriptJob。"""
+    if _state.get('stop') is not None:
+        _state['stop'].set()
+    sock = _state.get('sock')
+    if sock is not None:
+        try:
+            sock.close()
+        except Exception:
+            pass
+    _state['sock'] = None
+    remove_time_events()
+    _state['thread'] = None
+    _log('bridge stopped')
+
+
+def status():
+    return {
+        'connected': _state.get('sock') is not None,
+        'host': _state.get('host'),
+        'port': _state.get('port'),
+    }
+
+
+if __name__ == '__main__':
+    print('Run p12_bridge.start() inside Maya; this module only defines the bridge.')

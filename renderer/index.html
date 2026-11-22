@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' pt-media: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' pt-media:;">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>1-2-Player（P0 兼容模式）</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="titlebar">
+      <div class="brand">
+        <span class="brand-mark">▶</span>
+        <span>1-2-Player</span>
+        <span class="brand-sub">本地审片</span>
+      </div>
+      <div class="titlebar-center" id="seqTitle">未导入序列</div>
+      <div class="titlebar-actions">
+        <span class="badge" id="mayaBadge"><i class="dot"></i><span>Maya 未连接</span></span>
+        <button class="btn btn-ghost" id="btnSettings">设置</button>
+        <button class="btn btn-primary" id="btnImport">导入序列</button>
+      </div>
+      <div class="window-controls">
+        <button class="win-btn" data-win="minimize" title="最小化">—</button>
+        <button class="win-btn" data-win="maximize" title="最大化 / 还原">□</button>
+        <button class="win-btn close" data-win="close" title="关闭">×</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="viewer-pane">
+        <div class="viewer-wrap" id="viewerWrap">
+          <canvas id="viewer"></canvas>
+          <div class="viewer-empty" id="emptyDrop">
+            <div class="empty-art">◫</div>
+            <h1>拖入序列帧文件夹</h1>
+            <p>支持 PNG / JPG / TGA；按“字母层号 + 数字帧号”识别，例如 A0001.png、LO00141.tga。</p>
+            <div class="empty-actions">
+              <button class="btn btn-primary" id="btnEmptyFolder">选择文件夹</button>
+              <button class="btn" id="btnEmptyFiles">选择图片</button>
+            </div>
+            <p class="empty-hint">也可以直接把文件夹或一批图片拖到窗口里</p>
+          </div>
+          <div class="viewer-missing" id="missingBanner" hidden></div>
+          <div class="viewer-hud">
+            <div class="hud-left" id="hudLeft"></div>
+            <div class="hud-right" id="hudRight"></div>
+          </div>
+        </div>
+        <div class="transport">
+          <div class="transport-group">
+            <button class="icon-btn" id="btnPrevImage" title="上一张图（Shift+←）">⏮</button>
+            <button class="icon-btn" id="btnPrevFrame" title="上一帧（←）">◀</button>
+            <button class="play-btn" id="btnPlay" title="播放/暂停（空格）">▶</button>
+            <button class="icon-btn" id="btnNextFrame" title="下一帧（→）">▶</button>
+            <button class="icon-btn" id="btnNextImage" title="下一张图（Shift+→）">⏭</button>
+          </div>
+          <div class="transport-group frame-group">
+            <span class="label">帧</span>
+            <input class="frame-input" id="frameInput" type="number" min="1" step="1" value="1">
+            <span class="muted" id="frameTotal">/ 0</span>
+          </div>
+          <div class="transport-group">
+            <span class="label">帧率</span>
+            <select class="select compact" id="fpsSelect">
+              <option value="24">24</option>
+              <option value="25">25</option>
+              <option value="30">30</option>
+              <option value="23.976">23.976</option>
+              <option value="29.97">29.97</option>
+              <option value="60">60</option>
+            </select>
+          </div>
+          <div class="transport-group loop-group">
+            <button class="btn btn-ghost" id="btnLoop" title="播放循环">循环：关</button>
+            <button class="btn btn-ghost" id="btnIn" title="循环入点（I）">入点</button>
+            <button class="btn btn-ghost" id="btnOut" title="循环出点（O）">出点</button>
+            <button class="btn btn-ghost" id="btnClearLoop" title="清除循环">清除</button>
+          </div>
+          <div class="transport-spacer"></div>
+          <div class="transport-group">
+            <button class="btn" id="btnExport">导出</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-pane">
+        <div class="side-tabs">
+          <button class="side-tab active" data-tab="sheet">律表</button>
+          <button class="side-tab" data-tab="info">信息</button>
+          <div class="side-tabs-spacer"></div>
+          <span class="muted small" id="sheetCount"></span>
+        </div>
+        <div class="side-body" id="sheetPanel">
+          <div class="sheet-head">
+            <span>图号</span><span>文件</span><span>起始</span><span>帧数</span><span>结束</span>
+          </div>
+          <div class="sheet-bulk">
+            <span class="muted" id="selectionInfo">未选中</span>
+            <input class="hold-input" id="bulkHold" type="number" min="1" max="999" value="3" title="批量持续帧数">
+            <button class="btn btn-ghost" id="btnBulkHold" disabled>应用</button>
+            <button class="btn btn-ghost" id="btnSelectAll">全选</button>
+            <button class="btn btn-ghost" id="btnClearSelection">清除</button>
+          </div>
+          <div class="sheet-scroll" id="sheetScroll"></div>
+          <div class="sheet-empty" id="sheetEmpty">导入序列后在这里手动调整每张图的持续帧数。</div>
+        </div>
+        <div class="side-body" id="infoPanel" hidden>
+          <div class="info-block" id="infoContent">
+            <p class="muted">导入序列后显示素材信息。</p>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <section class="timeline-pane">
+      <div class="timeline-toolbar">
+        <span class="timeline-title">时间线</span>
+        <span class="muted small" id="timelineSummary"></span>
+        <div class="timeline-spacer"></div>
+        <span class="muted small" id="proxyStatus"></span>
+        <span class="muted small" id="loopSummary"></span>
+      </div>
+      <canvas id="timeline"></canvas>
+    </section>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot"></div>
+
+  <script src="../shared/model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

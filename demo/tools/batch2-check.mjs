@@ -1,0 +1,45 @@
+const PORT = 9339;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+const page = list.find((t) => t.type === 'page');
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((res) => ws.addEventListener('open', res, { once: true }));
+let seq = 0; const pending = new Map(); const problems = [];
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result); pending.delete(m.id); }
+  else if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text);
+});
+const send = (method, params = {}) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });
+const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+await send('Runtime.enable');
+console.log(JSON.stringify(await evaluate(`(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = { dpr: devicePixelRatio, inner: [innerWidth, innerHeight], zoom: window.api ? 'api' : 'no' };
+  out.menuBefore = !!document.querySelector('.kf-menu');
+  document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 700, clientY: 700, pointerId: 9, button: 0 }));
+  await sleep(300);
+  out.menuAfterBodyClick = !!document.querySelector('.kf-menu');
+  const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '取消');
+  cancel?.click();
+  await sleep(300);
+  out.dialog = !!document.querySelector('.crop-dialog');
+  const viewer = document.querySelector('.viewer')?.getBoundingClientRect();
+  const pane = document.querySelector('.timeline-pane')?.getBoundingClientRect();
+  const controls = document.querySelector('.transport, .player-bar')?.getBoundingClientRect();
+  out.before = { viewer: viewer && [viewer.x, viewer.y, viewer.width, viewer.height], pane: pane && [pane.y, pane.height], controls: controls && [controls.y, controls.height] };
+  const plus = [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === '＋').pop();
+  plus?.click(); plus?.click(); plus?.click();
+  await sleep(400);
+  const pane2 = document.querySelector('.timeline-pane')?.getBoundingClientRect();
+  const controls2 = document.querySelector('.transport, .player-bar')?.getBoundingClientRect();
+  out.after = { pane: pane2 && [pane2.y, pane2.height], controls: controls2 && [controls2.y, controls2.height] };
+  out.rowHeight = document.querySelector('.lane')?.getBoundingClientRect().height;
+  return out;
+})()`), null, 2));
+console.log('problems', problems);
+const shot = await send('Page.captureScreenshot', { format: 'png' });
+const { writeFileSync } = await import('node:fs');
+writeFileSync('D:/dsh-bin/playbacktool/demo/tools/out/batch2-layout.png', Buffer.from(shot.data, 'base64'));
+ws.close();
+process.exit(0);

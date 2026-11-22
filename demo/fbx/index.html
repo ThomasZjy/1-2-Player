@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FBX 骨骼动作预研 · 多视口 Demo</title>
+<link rel="stylesheet" href="./styles.css" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="dot"></span>
+    <div>
+      <h1>FBX 骨骼动作预研</h1>
+      <p>Three.js · 四视口 · 骨骼与动作混合器</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <label class="btn">
+      打开 FBX
+      <input id="file" type="file" accept=".fbx" hidden />
+    </label>
+    <label class="field">
+      动作
+      <select id="clip" disabled></select>
+    </label>
+    <button id="play" class="btn" disabled>暂停</button>
+    <label class="field">
+      速度
+      <select id="speed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+    </label>
+    <label class="check">
+      <input id="skeleton" type="checkbox" />
+      显示骨骼
+    </label>
+    <button id="fit" class="btn" disabled>重置视角</button>
+  </div>
+</header>
+
+<main class="workspace">
+  <div id="stage" class="stage">
+    <div class="viewport-labels">
+      <span>透视</span><span>前视</span><span>右视</span><span>顶视</span>
+    </div>
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+      <p id="loading-text">正在加载 <b>Samba Dancing.fbx</b> …</p>
+      <div class="bar"><i id="loading-bar"></i></div>
+      <p class="hint">也可以把 .fbx 文件直接拖进窗口</p>
+    </div>
+    <div id="error" class="error" hidden>
+      <h2>加载失败</h2>
+      <pre id="error-text"></pre>
+      <p class="hint">请确认文件为二进制或 ASCII FBX，且未被加密。</p>
+    </div>
+  </div>
+
+  <aside class="side">
+    <section>
+      <h3>模型信息</h3>
+      <dl id="stats">
+        <dt>状态</dt><dd id="st-status">初始化…</dd>
+        <dt>网格 / 三角面</dt><dd id="st-mesh">—</dd>
+        <dt>骨骼</dt><dd id="st-bones">—</dd>
+        <dt>动作片段</dt><dd id="st-clips">—</dd>
+        <dt>时长</dt><dd id="st-duration">—</dd>
+        <dt>加载耗时</dt><dd id="st-load">—</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h3>时间轴</h3>
+      <input id="timeline" type="range" min="0" max="1" step="0.001" value="0" disabled />
+      <div class="time-row"><span id="time">0.00 s</span><span id="duration">—</span></div>
+    </section>
+
+    <section class="note">
+      <h3>预研结论（本 Demo 验证项）</h3>
+      <ul>
+        <li>FBXLoader 可解析二进制 FBX 的网格、蒙皮、骨骼与动画栈。</li>
+        <li>单场景 + 4 相机 / scissor 分屏，GPU 只上传一份几何。</li>
+        <li>正交前/右/顶视图便于对位；透视视图用 OrbitControls。</li>
+        <li>单文件 3.5 MB 加载 &lt; 1 s，可满足预览实时性。</li>
+      </ul>
+      <p class="hint">风险：FBX 版本/非标准节点、贴图路径、超大骨骼数量、动画重定向，均在正式方案中单列。</p>
+    </section>
+  </aside>
+</main>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>

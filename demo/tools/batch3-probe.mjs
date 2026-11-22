@@ -1,0 +1,23 @@
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const ROOT='D:/dsh-bin/playbacktool', PORT=9341, sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
+const env={...process.env}; delete env.ELECTRON_RUN_AS_NODE;
+spawn(join(ROOT,'runtime/playbacktool.exe'),['--no-sandbox',`--remote-debugging-port=${PORT}`],{detached:true,stdio:'ignore',env}).unref();
+let page=null;
+for(let i=0;i<40;i++){await sleep(500);try{const l=await(await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();page=l.find(t=>t.type==='page');if(page)break;}catch{}}
+const ws=new WebSocket(page.webSocketDebuggerUrl); await new Promise((res,rej)=>{ws.addEventListener('open',res,{once:true});ws.addEventListener('error',rej,{once:true});});
+let seq=0;const pending=new Map();const logs=[];
+ws.addEventListener('message',(e)=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(new Error(m.error.message)):p.resolve(m.result);}else if(m.method==='Runtime.exceptionThrown')logs.push('EX '+(m.params.exceptionDetails?.exception?.description||''));else if(m.method==='Runtime.consoleAPICalled')logs.push(m.params.type+': '+m.params.args.map(a=>a.value||a.description||'').join(' '));});
+const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+const ev=async(expression)=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+await send('Runtime.enable');await send('Page.enable');await sleep(2000);
+console.log('title', await ev('document.title'));
+console.log('buttons', JSON.stringify(await ev(`[...document.querySelectorAll('button')].map(b=>b.textContent.trim()).filter(Boolean).slice(0,40)`)));
+console.log('recovered', await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='恢复'); if(b){b.click();return true;} return false;})()`));
+await sleep(2000);
+console.log('clips', await ev(`document.querySelectorAll('.timeline-clip').length`));
+console.log('bodyText', (await ev('document.body.innerText')).slice(0,600).replace(/\n+/g,' | '));
+console.log('logs', JSON.stringify(logs.slice(0,10)));
+await send('Page.captureScreenshot',{format:'png'}).then(r=>writeFileSync(join(ROOT,'demo/tools/out/batch3-probe.png'),Buffer.from(r.data,'base64'))).catch(()=>{});
+ws.close(); process.exit(0);

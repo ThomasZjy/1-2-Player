@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "import": {
+    "defaultHold": 2,
+    "fps": "24",
+    "recursive": false,
+    "customRegex": "^([A-Za-z]+)[-_]?(\\d+)$",
+    "customFrameGroup": 2,
+    "customPrefixGroup": 1
+  },
+  "playback": {
+    "prefetchFrames": 12,
+    "checkerboard": true,
+    "missingMode": "previous",
+    "seekStepSeconds": 1,
+    "doubleClickSeekSeconds": 5
+  },
+  "keyframes": {
+    "opacity": true,
+    "scale": true,
+    "x": true,
+    "y": true,
+    "rotation": true
+  },
+  "language": "zh-CN",
+  "shortcuts": {
+    "playPause": "Space",
+    "framePrev": "ArrowLeft",
+    "frameNext": "ArrowRight",
+    "secondPrev": "Shift+ArrowLeft",
+    "secondNext": "Shift+ArrowRight",
+    "jumpStart": "Home",
+    "jumpEnd": "End",
+    "reverse": "J",
+    "forward": "L",
+    "pause": "K",
+    "mute": "M",
+    "keyframe": "S",
+    "split": "Ctrl+B",
+    "deleteClip": "Delete"
+  },
+  "performance": {
+    "memoryCacheMB": 512,
+    "diskCacheMB": 4096,
+    "proxyMode": "auto",
+    "proxyMaxEdge": 1920,
+    "proxyQuality": 82
+  },
+  "export": {
+    "lastDir": "",
+    "movCrf": 18,
+    "movPreset": "medium",
+    "background": "#000000",
+    "pngNaming": "numbered"
+  },
+  "maya": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 17890,
+    "offset": 0,
+    "autoReconnect": true
+  },
+  "ui": {
+    "lastImportDir": "D:\\Work\\11\\1116\\GC_10_C106\\GC_10_C106",
+    "scale": 1,
+    "theme": "dark"
+  }
+}

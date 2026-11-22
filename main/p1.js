@@ -1,0 +1,656 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { app, BrowserWindow } = require('electron');
+const ffmpeg = require('./ffmpeg');
+const media = require('./media');
+const sequences = require('./sequences');
+const proxy = require('./proxy');
+const cache = require('./cache');
+const settingsStore = require('./settings');
+const logger = require('./logger');
+
+const activeExports = new Map();
+const videoJobs = new Map();
+let sessionActive = false;
+
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'];
+
+function sessionPath() {
+  return path.join(app.getPath('userData'), 'session-cache', 'session.json');
+}
+
+function timestamp() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+}
+
+function safeName(name) {
+  return String(name || 'sequence').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').slice(0, 80) || 'sequence';
+}
+
+function normalizeFsPath(input) {
+  let value = String(input || '').trim();
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    value = value.slice(1, -1).trim();
+  }
+  // NFC 统一中文/组合字符；不使用 encodeURI，文件系统需要原始 Unicode 路径。
+  value = value.normalize('NFC');
+  return path.resolve(value);
+}
+
+function assertWritableTarget(target, isDirectory) {
+  const normalized = normalizeFsPath(target);
+  const directory = isDirectory ? normalized : path.dirname(normalized);
+  fs.mkdirSync(directory, { recursive: true });
+  const probe = path.join(directory, `.12player-write-test-${process.pid}-${Date.now()}`);
+  try {
+    fs.writeFileSync(probe, 'write-test', 'utf8');
+    fs.unlinkSync(probe);
+  } catch (err) {
+    const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
+    const error = new Error(`目标文件夹不可写：${directory}\n${reason}\n请检查 Windows 受控文件夹访问、文件夹权限或改用“文档/视频”目录。`);
+    error.code = err && err.code ? err.code : 'WRITE_DENIED';
+    throw error;
+  }
+  if (!isDirectory && fs.existsSync(normalized)) {
+    try {
+      const fd = fs.openSync(normalized, 'r+');
+      fs.closeSync(fd);
+    } catch (err) {
+      const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
+      const error = new Error(`目标文件不可覆盖：${normalized}\n${reason}`);
+      error.code = err && err.code ? err.code : 'WRITE_DENIED';
+      throw error;
+    }
+  }
+  return normalized;
+}
+
+function notify(channel, payload) {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function sourceFromSequence(sequence) {
+  return {
+    id: sequence.id,
+    type: 'images',
+    name: sequence.name,
+    prefix: sequence.prefix,
+    fps: sequence.fps,
+    fpsValue: sequence.fpsValue,
+    width: sequence.width,
+    height: sequence.height,
+    defaultHold: sequence.defaultHold,
+    alignment: sequence.alignment || 'automatic',
+    assets: sequence.assets,
+    missingFrames: sequence.missingFrames,
+    missingCount: sequence.missingCount,
+  };
+}
+
+function commitImages(input) {
+  return sequences.commit(input).then((sequence) => {
+    const settings = settingsStore.get();
+    settings.import.defaultHold = sequence.defaultHold;
+    settings.import.fps = sequence.fps;
+    settingsStore.save(settings);
+    const internal = sequences.get(sequence.id);
+    if (internal) {
+      proxy.start(internal, settings, notify).catch(() => {});
+    }
+    return sourceFromSequence(sequence);
+  });
+}
+
+function parseVideoInfo(text) {
+  const durationMatch = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(text);
+  let duration = 0;
+  if (durationMatch) {
+    duration = Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3]);
+  }
+  let width = 0;
+  let height = 0;
+  const sizeMatch = /Video:.*?(\d{2,5})x(\d{2,5})/.exec(text);
+  if (sizeMatch) {
+    width = Number(sizeMatch[1]);
+    height = Number(sizeMatch[2]);
+  }
+  let fps = 0;
+  const fpsMatch = /([\d.]+)\s+fps/.exec(text);
+  if (fpsMatch) fps = Number(fpsMatch[1]);
+  if (!fps || !isFinite(fps)) fps = 24;
+  return { duration, width: width || 1920, height: height || 1080, fps };
+}
+
+function probeVideo(filePath) {
+  return new Promise((resolve) => {
+    const child = spawn(ffmpeg.ffmpegPath(), ['-hide_banner', '-i', filePath], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let text = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => (text += chunk));
+    child.on('error', () => resolve({ duration: 0, width: 1920, height: 1080, fps: 24 }));
+    child.on('close', () => resolve(parseVideoInfo(text)));
+  });
+}
+
+async function importVideo(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) throw new Error('视频文件不存在');
+  const ext = path.extname(filePath).slice(1).toLowerCase();
+  if (!VIDEO_EXTENSIONS.includes(ext)) throw new Error('不支持的视频格式：' + ext);
+  const info = await probeVideo(filePath);
+  const id = crypto.randomUUID();
+  const original = media.registerFile(filePath);
+  const source = {
+    id,
+    type: 'video',
+    name: path.basename(filePath),
+    path: filePath,
+    url: original.url,
+    proxyUrl: null,
+    proxyPath: null,
+    thumbUrl: null,
+    thumbPath: null,
+    duration: info.duration,
+    durationFrames: Math.max(1, Math.round(info.duration * info.fps)),
+    fps: info.fps,
+    width: info.width,
+    height: info.height,
+    alignment: 'automatic',
+  };
+  makeVideoDerivatives(source).catch(() => {});
+  return source;
+}
+
+async function importSingleImage(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) throw new Error('图片文件不存在');
+  const settings = settingsStore.get();
+  const sequence = await sequences.commitSingle(filePath, settings.import.singleImageHold ?? settings.import.defaultHold, settings.import.fps);
+  const internal = sequences.get(sequence.id);
+  if (internal) proxy.start(internal, settings, notify).catch(() => {});
+  return sourceFromSequence(sequence);
+}
+
+async function separateAudio(payload) {
+  const videoSourceId = String(payload?.sourceId || '');
+  const videoPath = String(payload?.path || '');
+  const duration = Math.max(0, Number(payload?.duration) || 0);
+  const fps = Math.max(1, Number(payload?.fps) || 24);
+  if (!videoPath || !fs.existsSync(videoPath)) {
+    const error = new Error('视频文件不存在');
+    error.code = 'FILE_NOT_FOUND';
+    throw error;
+  }
+  logger.info('audio.separate.start', { videoSourceId, videoPath, duration, fps });
+  const probe = await ffmpeg.probe(videoPath).catch(() => null);
+  if (probe && !probe.hasAudio) {
+    const error = new Error('该视频没有可分离的音频轨');
+    error.code = 'NO_AUDIO';
+    throw error;
+  }
+  const dir = cache.ensure('audio-' + safeName(videoSourceId || 'video'));
+  const wavPath = path.join(dir, 'audio.wav');
+  const waveformPath = path.join(dir, 'waveform.png');
+  if (!fs.existsSync(wavPath) || fs.statSync(wavPath).size === 0) {
+    try {
+      await ffmpeg.run([
+        '-i', videoPath,
+        '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le',
+        wavPath,
+      ], { id: 'separate-audio-' + videoSourceId });
+    } catch (err) {
+      if (/does not contain any stream|matches no streams|Output file .* does not contain/i.test(err.stderr || err.message || '')) {
+        throw new Error('该视频没有可分离的音频轨');
+      }
+      throw err;
+    }
+  }
+  let waveformUrl = null;
+  try {
+    if (!fs.existsSync(waveformPath) || fs.statSync(waveformPath).size === 0) {
+      await ffmpeg.run([
+        '-i', wavPath,
+        '-filter_complex', "aformat=channel_layouts=mono,showwavespic=s=1600x180:colors=#6fbf8f,format=rgba,colorkey=0x000000:0.2:0.1",
+        '-frames:v', '1', waveformPath,
+      ], { id: 'waveform-' + videoSourceId });
+    }
+    waveformUrl = media.registerFile(waveformPath).url;
+  } catch {
+    waveformUrl = null;
+  }
+  const wav = media.registerFile(wavPath);
+  logger.info('audio.separate.ok', { videoPath, wavPath, waveformPath: waveformUrl ? waveformPath : null });
+  return {
+    id: crypto.randomUUID(),
+    type: 'audio',
+    name: path.basename(videoPath).replace(/\.[^.]+$/, '') + ' · 音频',
+    path: wavPath,
+    url: wav.url,
+    duration,
+    durationFrames: Math.max(1, Math.round(duration * fps)),
+    fps,
+    width: 0,
+    height: 0,
+    waveformUrl,
+    waveformPath: waveformUrl ? waveformPath : null,
+    fromVideoSourceId: videoSourceId,
+  };
+}
+
+async function importAudio(filePath, fpsValue) {
+  const audioPath = normalizeFsPath(filePath);
+  const fps = Math.max(1, Number(fpsValue) || 24);
+  if (!fs.existsSync(audioPath)) {
+    const error = new Error('音频文件不存在');
+    error.code = 'FILE_NOT_FOUND';
+    throw error;
+  }
+  const info = await ffmpeg.probe(audioPath).catch(() => null);
+  if (!info || !info.hasAudio) {
+    const error = new Error('文件里没有可识别的音频流');
+    error.code = 'NO_AUDIO';
+    throw error;
+  }
+  const duration = info.duration || 0;
+  const id = crypto.randomUUID();
+  const dir = cache.ensure('audio-import-' + id);
+  const waveformPath = path.join(dir, 'waveform.png');
+  let waveformUrl = null;
+  try {
+    await ffmpeg.run([
+      '-i', audioPath,
+      '-filter_complex', "aformat=channel_layouts=mono,showwavespic=s=1600x180:colors=#6fbf8f,format=rgba,colorkey=0x000000:0.2:0.1",
+      '-frames:v', '1', waveformPath,
+    ], { id: 'waveform-import-' + id });
+    waveformUrl = media.registerFile(waveformPath).url;
+  } catch {}
+  const file = media.registerFile(audioPath);
+  logger.info('audio.import.ok', { audioPath, duration, fps });
+  return {
+    id,
+    type: 'audio',
+    name: path.basename(audioPath),
+    path: audioPath,
+    url: file.url,
+    duration,
+    durationFrames: Math.max(1, Math.round(duration * fps)),
+    fps,
+    width: 0,
+    height: 0,
+    waveformUrl,
+    waveformPath: waveformUrl ? waveformPath : null,
+  };
+}
+
+const waveformJobs = new Map();
+
+async function waveform(filePath) {
+  const target = normalizeFsPath(filePath);
+  if (!target || !fs.existsSync(target)) throw new Error('音频文件不存在');
+  const stat = fs.statSync(target);
+  const key = crypto.createHash('sha1').update(target + '|' + stat.size + '|' + stat.mtimeMs).digest('hex');
+  const dir = path.join(app.getPath('userData'), 'waveforms');
+  fs.mkdirSync(dir, { recursive: true });
+  const cachePath = path.join(dir, key + '.json');
+  try {
+    if (fs.existsSync(cachePath)) {
+      const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+      if (cached && Array.isArray(cached.peaks) && cached.peaks.length) return cached;
+    }
+  } catch {}
+  if (waveformJobs.has(key)) return waveformJobs.get(key);
+  const job = (async () => {
+    const data = await ffmpeg.audioPeaks(target, 1200);
+    try { fs.writeFileSync(cachePath, JSON.stringify(data)); } catch {}
+    return data;
+  })().finally(() => waveformJobs.delete(key));
+  waveformJobs.set(key, job);
+  return job;
+}
+
+async function makeVideoDerivatives(source) {
+  if (videoJobs.has(source.id)) return;
+  videoJobs.set(source.id, true);
+  const dir = cache.ensure('videos-' + source.id);
+  try {
+    const thumbPath = path.join(dir, 'thumb.webp');
+    await ffmpeg.run(['-ss', '0', '-i', source.path, '-frames:v', '1', '-vf', "scale=w='min(320,iw)':h=-2", '-c:v', 'libwebp', '-quality', '75', thumbPath]);
+    const thumb = media.registerFile(thumbPath);
+    source.thumbPath = thumbPath;
+    source.thumbUrl = thumb.url;
+    notify('video:derivative', { sourceId: source.id, thumbUrl: source.thumbUrl, thumbPath, proxyUrl: null, proxyPath: null });
+
+    if (source.width > 1920 || source.height > 1920) {
+      const proxyPath = path.join(dir, 'proxy.mp4');
+      await ffmpeg.run([
+        '-i', source.path,
+        '-vf', "scale=w='min(1920,iw)':h=-2",
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
+        '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', proxyPath,
+      ]);
+      const proxyMedia = media.registerFile(proxyPath);
+      source.proxyPath = proxyPath;
+      source.proxyUrl = proxyMedia.url;
+      notify('video:derivative', { sourceId: source.id, thumbUrl: source.thumbUrl, thumbPath, proxyUrl: source.proxyUrl, proxyPath });
+    }
+  } finally {
+    videoJobs.delete(source.id);
+  }
+}
+
+function rehydrateProject(project) {
+  if (!project || !Array.isArray(project.sources)) return project;
+  for (const source of project.sources) {
+    if (source.type === 'images') {
+      for (const asset of source.assets || []) {
+        if (asset.path && fs.existsSync(asset.path)) asset.originalUrl = media.registerFile(asset.path).url;
+        if (asset.proxyPath && fs.existsSync(asset.proxyPath)) asset.proxyUrl = media.registerFile(asset.proxyPath).url;
+        else asset.proxyUrl = null;
+        if (asset.thumbPath && fs.existsSync(asset.thumbPath)) asset.thumbUrl = media.registerFile(asset.thumbPath).url;
+        else asset.thumbUrl = null;
+      }
+    } else if (source.type === 'video') {
+      if (source.path && fs.existsSync(source.path)) source.url = media.registerFile(source.path).url;
+      if (source.proxyPath && fs.existsSync(source.proxyPath)) source.proxyUrl = media.registerFile(source.proxyPath).url;
+      if (source.thumbPath && fs.existsSync(source.thumbPath)) source.thumbUrl = media.registerFile(source.thumbPath).url;
+    } else if (source.type === 'audio') {
+      if (source.path && fs.existsSync(source.path)) source.url = media.registerFile(source.path).url;
+      if (source.waveformPath && fs.existsSync(source.waveformPath)) source.waveformUrl = media.registerFile(source.waveformPath).url;
+      else source.waveformUrl = null;
+    }
+  }
+  return project;
+}
+
+function saveSession(project) {
+  sessionActive = true;
+  const dir = path.dirname(sessionPath());
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = sessionPath() + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, savedAt: Date.now(), project }, null, 2), 'utf8');
+  fs.renameSync(tmp, sessionPath());
+  return true;
+}
+
+function loadSession() {
+  try {
+    if (!fs.existsSync(sessionPath())) return null;
+    const data = JSON.parse(fs.readFileSync(sessionPath(), 'utf8'));
+    if (!data || !data.project) return null;
+    sessionActive = true;
+    return { savedAt: data.savedAt, project: rehydrateProject(data.project) };
+  } catch {
+    return null;
+  }
+}
+
+function clearSession() {
+  sessionActive = false;
+  try { fs.rmSync(path.dirname(sessionPath()), { recursive: true, force: true }); } catch {}
+  return true;
+}
+
+function wasSessionActive() {
+  return sessionActive;
+}
+
+function beginFrameExport(payload) {
+  const id = crypto.randomUUID();
+  const format = payload.format === 'png' ? 'png' : 'mov';
+  const outputPath = assertWritableTarget(payload.outputPath, format === 'png');
+  const dir = cache.ensure(path.join('p1-export', id));
+  const framesDir = path.join(dir, 'frames');
+  fs.rmSync(framesDir, { recursive: true, force: true });
+  fs.mkdirSync(framesDir, { recursive: true });
+  logger.info('export.begin', {
+    jobId: id,
+    format,
+    outputPath,
+    width: Number(payload.width) || 1920,
+    height: Number(payload.height) || 1080,
+    fps: payload.fps || '24',
+    audioItems: Array.isArray(payload.audioPlan) ? payload.audioPlan.map((item) => ({
+      path: item.path,
+      kind: item.kind,
+      delay: item.delaySeconds,
+      duration: item.durationSeconds,
+      start: item.sourceStartSeconds,
+      gain: item.gain,
+    })) : [],
+  });
+  activeExports.set(id, {
+    id,
+    dir,
+    framesDir,
+    width: Number(payload.width) || 1920,
+    height: Number(payload.height) || 1080,
+    fps: payload.fps || '24',
+    fpsValue: Math.max(1, Number(payload.fpsValue) || 24),
+    audioPlan: Array.isArray(payload.audioPlan) ? payload.audioPlan : [],
+    crf: Math.max(0, Math.min(51, Number(payload.crf) || 18)),
+    preset: String(payload.preset || 'medium'),
+    codec: payload.codec === 'prores' ? 'prores' : 'h264',
+    proresProfile: String(payload.proresProfile || 'hq'),
+    includeAudio: payload.includeAudio !== false,
+    names: Array.isArray(payload.names) ? payload.names.map((name) => String(name)) : null,
+    format,
+    outputPath,
+    name: safeName(payload.name),
+    startedAt: Date.now(),
+  });
+  return { jobId: id };
+}
+
+function writeFrame(jobId, index, data) {
+  const job = activeExports.get(jobId);
+  if (!job) throw new Error('导出任务不存在');
+  const file = path.join(job.framesDir, 'frame_' + String(index).padStart(6, '0') + '.png');
+  const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
+  if (!buffer.length) throw new Error('空帧数据');
+  fs.writeFileSync(file, buffer);
+  return true;
+}
+
+async function finishFrameExport(jobId, count) {
+  const job = activeExports.get(jobId);
+  if (!job) throw new Error('导出任务不存在');
+  const frames = fs.readdirSync(job.framesDir).filter((n) => /^frame_\d+\.png$/.test(n)).sort();
+  if (!frames.length) throw new Error('没有收到任何帧');
+  const total = Number(count) || frames.length;
+  if (frames.length !== total) throw new Error('导出帧数不完整：期望 ' + total + '，实际 ' + frames.length);
+  logger.info('export.finish.start', { jobId, total, format: job.format, outputPath: job.outputPath, audioItems: job.audioPlan.length });
+  try {
+    if (job.format === 'mov') {
+      let output = job.outputPath;
+      if (!/\.(mov|mp4)$/i.test(output)) output += '.mov';
+      fs.mkdirSync(path.dirname(output), { recursive: true });
+      // FFmpeg 直接写桌面/受控文件夹可能被 Windows 拦截；先写缓存临时文件，再由 Node 复制。
+      const part = path.join(job.dir, 'output.part.mov');
+      if (fs.existsSync(part)) fs.unlinkSync(part);
+      const totalSeconds = Math.max(0.001, total / Math.max(1, job.fpsValue || 24));
+      let audioPlan = Array.isArray(job.audioPlan) ? job.audioPlan.slice() : [];
+      const checks = await Promise.all(audioPlan.map(async (item) => {
+        if (!item.path || !fs.existsSync(item.path)) return false;
+        if (item.kind === 'video') {
+          const info = await ffmpeg.probe(item.path);
+          return !!info.hasAudio;
+        }
+        return true;
+      }));
+      audioPlan = audioPlan.filter((_, index) => checks[index]);
+
+      const args = [
+        '-framerate', String(job.fps),
+        '-i', path.join(job.framesDir, 'frame_%06d.png'),
+      ];
+      if (!job.includeAudio) audioPlan = [];
+      for (const item of audioPlan) args.push('-i', item.path);
+      const silentInputIndex = audioPlan.length + 1;
+      if (job.includeAudio && !audioPlan.length) {
+        args.push('-f', 'lavfi', '-t', totalSeconds.toFixed(6), '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+      }
+
+      const prores = job.codec === 'prores';
+      const pixelFormat = prores ? (job.proresProfile === '4444' ? 'yuv444p10le' : 'yuv422p10le') : 'yuv420p';
+      const filters = [`[0:v]pad=ceil(iw/2)*2:ceil(ih/2)*2,format=${pixelFormat}[v]`];
+      const labels = [];
+      let maxGain = 0;
+      audioPlan.forEach((item, index) => {
+        const input = index + 1;
+        const sourceStart = Math.max(0, Number(item.sourceStartSeconds) || 0);
+        const duration = Math.max(0.001, Number(item.durationSeconds) || 0);
+        const delayMs = Math.max(0, Math.round((Number(item.delaySeconds) || 0) * 1000));
+        const gain = Math.max(0, Number(item.gain) || 1);
+        maxGain = Math.max(maxGain, gain);
+        const sourceEnd = sourceStart + duration;
+        const fadeIn = Math.max(0, Number(item.fadeInDuration) || 0);
+        const fadeOut = Math.max(0, Number(item.fadeOutDuration) || 0);
+        const fadeOutStart = Math.max(0, Number(item.fadeOutStart) || 0);
+        let chain =
+          `[${input}:a:0]atrim=start=${sourceStart.toFixed(6)}:end=${sourceEnd.toFixed(6)},` +
+          'asetpts=PTS-STARTPTS,' +
+          'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,' +
+          `volume=${gain.toFixed(4)},`;
+        if (fadeIn > 0.001) chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)},`;
+        if (fadeOut > 0.001) chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)},`;
+        chain += `adelay=delays=${delayMs}:all=1,apad,atrim=0:${totalSeconds.toFixed(6)}[a${index}]`;
+        filters.push(chain);
+        labels.push(`[a${index}]`);
+      });
+
+      let audioOut = null;
+      if (!job.includeAudio) {
+        audioOut = null;
+      } else if (!labels.length) {
+        filters.push(`[${silentInputIndex}:a]atrim=0:${totalSeconds.toFixed(6)},asetpts=PTS-STARTPTS[aout]`);
+        audioOut = '[aout]';
+      } else if (labels.length === 1) {
+        if (maxGain > 1) {
+          filters.push(`${labels[0]}alimiter=limit=0.95,atrim=0:${totalSeconds.toFixed(6)}[aout]`);
+          audioOut = '[aout]';
+        } else {
+          audioOut = labels[0];
+        }
+      } else {
+        filters.push(
+          `${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,` +
+          `alimiter=limit=0.95,atrim=0:${totalSeconds.toFixed(6)}[aout]`,
+        );
+        audioOut = '[aout]';
+      }
+
+      const videoCodec = prores
+        ? ['-c:v', 'prores_ks', '-profile:v', job.proresProfile === 'proxy' ? '0' : job.proresProfile === 'lt' ? '1' : job.proresProfile === 'standard' ? '2' : job.proresProfile === '4444' ? '4' : '3']
+        : ['-c:v', 'libx264', '-preset', job.preset || 'medium', '-crf', String(job.crf == null ? 18 : job.crf)];
+      const audioArgs = job.includeAudio
+        ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
+        : ['-an'];
+      const tagArgs = prores ? ['-vendor', 'apl0'] : ['-tag:v', 'avc1'];
+      args.push(
+        '-filter_complex', filters.join(';'),
+        '-map', '[v]',
+        ...(audioOut ? ['-map', audioOut] : []),
+        '-frames:v', String(total),
+        '-t', totalSeconds.toFixed(6),
+        ...videoCodec,
+        '-pix_fmt', pixelFormat, '-movflags', '+faststart',
+        ...audioArgs,
+        ...tagArgs, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+        '-f', 'mov', part,
+      );
+      await ffmpeg.run(args, { id: 'p1-export-' + job.id });
+      try {
+        fs.copyFileSync(part, output);
+        logger.info('export.copy.ok', { from: part, to: output });
+      } catch (err) {
+        const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
+        logger.error('export.copy', err, { from: part, to: output });
+        const error = new Error(`无法写入导出路径：${output}\n${reason}\n请确认目标文件夹可写；Windows“受控文件夹访问”可能拦截未签名程序，请允许 1-2-Player 或改存到文档/视频文件夹。`);
+        error.code = err && err.code ? err.code : 'COPY_FAILED';
+        throw error;
+      } finally {
+        try { fs.unlinkSync(part); } catch {}
+      }
+
+      const actual = await ffmpeg.countFrames(output);
+      const info = await ffmpeg.probe(output);
+      const decodedAudio = await ffmpeg.audioDuration(output);
+      const videoSeconds = total / Math.max(1, job.fpsValue || 24);
+      const audioSeconds = decodedAudio == null ? (info.duration || 0) : decodedAudio;
+      const deltaSeconds = Math.abs(audioSeconds - videoSeconds);
+      const tolerance = Math.max(0.12, 2 / Math.max(1, job.fpsValue || 24));
+      const validation = {
+        ok: !!info.hasVideo && !!info.hasAudio && actual === total && deltaSeconds <= tolerance,
+        hasVideo: !!info.hasVideo,
+        hasAudio: !!info.hasAudio,
+        videoFrames: actual == null ? 0 : actual,
+        expectedFrames: total,
+        videoSeconds,
+        audioSeconds,
+        deltaSeconds,
+        audioCodec: info.audioCodec,
+        sampleRate: info.sampleRate,
+        channels: info.channels,
+        message: !info.hasAudio
+          ? '缺少音频流'
+          : actual !== total
+            ? `视频帧数 ${actual} ≠ ${total}`
+            : deltaSeconds > tolerance
+              ? `音视频时长差 ${deltaSeconds.toFixed(3)}s 超出容差 ${tolerance.toFixed(3)}s`
+              : '音视频流、帧数与实际解码时长检查通过',
+      };
+      return { outputPath: output, frames: actual == null ? total : actual, expected: total, validation };
+    }
+    const outDir = path.join(job.outputPath, 'PNG_' + job.name + '_' + timestamp());
+    fs.mkdirSync(outDir, { recursive: true });
+    const manifest = ['输出文件,时间线帧'];
+    for (let i = 0; i < frames.length; i++) {
+      const base = job.names && job.names[i] ? safeName(job.names[i]) : 'frame_' + String(i + 1).padStart(6, '0');
+      let to = base + '.png';
+      let suffix = 1;
+      while (fs.existsSync(path.join(outDir, to))) {
+        to = base + '_' + String(++suffix).padStart(3, '0') + '.png';
+      }
+      fs.copyFileSync(path.join(job.framesDir, frames[i]), path.join(outDir, to));
+      manifest.push(to + ',' + (i + 1));
+    }
+    fs.writeFileSync(path.join(outDir, 'frame_map.csv'), '\ufeff' + manifest.join('\r\n') + '\r\n', 'utf8');
+    return { outputPath: outDir, frames: frames.length, expected: total };
+  } finally {
+    activeExports.delete(jobId);
+    try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
+  }
+}
+
+function cancelFrameExport(jobId) {
+  const job = activeExports.get(jobId);
+  if (!job) return false;
+  activeExports.delete(jobId);
+  try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
+  return true;
+}
+
+module.exports = {
+  VIDEO_EXTENSIONS,
+  commitImages,
+  sourceFromSequence,
+  importVideo,
+  importSingleImage,
+  separateAudio,
+  importAudio,
+  waveform,
+  saveSession,
+  loadSession,
+  clearSession,
+  wasSessionActive,
+  beginFrameExport,
+  writeFrame,
+  finishFrameExport,
+  cancelFrameExport,
+  rehydrateProject,
+};

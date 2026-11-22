@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-react/
+runtime/
+resources/ffmpeg/
+demo/tools/out/
+demo/fbx/vendor/
+.backup-i18n/
+*.log
+.DS_Store
