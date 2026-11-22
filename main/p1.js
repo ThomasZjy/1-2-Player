@@ -544,26 +544,53 @@ async function finishFrameExport(jobId, count) {
         audioOut = '[aout]';
       }
 
-      const videoCodec = prores
-        ? ['-c:v', 'prores_ks', '-profile:v', job.proresProfile === 'proxy' ? '0' : job.proresProfile === 'lt' ? '1' : job.proresProfile === 'standard' ? '2' : job.proresProfile === '4444' ? '4' : '3']
-        : ['-c:v', 'libx264', '-preset', job.preset || 'medium', '-crf', String(job.crf == null ? 18 : job.crf)];
       const audioArgs = job.includeAudio
         ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
         : ['-an'];
       const tagArgs = prores ? ['-vendor', 'apl0'] : ['-tag:v', 'avc1'];
-      args.push(
-        '-filter_complex', filters.join(';'),
-        '-map', '[v]',
-        ...(audioOut ? ['-map', audioOut] : []),
-        '-frames:v', String(total),
-        '-t', totalSeconds.toFixed(6),
-        ...videoCodec,
-        '-pix_fmt', pixelFormat, '-movflags', '+faststart',
-        ...audioArgs,
-        ...tagArgs, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-        '-f', 'mov', part,
-      );
-      await ffmpeg.run(args, { id: 'p1-export-' + job.id });
+      const caps = prores ? {} : await ffmpeg.capabilities().catch(() => ({}));
+      const buildCodec = (useNvenc) => {
+        if (prores) {
+          return [
+            '-c:v', 'prores_ks', '-profile:v',
+            job.proresProfile === 'proxy' ? '0' : job.proresProfile === 'lt' ? '1' : job.proresProfile === 'standard' ? '2' : job.proresProfile === '4444' ? '4' : '3',
+          ];
+        }
+        if (useNvenc) {
+          return [
+            '-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr',
+            '-cq', String(job.crf == null ? 18 : job.crf), '-b:v', '0', '-spatial-aq', '1', '-threads', '0',
+          ];
+        }
+        return ['-c:v', 'libx264', '-preset', job.preset || 'medium', '-crf', String(job.crf == null ? 18 : job.crf), '-threads', '0'];
+      };
+      const runEncode = async (useNvenc) => {
+        const encodedArgs = [
+          ...args,
+          '-filter_complex', filters.join(';'),
+          '-map', '[v]',
+          ...(audioOut ? ['-map', audioOut] : []),
+          '-frames:v', String(total),
+          '-t', totalSeconds.toFixed(6),
+          ...buildCodec(useNvenc),
+          '-pix_fmt', pixelFormat, '-movflags', '+faststart',
+          ...audioArgs,
+          ...tagArgs, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+          '-f', 'mov', part,
+        ];
+        await ffmpeg.run(encodedArgs, { id: 'p1-export-' + job.id });
+      };
+      let usedNvenc = !prores && !!caps.h264_nvenc && process.env.PT_FORCE_LIBX264 !== '1';
+      try {
+        await runEncode(usedNvenc);
+      } catch (err) {
+        if (!usedNvenc) throw err;
+        logger.info('export.nvenc.fallback', { jobId, reason: err && err.message ? String(err.message).slice(0, 400) : String(err) });
+        try { fs.rmSync(part, { force: true }); } catch {}
+        usedNvenc = false;
+        await runEncode(false);
+      }
+      logger.info('export.encoder', { jobId, codec: prores ? 'prores' : usedNvenc ? 'h264_nvenc' : 'libx264' });
       try {
         fs.copyFileSync(part, output);
         logger.info('export.copy.ok', { from: part, to: output });

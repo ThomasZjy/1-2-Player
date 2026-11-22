@@ -11,6 +11,7 @@ import { timelineDuration } from './lib/timeline';
 import { importAudioFromPath, pickAndImportAudio } from './lib/clipActions';
 import { disposeFbxObject, parseFbx } from './lib/fbx';
 import { parsePsd } from './lib/psd';
+import { parse as parseExposureCsv } from '../shared/exposureCsv.js';
 import { setLocale } from './lib/i18n';
 import { useT } from './lib/i18n';
 import { translatePhrase } from './lib/i18n';
@@ -87,6 +88,7 @@ export default function App() {
   const undo = useEditorStore((state) => state.undo);
   const redo = useEditorStore((state) => state.redo);
   const selectedClipId = useEditorStore((state) => state.selectedClipId);
+  const setHoldsBulk = useEditorStore((state) => state.setHoldsBulk);
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
   const setTimeDisplay = useEditorStore((state) => state.setTimeDisplay);
   const undoable = useEditorStore(canUndo);
@@ -817,6 +819,31 @@ export default function App() {
 
   importPsdRef.current = (path) => { void importPsd(path); };
 
+  const importExposureCsv = async () => {
+    if (!window.api) return;
+    const state = useEditorStore.getState();
+    const clip = state.selectedClipId ? state.project.tracks.flatMap((track) => track.clips).find((item) => item.id === state.selectedClipId) : null;
+    const source = clip ? state.project.sources.find((item) => item.id === clip.sourceId) : null;
+    if (!clip || clip.type !== 'images' || !source || source.type !== 'images') {
+      notify('请先选中一个图片序列片段，再导入律表 CSV', 'error');
+      return;
+    }
+    try {
+      const picked = await window.api.p1.pickExposureCsv();
+      if (!picked) return;
+      const parsed = parseExposureCsv(picked.text);
+      const byFrame = new Map(source.assets.map((asset) => [asset.frameNumber, asset.id]));
+      const entries = parsed.rows
+        .map((row) => ({ assetId: byFrame.get(row.frame), hold: row.hold }))
+        .filter((entry): entry is { assetId: string; hold: number } => Boolean(entry.assetId));
+      if (!entries.length) { notify(`CSV: 0 / ${parsed.rows.length}，没有匹配到当前片段`, 'error'); return; }
+      setHoldsBulk(clip.id, entries);
+      notify(`CSV: ${entries.length} / ${parsed.rows.length}${parsed.skipped ? ` · 跳过 ${parsed.skipped}` : ''}`, 'ok');
+    } catch (err) {
+      notify('CSV 导入失败：' + (err instanceof Error ? err.message : String(err)), 'error');
+    }
+  };
+
   const importSingleImageFile = async (filePath?: string) => {
     if (!window.api) return;
     try {
@@ -1055,6 +1082,7 @@ export default function App() {
                 <button onClick={() => { setImportMenu(false); void importAudio(); }}>{tx('音频文件（mp3/wav）…')}</button>
                 <button onClick={() => { setImportMenu(false); void importFbx(); }}>{tx('FBX 骨骼动画…')}</button>
                 <button onClick={() => { setImportMenu(false); void importPsd(); }}>{tx('PSD 分层…')}</button>
+                <button onClick={() => { setImportMenu(false); void importExposureCsv(); }}>{tx('导入律表 CSV…')}</button>
               </div>
             )}
           </div>

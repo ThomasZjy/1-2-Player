@@ -183,12 +183,6 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     onChange={(event) => patch('import', { customPrefixGroup: clampNumber(event.target.value, 0, 9, 1) })}
                   />
                 </Row>
-                <Row label={tx("递归扫描子文件夹")} desc={tx("暂未支持；当前只扫描所选文件夹顶层。")} disabled>
-                  <input type="checkbox" disabled />
-                </Row>
-                <Row label={tx("PSD 合成图 / 分层")} desc={tx("P2 暂未支持；优先用 Photoshop 自动化导出，CLIP 建议先导出 PNG。")} disabled>
-                  <select disabled><option>{tx("暂未支持")}</option></select>
-                </Row>
               </section>
             )}
             {settings && tab === 'edit' && (
@@ -210,12 +204,6 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     onChange={(event) => patch('playback', { doubleClickSeekSeconds: clampNumber(event.target.value, 1, 120, 5) })}
                   />
                   <span className="muted small">{tx("秒")}</span>
-                </Row>
-                <Row label={tx("Ripple 范围")} desc={tx("插入/删除后顺延的范围；P1a 暂未支持，删除只影响当前片段。")}>
-                  <select disabled><option>{tx("仅当前轨（P1b）")}</option></select>
-                </Row>
-                <Row label={tx("多画面拼接预设")} desc={tx("四分田字格、中心放射、自定义划分区域；P1b 提供，先放设置中灰显。")} disabled>
-                  <select disabled><option>{tx("暂未支持（P1b）")}</option></select>
                 </Row>
                 <Row label={tx("时间码显示")} desc={tx("时间线刻度与顶部帧号的显示方式；帧数适合动画对帧。")}>
                   <select
@@ -308,9 +296,6 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     <option value="original">{tx("保留原图名")}</option>
                   </select>
                 </Row>
-                <Row label="ProRes" desc={tx("P2 暂未支持；Windows 上需先验证 Maya 2018 解码能力。")} disabled>
-                  <select disabled><option>{tx("暂未支持")}</option></select>
-                </Row>
               </section>
             )}
             {settings && tab === 'maya' && (
@@ -378,6 +363,9 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                         ? `${tx('双向桥错误')}：${mayaBridge.error || ''}`
                         : tx('双向桥未启用')}
                   </span>
+                  {mayaBridge?.state === 'listening' && (
+                    <button className="mini-btn" onClick={() => { void window.api?.disconnectMayaBridge(); }}>{tx("断开")}</button>
+                  )}
                 </Row>
                 <Row label={tx("Maya 双向启动命令")} desc={tx("与上面的 commandPort 命令一起使用；脚本兼容 Maya 2018–2024。")}>
                   <pre className="maya-command">{bridgeCommand}</pre>
@@ -550,9 +538,6 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     <option value="light">{tr('theme.light')}</option>
                   </select>
                 </Row>
-                <Row label={tr('settings.plugins')} desc={tr('settings.pluginsDesc')}>
-                  <span className="muted small">media:import · export:before/after · project:save/load</span>
-                </Row>
                 <Row label={tx("用户数据目录")} desc={tx("设置、会话、缓存和日志的根目录；权限不足时会自动退到可写目录。")}>
                   <input className="wide-input" readOnly value={info?.userData || tx('读取中…')} />
                   <span className={`muted small ${info?.userDataWritable ? '' : 'danger-text'}`}>{info ? tx(info.userDataWritable ? '可写' : '不可写') : ''}</span>
@@ -599,7 +584,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
           </div>
         </div>
         <footer className="modal-footer">
-          <span className="muted small footer-left">{tx("设置会立即保存到本机；灰显项为 P1b/P2。")}</span>
+          <span className="muted small footer-left">{tx("设置会立即保存到本机。")}</span>
           <button className="mini-btn" onClick={onClose}>{tx("关闭")}</button>
           <button className="primary-btn" disabled={!settings || saving} onClick={() => void save(false)}>
             {tx(saving ? '保存中…' : '保存设置')}

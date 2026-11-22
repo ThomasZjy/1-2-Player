@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('api', {
   reconnectMaya: () => invoke('maya:reconnect'),
   getMayaStatus: () => invoke('maya:status'),
   getMayaBridgeStatus: () => invoke('maya:bridgeStatus'),
+  disconnectMayaBridge: () => invoke('maya:disconnectBridge'),
   getAppInfo: () => invoke('app:info'),
   openPath: (target) => invoke('shell:openPath', target),
   showItemInFolder: (target) => invoke('shell:showItemInFolder', target),

@@ -156,6 +156,7 @@ class MayaBridge {
       try { server.close(); } catch {}
     }
     this.state = 'stopped';
+    this.emit('stopped', '双向桥已停止');
   }
 
   dispose() {

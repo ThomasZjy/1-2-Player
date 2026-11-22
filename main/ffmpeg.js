@@ -172,6 +172,7 @@ async function capabilities() {
       if (code !== 0) { reject(new Error('无法读取 FFmpeg 编码器列表')); return; }
       const caps = {
         libx264: /libx264/.test(out),
+        h264_nvenc: /h264_nvenc/.test(out),
         libwebp: /libwebp\s/.test(out),
         png: /\bpng\b/.test(out),
         prores_ks: /prores_ks/.test(out),

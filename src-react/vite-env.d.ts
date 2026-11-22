@@ -54,6 +54,7 @@ declare global {
       reconnectMaya(): Promise<MayaStatus | null>;
       getMayaStatus(): Promise<MayaStatus | null>;
       getMayaBridgeStatus(): Promise<MayaBridgeStatus | null>;
+      disconnectMayaBridge(): Promise<MayaBridgeStatus | null>;
       getSettings(): Promise<AppSettings>;
       updateSettings(patch: unknown): Promise<AppSettings>;
       getAppInfo(): Promise<AppInfo>;

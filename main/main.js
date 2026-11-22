@@ -851,6 +851,11 @@ function registerIpc() {
 
   ipcMain.handle('maya:bridgeStatus', async () => (mayaBridge ? mayaBridge.status() : null));
 
+  ipcMain.handle('maya:disconnectBridge', async () => {
+    if (mayaBridge) mayaBridge.stop();
+    return mayaBridge ? mayaBridge.status() : null;
+  });
+
   ipcMain.handle('maya:reconnect', async () => {
     if (!maya) return null;
     const settings = settingsStore.get();
