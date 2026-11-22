@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 
 let cachedPath = null;
 let cachedCaps = null;
+let cachedNvenc = null;
 const active = new Map();
 
 function candidates() {
@@ -40,6 +41,20 @@ function spawnRaw(args, options) {
     windowsHide: true,
     cwd: options.cwd || path.dirname(exe),
     stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function spawnPipe(args) {
+  const exe = ffmpegPath();
+  if (!exe) {
+    const err = new Error('未找到内置 FFmpeg，请检查 resources/ffmpeg/ffmpeg.exe');
+    err.code = 'FFMPEG_MISSING';
+    throw err;
+  }
+  return spawn(exe, ['-hide_banner', '-y'].concat(args), {
+    windowsHide: true,
+    cwd: path.dirname(exe),
+    stdio: ['pipe', 'ignore', 'pipe'],
   });
 }
 
@@ -184,6 +199,17 @@ async function capabilities() {
   });
 }
 
+async function nvencAvailable() {
+  if (cachedNvenc != null) return cachedNvenc;
+  try {
+    await run(['-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=24', '-frames:v', '1', '-c:v', 'h264_nvenc', '-f', 'null', '-']);
+    cachedNvenc = true;
+  } catch {
+    cachedNvenc = false;
+  }
+  return cachedNvenc;
+}
+
 async function countFrames(filePath) {
   const child = spawnRaw(['-hide_banner', '-nostdin', '-i', filePath, '-map', '0:v:0', '-f', 'null', '-']);
   return new Promise((resolve) => {
@@ -319,12 +345,14 @@ async function audioPeaks(filePath, buckets = 1200) {
 module.exports = {
   audioPeaks,
   ffmpegPath,
+  spawnPipe,
   start,
   run,
   cancel,
   cancelAll,
   version,
   capabilities,
+  nvencAvailable,
   countFrames,
   probe,
   audioDuration,

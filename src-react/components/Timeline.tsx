@@ -152,12 +152,11 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
   const viewWidth = Math.max(1, scroll.width);
-  // Maya 式：时间线内容只到序列最后一帧，不再额外加“尾部空白”。
-  // zoom 表示每帧像素数；laneWidth 是轨道区真正可用的宽度。
+  // Maya 式：zoom 表示每帧像素数；内容末尾固定保留约 10% 视口空白，极限缩放时尾部不被贴边。
   const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH);
-  const fitZoom = Math.max(0.002, Math.min(64, laneWidth / Math.max(1, total)));
+  const fitZoom = Math.max(0.002, Math.min(64, laneWidth / (Math.max(1, total) * 1.12)));
   const minZoom = fitZoom;
-  const contentWidth = Math.max(laneWidth, Math.ceil(total * zoom));
+  const contentWidth = Math.max(laneWidth, Math.ceil(total * zoom + laneWidth * 0.1));
   const rowHeight = Math.max(32, Math.min(110, trackHeight || TRACK_HEIGHT));
   const [resizingTrack, setResizingTrack] = useState<{ id: string; height: number } | null>(null);
   const resizeState = useRef<{ id: string; startY: number; startHeight: number; height: number } | null>(null);

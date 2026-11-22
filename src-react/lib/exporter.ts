@@ -1,6 +1,6 @@
 import type { Project } from '../types';
 import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
-import { Compositor } from './compositor';
+import { Compositor, type PngExportOptions } from './compositor';
 
 interface ExportOptions {
   /** 主音量 0–100 与预览静音；导出混音与预览一致。 */
@@ -152,6 +152,58 @@ function buildAudioPlan(project: Project, startFrame: number, endFrame: number, 
   return plan;
 }
 
+
+function sourceAlignment(project: Project, clip: { sourceId: string }): string {
+  const source = project.sources.find((item) => item.id === clip.sourceId);
+  return source && 'alignment' in source ? source.alignment : 'automatic';
+}
+
+function directVideoPlan(project: Project, startFrame: number, endFrame: number, options: ExportOptions) {
+  if (options.format !== 'mov' || (options.burnIn && options.burnIn !== 'none')) return null;
+  if ((window as unknown as { __PT_DISABLE_DIRECT?: boolean }).__PT_DISABLE_DIRECT) return null;
+  if (project.montage || (project.annotations && project.annotations.length)) return null;
+  const crop = cropSize(project);
+  if (crop.width <= 0 || crop.height <= 0) return null;
+  const pc = project.crop;
+  if (pc && (pc.left || pc.top || pc.right || pc.bottom)) return null;
+  const videoTracks = project.tracks.filter((track) => track.type === 'video');
+  const nonEmpty = videoTracks.filter((track) => track.clips.length);
+  if (nonEmpty.length !== 1 || nonEmpty[0].clips.length !== 1) return null;
+  if (project.tracks.some((track) => track.type === 'audio' && track.clips.length)) return null;
+  const track = nonEmpty[0];
+  const clip = track.clips[0];
+  if (clip.type !== 'video' || clip.disabled) return null;
+  if (clip.start > startFrame || clip.start + clip.duration < endFrame) return null;
+  if (clip.transitionIn || clip.fadeIn || clip.fadeOut) return null;
+  if (clip.keyframes && clip.keyframes.length) return null;
+  if (clip.opacity !== 1 || (clip.crop && (clip.crop.left || clip.crop.top || clip.crop.right || clip.crop.bottom))) return null;
+  const transform = clip.transform;
+  if (transform && (transform.scale !== 1 || transform.x || transform.y || transform.rotation)) return null;
+  if (clip.reverse || clip.freezeFrame) return null;
+  if ((clip.alignment || sourceAlignment(project, clip)) !== 'automatic') return null;
+  if (track.muted || track.solo) return null;
+  if ((track.volume ?? 100) !== 100) return null;
+  if ((options.masterVolume ?? 100) !== 100 || options.muted) return null;
+  const source = project.sources.find((item) => item.id === clip.sourceId);
+  if (!source || source.type !== 'video' || !source.path) return null;
+  if (source.audioDetached && options.includeAudio !== false) return null;
+  const fps = project.fpsValue || 24;
+  const startSeconds = Math.max(0, (clip.inFrame + (startFrame - clip.start)) / fps);
+  const durationSeconds = Math.max(0.001, (endFrame - startFrame) / fps);
+  return {
+    source: source.path,
+    startSeconds,
+    durationSeconds,
+    width: crop.width,
+    height: crop.height,
+    fpsValue: fps,
+    crf: options.crf,
+    preset: options.preset,
+    includeAudio: options.includeAudio !== false,
+    volume: 1,
+  };
+}
+
 function burnInText(project: Project, frame: number, mode?: string): string | undefined {
   if (!mode || mode === 'none') return undefined;
   if (mode === 'timecode') {
@@ -174,45 +226,67 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
     ? pngFrameNames(project, startFrame, endFrame)
     : undefined;
   const audioPlan = format === 'png' || options.includeAudio === false ? [] : buildAudioPlan(project, startFrame, endFrame, options.masterVolume ?? 100, options.muted ?? false);
-  const begin = await window.api!.p1.beginExport({
-    format,
-    width: crop.width,
-    height: crop.height,
-    fps: project.fps,
-    fpsValue: project.fpsValue,
-    outputPath,
-    name: project.name,
-    crf: options.crf,
-    preset: options.preset,
-    codec: format === 'prores' ? 'prores' : 'h264',
-    proresProfile: options.proresProfile,
-    includeAudio: format !== 'png' && options.includeAudio !== false,
-    names,
-    audioPlan,
-  });
+  const streaming = format === 'mov';
+  const direct = streaming ? directVideoPlan(project, startFrame, endFrame, options) : null;
+  if (direct) {
+    onProgress(0, total, '正在直接编码视频（无需逐帧渲染）…');
+    const result = await window.api!.p1.directVideoExport({ ...direct, outputPath });
+    onProgress(total, total, '编码完成');
+    return { outputPath: result.outputPath, frames: result.frames };
+  }
+  const begin = streaming
+    ? await window.api!.p1.beginStreamExport({
+        width: crop.width,
+        height: crop.height,
+        fps: project.fps,
+        fpsValue: project.fpsValue,
+        totalFrames: total,
+        outputPath,
+        name: project.name,
+        crf: options.crf,
+        preset: options.preset,
+        includeAudio: options.includeAudio !== false,
+        audioPlan,
+      })
+    : await window.api!.p1.beginExport({
+        format,
+        width: crop.width,
+        height: crop.height,
+        fps: project.fps,
+        fpsValue: project.fpsValue,
+        outputPath,
+        name: project.name,
+        crf: options.crf,
+        preset: options.preset,
+        codec: format === 'prores' ? 'prores' : 'h264',
+        proresProfile: options.proresProfile,
+        includeAudio: format !== 'png' && options.includeAudio !== false,
+        names,
+        audioPlan,
+      });
   const jobId = begin.jobId;
   try {
     for (let i = 0; i < total; i++) {
       if (signal.cancelled) throw new Error('已取消导出');
       const frame = startFrame + i;
       onProgress(i, total, `正在渲染 ${i + 1} / ${total} 帧`);
-      const blob = await compositor.exportedFrame(project, frame, i + 1, burnInText(project, frame, options.burnIn), {
-        alpha: options.pngAlpha,
-        depth: options.pngDepth,
-        colorSpace: options.pngColorSpace,
-      }, options.includeAnnotations !== false);
+      const frameOptions: PngExportOptions = streaming
+        ? { format: 'jpeg', quality: 0.92 }
+        : { alpha: options.pngAlpha, depth: options.pngDepth, colorSpace: options.pngColorSpace };
+      const blob = await compositor.exportedFrame(project, frame, i + 1, burnInText(project, frame, options.burnIn), frameOptions, options.includeAnnotations !== false);
       const buffer = await blob.arrayBuffer();
-      await window.api!.p1.writeFrame(jobId, i + 1, buffer);
+      if (streaming) await window.api!.p1.writeStreamFrame(jobId, i + 1, buffer);
+      else await window.api!.p1.writeFrame(jobId, i + 1, buffer);
     }
-    onProgress(total, total, '正在混音并封装…');
-    const result = await window.api!.p1.finishExport(jobId, total) as {
-      outputPath: string;
-      frames: number;
-      validation?: ExportValidation;
-    };
+    onProgress(total, total, streaming ? '正在流式编码并封装…' : '正在混音并封装…');
+    const raw = streaming
+      ? await window.api!.p1.finishStreamExport(jobId, total)
+      : await window.api!.p1.finishExport(jobId, total);
+    const result = raw as { outputPath: string; frames: number; validation?: ExportValidation };
     return { outputPath: result.outputPath, frames: result.frames, validation: result.validation };
   } catch (error) {
-    await window.api!.p1.cancelExport(jobId).catch(() => undefined);
+    if (streaming) await window.api!.p1.cancelStreamExport(jobId).catch(() => undefined);
+    else await window.api!.p1.cancelExport(jobId).catch(() => undefined);
     throw error;
   }
 }

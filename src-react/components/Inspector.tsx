@@ -193,7 +193,11 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
         type: (clip.type === 'sequence' ? 'sequence' : clip.type === 'video' ? 'video' : 'images') as 'video' | 'images' | 'sequence',
         start: clip.start,
         duration: clip.duration,
+        inFrame: 'inFrame' in clip ? clip.inFrame : 0,
         thumbUrl,
+        url: item && item.type === 'images'
+          ? ((item.assets[0]?.path ? `file:///${item.assets[0].path.replace(/\\/g, '/')}` : '') || thumbUrl)
+          : (item && 'url' in item ? item.url : ''),
       };
     }));
   const openMontageWindow = () => {
@@ -203,6 +207,8 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
       height: project.height,
       fps: project.fpsValue || 24,
       montage: project.montage || null,
+      frame: project.currentFrame,
+      fpsValue: project.fpsValue || 24,
       clips: montageClipOptions,
     });
   };

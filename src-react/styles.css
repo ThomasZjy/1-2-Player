@@ -935,3 +935,25 @@ input:focus, select:focus { border-color: var(--accent); }
 .montage-clip-item small { color:#7f8995; }
 .montage-legacy { width:100%; max-width:900px; padding:6px 10px; border:1px solid rgba(240,194,125,.45); border-radius:4px; background:rgba(240,194,125,.08); color:#f0c27d; font-size:11px; }
 .montage-hint { color:#6f7883; font-size:11px; }
+
+.montage-preview-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+
+.transcoder-root{display:flex;flex-direction:column;height:100vh;background:var(--panel,#15171b);color:var(--text,#e8e6e1);}
+.transcoder-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.08);gap:12px;}
+.transcoder-head strong{font-size:16px;margin-right:10px;}
+.transcoder-body{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px;padding:18px;overflow:auto;}
+.transcoder-panel{border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:16px;background:rgba(255,255,255,.02);}
+.transcoder-tabs{display:flex;gap:8px;margin-bottom:14px;}
+.transcoder-field{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:10px;margin:10px 0;}
+.transcoder-field>span{color:var(--muted,#9aa0a8);font-size:12px;}
+.transcoder-field .inline{display:flex;gap:8px;min-width:0;}
+.transcoder-field .text-input{flex:1 1 auto;min-width:0;}
+.transcoder-check{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px;color:var(--muted,#b6bcc4);}
+.transcoder-hint{font-size:12px;line-height:1.6;color:var(--muted,#8f959d);margin:10px 0 16px;}
+.transcoder-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px;}
+.transcoder-preview-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:10px;}
+.transcoder-progress{height:10px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;}
+.transcoder-progress i{display:block;height:100%;background:#f0c27d;transition:width .2s linear;}
+.transcoder-status{margin-top:12px;font-size:13px;line-height:1.6;word-break:break-all;color:var(--text,#e8e6e1);min-height:42px;}
+.transcoder-error{margin-top:10px;padding:10px;border:1px solid rgba(230,90,90,.5);border-radius:6px;background:rgba(230,90,90,.08);color:#ffb3b3;font-size:12px;white-space:pre-wrap;max-height:180px;overflow:auto;}
+.transcoder-tips{margin-top:18px;border-top:1px solid rgba(255,255,255,.07);padding-top:12px;color:var(--muted,#8f959d);font-size:12px;line-height:1.7;}

@@ -337,7 +337,9 @@ export interface MontageWindowClip {
   type: 'video' | 'images' | 'sequence';
   start: number;
   duration: number;
+  inFrame?: number;
   thumbUrl: string;
+  url?: string;
 }
 
 export interface MontageWindowPayload {
@@ -346,6 +348,8 @@ export interface MontageWindowPayload {
   height: number;
   fps: number;
   montage: Montage | null;
+  frame?: number;
+  fpsValue?: number;
   clips: MontageWindowClip[];
 }
 

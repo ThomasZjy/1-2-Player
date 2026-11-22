@@ -31,6 +31,11 @@ interface P1Api {
   loadSession(): Promise<{ savedAt: number; project: unknown } | null>;
   clearSession(): Promise<boolean>;
   beginExport(payload: unknown): Promise<{ jobId: string }>;
+  beginStreamExport(payload: unknown): Promise<{ jobId: string; encoder: string }>;
+  writeStreamFrame(jobId: string, index: number, buffer: ArrayBuffer): Promise<boolean>;
+  finishStreamExport(jobId: string, count: number): Promise<{ outputPath: string; frames: number; expected: number; encoder?: string; elapsedSeconds?: number; validation?: unknown }>;
+  cancelStreamExport(jobId: string): Promise<boolean>;
+  directVideoExport(payload: unknown): Promise<{ outputPath: string; frames: number; seconds: number }>;
   writeFrame(jobId: string, index: number, buffer: ArrayBuffer): Promise<boolean>;
   finishExport(jobId: string, count: number): Promise<{ outputPath: string; frames: number; expected: number }>;
   cancelExport(jobId: string): Promise<boolean>;
@@ -41,6 +46,11 @@ interface P1Api {
   openMontageWindow(payload: import('./types').MontageWindowPayload): Promise<{ ok: boolean; reused?: boolean }>;
   applyMontageWindow(payload: import('./types').Montage): void;
   cancelMontageWindow(): void;
+  openTranscoder(): Promise<{ ok: boolean; reused?: boolean }>;
+  pickTranscodeSource(kind: 'video' | 'audio' | 'images'): Promise<string | null>;
+  pickTranscodeOutput(payload: { defaultPath?: string }): Promise<string | null>;
+  startTranscode(payload: unknown): Promise<{ jobId: string; output: string; total: number }>;
+  cancelTranscode(jobId: string): Promise<boolean>;
 }
 
 declare global {

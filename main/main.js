@@ -15,6 +15,7 @@ const exporter = require('./exporter');
 const ffmpeg = require('./ffmpeg');
 const cache = require('./cache');
 const p1 = require('./p1');
+const transcoder = require('./transcoder');
 const logger = require('./logger');
 const plugins = require('./plugins');
 const { MayaClient } = require('./maya');
@@ -116,6 +117,7 @@ function resolveExportDir() {
 
 let mainWindow = null;
 let cropWindow = null;
+let transcodeWindow = null;
 let montageWindow = null;
 
 // 裁剪窗口的位置/尺寸记忆：保存在 userData 下，多屏变化时夹回可见工作区。
@@ -487,6 +489,44 @@ function registerIpc() {
     return { name: path.basename(filePath), data };
   });
 
+  ipcMain.handle('p1:openTranscoder', async () => {
+    if (transcodeWindow && !transcodeWindow.isDestroyed()) {
+      transcodeWindow.focus();
+      return { ok: true, reused: true };
+    }
+    const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
+    const win = new BrowserWindow({
+      width: 980, height: 680, minWidth: 820, minHeight: 560,
+      title: '格式转换 · 1-2-Player', backgroundColor: '#15171b', show: false, frame: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') },
+    });
+    transcodeWindow = win;
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => { if (transcodeWindow === win) transcodeWindow = null; });
+    await win.loadFile(reactEntry, { query: { transcode: '1' } });
+    return { ok: true };
+  });
+  ipcMain.handle('p1:pickTranscodeSource', async (_event, kind) => {
+    if (kind === 'images') {
+      const res = await dialog.showOpenDialog({ title: '选择图片序列文件夹', properties: ['openDirectory'] });
+      return res.canceled ? null : res.filePaths[0];
+    }
+    const filters = kind === 'audio'
+      ? [{ name: '音频', extensions: ['wav', 'mp3', 'm4a', 'flac', 'aac', 'ogg'] }]
+      : [{ name: '视频', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'] }];
+    const res = await dialog.showOpenDialog({ title: '选择源文件', properties: ['openFile'], filters });
+    return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('p1:pickTranscodeOutput', async (_event, payload) => {
+    const res = await dialog.showSaveDialog({ title: '选择输出文件', defaultPath: payload?.defaultPath || undefined });
+    return res.canceled ? null : res.filePath;
+  });
+  ipcMain.handle('p1:startTranscode', async (event, payload) => {
+    return transcoder.startTranscode(payload, (channel, data) => {
+      if (!event.sender.isDestroyed()) event.sender.send(channel, data);
+    });
+  });
+  ipcMain.handle('p1:cancelTranscode', async (_event, jobId) => transcoder.cancelTranscode(jobId));
   ipcMain.handle('p1:openCropWindow', async (_event, payload) => {
     if (cropWindow && !cropWindow.isDestroyed()) {
       cropWindow.webContents.send('p1:crop-payload', payload);
@@ -748,6 +788,42 @@ function registerIpc() {
       throw new Error(formatDiagnostic(info));
     }
   });
+  ipcMain.handle('p1:directVideoExport', async (_event, payload) => {
+    try {
+      return await p1.directVideoExport(payload);
+    } catch (err) {
+      const info = logger.error('export.direct', err, { payload });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:beginStreamExport', async (_event, payload) => {
+    try {
+      void plugins.emit('export:before', { payload });
+      return await p1.beginStreamExport(payload);
+    } catch (err) {
+      const info = logger.error('export.stream.begin', err, { payload });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:writeStreamFrame', async (_event, payload) => {
+    try {
+      return await p1.writeStreamFrame(payload.jobId, payload.index, payload.buffer);
+    } catch (err) {
+      const info = logger.error('export.stream.write', err, { jobId: payload.jobId, index: payload.index });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:finishStreamExport', async (_event, payload) => {
+    try {
+      const result = await p1.finishStreamExport(payload.jobId, payload.count);
+      void plugins.emit('export:after', { jobId: payload.jobId, result });
+      return result;
+    } catch (err) {
+      const info = logger.error('export.stream.finish', err, { jobId: payload.jobId, count: payload.count });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:cancelStreamExport', async (_event, payload) => p1.cancelStreamExport(payload.jobId));
   ipcMain.handle('p1:writeFrame', async (_event, payload) => {
     try {
       return p1.writeFrame(payload.jobId, payload.index, payload.buffer);

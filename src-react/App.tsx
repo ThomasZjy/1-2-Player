@@ -140,7 +140,7 @@ export default function App() {
   projectRef.current = project;
 
   // 时间线高度固定为视口比例，轨道变高/变多时只在时间线内部滚动，不挤压画面与底部按键。
-  const autoTimelineHeight = Math.round(Math.min(520, Math.max(240, viewportHeight * 0.42)));
+  const autoTimelineHeight = Math.round(Math.min(460, Math.max(200, viewportHeight * 0.30)));
   const effectiveTimelineHeight = timelineManual ? timelineHeight : Math.max(120, autoTimelineHeight);
 
   const notify = useCallback((text: string, type?: 'ok' | 'error') => {
@@ -1083,6 +1083,7 @@ export default function App() {
                 <button onClick={() => { setImportMenu(false); void importFbx(); }}>{tx('FBX 骨骼动画…')}</button>
                 <button onClick={() => { setImportMenu(false); void importPsd(); }}>{tx('PSD 分层…')}</button>
                 <button onClick={() => { setImportMenu(false); void importExposureCsv(); }}>{tx('导入律表 CSV…')}</button>
+                <button onClick={() => { setImportMenu(false); void window.api?.p1.openTranscoder(); }}>{tx('格式转换…')}</button>
               </div>
             )}
           </div>

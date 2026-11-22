@@ -30,6 +30,119 @@ export default function MontageWindow() {
   const [drag, setDrag] = useState<Drag>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<Drag>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mediaRef = useRef<Map<string, HTMLImageElement | HTMLVideoElement>>(new Map());
+
+  useEffect(() => {
+    if (!payload) return;
+    const map = mediaRef.current;
+    map.clear();
+    const frame = payload.frame || 0;
+    const fps = payload.fpsValue || 24;
+    for (const clip of payload.clips) {
+      if (!clip.url) continue;
+      if (clip.type === 'video') {
+        const video = document.createElement('video');
+        video.src = clip.url;
+        video.muted = true;
+        video.preload = 'auto';
+        video.playsInline = true;
+        const seek = () => {
+          const local = (clip.inFrame || 0) + Math.max(0, frame - clip.start);
+          try { video.currentTime = local / fps; } catch {}
+        };
+        video.addEventListener('loadedmetadata', seek, { once: true });
+        video.load();
+        map.set(clip.id, video);
+      } else {
+        const image = new Image();
+        image.src = clip.url;
+        map.set(clip.id, image);
+      }
+    }
+    return () => {
+      for (const item of map.values()) {
+        if (item instanceof HTMLVideoElement) { item.pause(); item.removeAttribute('src'); item.load(); }
+      }
+      map.clear();
+    };
+  }, [payload]);
+
+  useEffect(() => {
+    let raf = 0;
+    const draw = () => {
+      const canvas = previewCanvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx || !payload) { raf = requestAnimationFrame(draw); return; }
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#101216';
+      ctx.fillRect(0, 0, W, H);
+      const drawClip = (clipId: string | null | undefined, box: { x: number; y: number; w: number; h: number }) => {
+        const clip = clipId ? clipById.get(clipId) : null;
+        const media = clip ? mediaRef.current.get(clip.id) : null;
+        if (!media) return;
+        const iw = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
+        const ih = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
+        if (!iw || !ih) return;
+        const scale = Math.min(box.w / iw, box.h / ih);
+        const dw = iw * scale, dh = ih * scale;
+        try { ctx.drawImage(media, box.x + (box.w - dw) / 2, box.y + (box.h - dh) / 2, dw, dh); } catch {}
+      };
+      const full = { x: 0, y: 0, w: W, h: H };
+      if (mode === 'single') {
+        drawClip(baseClipId, full);
+      } else if (mode === 'pip') {
+        drawClip(baseClipId, full);
+        const box = { x: pip.x * W, y: pip.y * H, w: pip.w * W, h: pip.h * H };
+        ctx.save();
+        const radius = Math.max(0, (pip.radius || 0) * (W / 960));
+        ctx.beginPath();
+        ctx.moveTo(box.x + radius, box.y);
+        ctx.arcTo(box.x + box.w, box.y, box.x + box.w, box.y + box.h, radius);
+        ctx.arcTo(box.x + box.w, box.y + box.h, box.x, box.y + box.h, radius);
+        ctx.arcTo(box.x, box.y + box.h, box.x, box.y, radius);
+        ctx.arcTo(box.x, box.y, box.x + box.w, box.y, radius);
+        ctx.closePath();
+        ctx.clip();
+        drawClip(pip.clipId, box);
+        ctx.restore();
+        if (pip.border !== false) {
+          ctx.strokeStyle = 'rgba(255,255,255,.85)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(box.x, box.y, box.w, box.h);
+        }
+      } else {
+        const polys = splitRect(lines);
+        regions.forEach((region) => {
+          const poly = polys.find((points) => pointInPolygon(region.anchor, points));
+          if (!poly || poly.length < 3) return;
+          ctx.save();
+          ctx.beginPath();
+          poly.forEach((point, index) => {
+            const x = point.x * W, y = point.y * H;
+            if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.closePath();
+          ctx.clip();
+          drawClip(region.clipId, full);
+          ctx.restore();
+        });
+        ctx.strokeStyle = 'rgba(255,255,255,.85)';
+        ctx.lineWidth = 2;
+        for (const line of lines) {
+          ctx.beginPath();
+          ctx.moveTo(line.x1 * W, line.y1 * H);
+          ctx.lineTo(line.x2 * W, line.y2 * H);
+          ctx.stroke();
+        }
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [mode, lines, regions, pip, baseClipId, payload]);
+
 
   const initFrom = useCallback((data: MontageWindowPayload) => {
     setPayload(data);
@@ -82,7 +195,7 @@ export default function MontageWindow() {
     setLines(next);
     const ids = (payload?.clips || []).map((clip) => clip.id);
     const built = rebuildRegions(next, [], ids);
-    setRegions(built.regions.map((region, index) => ({ ...region, clipId: ids[index] || region.clipId })));
+    setRegions(built.regions.map((region, index) => ({ ...region, clipId: id === 'radial' ? ids[index % Math.max(1, ids.length)] : (ids[index] || region.clipId) })));
     setSelectedLine(null);
     setSelectedRegion(0);
     setLegacy(false);
@@ -330,28 +443,7 @@ export default function MontageWindow() {
           {legacy && <div className="montage-legacy">这是旧版预设布局；应用后将替换为新的自由分割/画中画构图。</div>}
           <div className="montage-canvas-wrap">
             <div className="montage-preview" aria-hidden="true">
-              {mode === 'split' ? regions.map((region, index) => {
-                const clip = regionClip(regionForPolygon(index));
-                const poly = polygons[index];
-                const clipPath = poly && poly.length ? `polygon(${poly.map((p) => `${(p.x * 100).toFixed(3)}% ${(p.y * 100).toFixed(3)}%`).join(', ')})` : 'none';
-                return (
-                  <div
-                    key={`preview-${region.id}`}
-                    className="montage-region-img"
-                    data-thumb={clip?.thumbUrl || ''}
-                    style={{ clipPath, background: '#101216' }}
-                  >
-                    {clip?.thumbUrl && <img className="montage-region-photo" src={clip.thumbUrl} alt="" draggable={false} />}
-                  </div>
-                );
-              }) : (
-                <div
-                  className="montage-base-img"
-                  style={{ background: '#101216' }}
-                >
-                  {clipById.get(baseClipId || '')?.thumbUrl && <img className="montage-region-photo" src={clipById.get(baseClipId || '')?.thumbUrl} alt="" draggable={false} />}
-                </div>
-              )}
+              <canvas ref={previewCanvasRef} width={960} height={540} className="montage-preview-canvas" />
             </div>
             <svg
               ref={svgRef}
@@ -417,14 +509,11 @@ export default function MontageWindow() {
                 }}
                 onPointerDown={(event) => dragPip(event)}
               >
-                {clipById.get(pip.clipId || '')?.thumbUrl
-                  ? <img className="montage-pip-photo" src={clipById.get(pip.clipId || '')?.thumbUrl} alt="" draggable={false} />
-                  : <span>小窗未绑定</span>}
                 <i className="montage-pip-resize" onPointerDown={(event) => dragPip(event, true)} />
               </div>
             )}
           </div>
-          <div className="montage-hint">预览使用片段缩略图；应用后主界面和导出按真实画面渲染。</div>
+          <div className="montage-hint">预览为当前帧低清实时合成；拖动分割线/小窗会即时更新，应用后主界面和导出按真实画面渲染。</div>
         </main>
 
         <aside className="montage-right">

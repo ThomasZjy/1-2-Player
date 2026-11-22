@@ -3,7 +3,7 @@ import type { MontageLine, MontageRegion } from '../types';
 export interface Point { x: number; y: number }
 export type Polygon = Point[];
 
-export type MontagePresetId = 'threeSlash' | 'crossX' | 'crossDiag' | 'vertical' | 'horizontal';
+export type MontagePresetId = 'threeSlash' | 'crossX' | 'crossDiag' | 'vertical' | 'horizontal' | 'radial';
 
 export const MONTAGE_PRESETS: { id: MontagePresetId; label: string }[] = [
   { id: 'threeSlash', label: '三斜线' },
@@ -11,6 +11,7 @@ export const MONTAGE_PRESETS: { id: MontagePresetId; label: string }[] = [
   { id: 'crossDiag', label: '一横一斜' },
   { id: 'vertical', label: '竖分割' },
   { id: 'horizontal', label: '横分割' },
+  { id: 'radial', label: '中心放射' },
 ];
 
 const PRESET_LINES: Record<MontagePresetId, [number, number, number, number][]> = {
@@ -29,6 +30,12 @@ const PRESET_LINES: Record<MontagePresetId, [number, number, number, number][]> 
   ],
   vertical: [[0.5, 0, 0.5, 1]],
   horizontal: [[0, 0.5, 1, 0.5]],
+  radial: [
+    [0, 0, 1, 1],
+    [1, 0, 0, 1],
+    [0.5, 0, 0.5, 1],
+    [0, 0.5, 1, 0.5],
+  ],
 };
 
 let seq = 0;

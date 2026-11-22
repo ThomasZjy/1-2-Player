@@ -151,6 +151,8 @@ export interface PngExportOptions {
   alpha?: boolean;
   depth?: 8 | 16;
   colorSpace?: 'srgb' | 'linear';
+  format?: 'png' | 'jpeg';
+  quality?: number;
 }
 
 const PNG_CRC_TABLE = (() => {
@@ -551,6 +553,7 @@ export class Compositor {
     if (forExport || reversing || frozen) {
       video.pause();
       await this.seekVideo(video, time);
+      if (forExport) this.captureEntryFrame(entry);
     } else if (playing) {
       // 播放中只纠正明显漂移；频繁 seek 会让解码器丢帧并闪黑。
       if (Math.abs(video.currentTime - time) > 0.5) {
@@ -1082,13 +1085,15 @@ export class Compositor {
   }
 
   async exportedFrame(project: Project, frame: number, index: number, overlayText?: string, png?: PngExportOptions, includeAnnotations = true): Promise<Blob> {
-    const alpha = !!png?.alpha;
-    const depth = png?.depth === 16 ? 16 : 8;
-    const linear = png?.colorSpace === 'linear';
+    const jpeg = png?.format === 'jpeg';
+    const alpha = jpeg ? false : !!png?.alpha;
+    const depth = jpeg ? 8 : png?.depth === 16 ? 16 : 8;
+    const linear = jpeg ? false : png?.colorSpace === 'linear';
     const canvas = await this.renderCropped(project, frame, alpha, includeAnnotations);
     if (overlayText) this.drawOverlay(canvas, overlayText);
     if (depth === 8 && !linear) {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const quality = Math.max(0.5, Math.min(0.98, Number(png?.quality) || 0.92));
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, jpeg ? 'image/jpeg' : 'image/png', quality));
       if (!blob) throw new Error('无法生成导出帧 ' + index);
       return blob;
     }
