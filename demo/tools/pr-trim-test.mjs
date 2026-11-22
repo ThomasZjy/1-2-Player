@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-const ROOT = resolve('.').replace(/\\/g, '/'); const PORT = 9520; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ROOT = resolve('.').replace(/\\/g, '/'); const PORT = Number(process.env.PT_PORT || 9520); const EXE = process.env.PT_EXE || join(ROOT, 'runtime/playbacktool.exe'); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cacheDir = join(process.env.APPDATA || '', '1-2-Player', 'session-cache'); mkdirSync(cacheDir, { recursive: true });
 const img = 'D:/dsh-bin/playbacktool/testdata/png/alpha.png';
 const size = statSync('testdata/png/alpha.png').size;
@@ -15,7 +15,7 @@ const project = { version: 1, name: 'PR/裁剪自测', width: 1280, height: 720,
 ] };
 writeFileSync(join(cacheDir, 'session.json'), JSON.stringify({ version: 1, savedAt: Date.now(), project }), 'utf8');
 const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(join(ROOT, 'runtime/playbacktool.exe'), ['--no-sandbox', `--remote-debugging-port=${PORT}`], { cwd: ROOT, detached: true, stdio: 'ignore', env }); child.unref();
+const child = spawn(EXE, ['--no-sandbox', `--remote-debugging-port=${PORT}`], { cwd: ROOT, detached: true, stdio: 'ignore', env }); child.unref();
 let page = null; for (let i = 0; i < 80; i++) { try { const l = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); page = l.find((t) => t.type === 'page'); if (page) break; } catch {} await sleep(250); }
 if (!page) { console.log(JSON.stringify({ error: 'no page' })); process.exit(0); }
 const ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((res, rej) => { ws.addEventListener('open', res, { once: true }); ws.addEventListener('error', rej, { once: true }); });
