@@ -4,7 +4,7 @@ import type {
   MontageWindowPayload,
 } from '../types';
 import {
-  MONTAGE_PRESETS, centroid, makeLine, polygonPoints, presetLines, rebuildRegions,
+  MONTAGE_PRESETS, centroid, makeLine, pointInPolygon, polygonPoints, presetLines, rebuildRegions,
   snapToBorder, splitRect, type MontagePresetId, type Point,
 } from '../lib/montage';
 
@@ -63,6 +63,7 @@ export default function MontageWindow() {
   }, [initFrom]);
 
   const polygons = useMemo(() => splitRect(lines), [lines]);
+  const regionForPolygon = (index: number) => regions.find((region) => polygons[index] && pointInPolygon(region.anchor, polygons[index])) || regions[index];
   const clipById = useMemo(() => new Map((payload?.clips || []).map((clip) => [clip.id, clip])), [payload]);
   const regionClip = (region: MontageRegion | undefined) => (region?.clipId ? clipById.get(region.clipId) : undefined);
   const pointsFor = (poly: Point[]) => polygonPoints(poly, 100, 100);
@@ -330,7 +331,7 @@ export default function MontageWindow() {
           <div className="montage-canvas-wrap">
             <div className="montage-preview" aria-hidden="true">
               {mode === 'split' ? regions.map((region, index) => {
-                const clip = regionClip(region);
+                const clip = regionClip(regionForPolygon(index));
                 const poly = polygons[index];
                 const clipPath = poly && poly.length ? `polygon(${poly.map((p) => `${(p.x * 100).toFixed(3)}% ${(p.y * 100).toFixed(3)}%`).join(', ')})` : 'none';
                 return (
@@ -363,7 +364,7 @@ export default function MontageWindow() {
               onPointerLeave={endDrag}
             >
               {mode === 'split' && regions.map((region, index) => {
-                const clip = regionClip(region);
+                const clip = regionClip(regionForPolygon(index));
                 return (
                   <polygon
                     key={`hit-${region.id}`}
@@ -375,7 +376,7 @@ export default function MontageWindow() {
                 );
               })}
               {mode === 'split' && regions.map((region, index) => {
-                const clip = regionClip(region);
+                const clip = regionClip(regionForPolygon(index));
                 return (
                   <polygon
                     key={`outline-${region.id}`}

@@ -54,7 +54,7 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
     const points = draft.map((point) => ({ x: dx + point.x * project.width * scale, y: dy + point.y * project.height * scale }));
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = Math.max(1, width);
+    ctx.lineWidth = Math.max(1, width * scale);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (tool === 'pen') {
@@ -71,7 +71,7 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
       ctx.stroke();
       if (tool === 'arrow') {
         const angle = Math.atan2(end.y - start.y, end.x - start.x);
-        const head = Math.max(10, width * 4);
+        const head = Math.max(10, width * 4 * scale);
         ctx.beginPath();
         ctx.moveTo(end.x, end.y);
         ctx.lineTo(end.x - head * Math.cos(angle - Math.PI / 7), end.y - head * Math.sin(angle - Math.PI / 7));
@@ -106,6 +106,7 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
     if (!active || event.button !== 0) return;
     const point = locate(event);
     if (!point) return;
@@ -142,6 +143,7 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
       onPointerMove={onPointerMove}
       onPointerUp={finish}
       onPointerCancel={finish}
+      onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
     >
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />
       {active && <span className="paint-tip">画笔 · 拖动画出 · Ctrl+Z 撤销 · 持续 {duration} 帧</span>}
