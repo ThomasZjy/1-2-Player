@@ -152,11 +152,12 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
   const viewWidth = Math.max(1, scroll.width);
-  const tailPx = Math.max(120, Math.ceil(total * zoom * 0.1), Math.ceil(viewWidth * 0.1));
-  const contentWidth = Math.max(600, Math.ceil(total * zoom) + tailPx);
-  const contentFrames = Math.max(1, contentWidth / Math.max(0.02, zoom));
-  const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH - 48);
-  const minZoom = Math.min(1, Math.max(0.02, laneWidth / (Math.max(1, total) * 1.12)));
+  // Maya 式：时间线内容只到序列最后一帧，不再额外加“尾部空白”。
+  // zoom 表示每帧像素数；laneWidth 是轨道区真正可用的宽度。
+  const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH);
+  const fitZoom = Math.max(0.002, Math.min(64, laneWidth / Math.max(1, total)));
+  const minZoom = fitZoom;
+  const contentWidth = Math.max(laneWidth, Math.ceil(total * zoom));
   const rowHeight = Math.max(32, Math.min(110, trackHeight || TRACK_HEIGHT));
   const [resizingTrack, setResizingTrack] = useState<{ id: string; height: number } | null>(null);
   const resizeState = useRef<{ id: string; startY: number; startHeight: number; height: number } | null>(null);
@@ -251,9 +252,21 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       const current = useEditorStore.getState().zoom;
       const st = useEditorStore.getState();
       const totalFrames = Math.max(1, st.project.tracks.reduce((max, track) => Math.max(max, ...track.clips.map((clip) => clip.start + clip.duration)), 0));
-      const lane = Math.max(120, (element.clientWidth || 1) - HEADER_WIDTH - 48);
-      const fit = Math.min(1, Math.max(0.02, lane / (totalFrames * 1.12)));
-      setZoom(Math.max(fit, Math.min(64, current * (event.deltaY < 0 ? 1.15 : 0.87))));
+      const lane = Math.max(120, (element.clientWidth || 1) - HEADER_WIDTH);
+      const fit = Math.max(0.002, Math.min(64, lane / totalFrames));
+      // 以鼠标下方的帧为锚点缩放，避免缩放时内容整体从光标下跑掉。
+      const rect = element.getBoundingClientRect();
+      const anchorPx = Math.max(0, Math.min(lane, event.clientX - rect.left - HEADER_WIDTH));
+      const anchorFrame = (element.scrollLeft + anchorPx) / current;
+      const next = Math.max(fit, Math.min(64, current * (event.deltaY < 0 ? 1.15 : 0.87)));
+      setZoom(next);
+      const applyScroll = () => {
+        const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
+        element.scrollLeft = Math.max(0, Math.min(maxScroll, anchorFrame * next - anchorPx));
+        if (headersRef.current) headersRef.current.style.transform = `translateX(${element.scrollLeft}px)`;
+        setScroll({ left: element.scrollLeft, width: element.clientWidth });
+      };
+      window.requestAnimationFrame(() => window.requestAnimationFrame(applyScroll));
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
@@ -671,11 +684,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     setScroll({ left: element.scrollLeft, width: element.clientWidth });
   };
 
-  const visibleStartFrame = Math.max(0, scroll.left / zoom);
-  const visibleEndFrame = Math.min(contentFrames, (scroll.left + Math.max(1, scroll.width)) / zoom);
-  const navWidth = Math.min(100, Math.max(2, ((visibleEndFrame - visibleStartFrame) / contentFrames) * 100));
-  // 保证滑块始终完整落在导航条内：滚到最右端时不会被裁掉/消失
-  const navLeft = Math.min(100 - navWidth, Math.max(0, (visibleStartFrame / contentFrames) * 100));
+  const visibleStartFrame = Math.max(0, Math.min(total, scroll.left / Math.max(0.002, zoom)));
+  const visibleEndFrame = Math.max(visibleStartFrame, Math.min(total, (scroll.left + laneWidth) / Math.max(0.002, zoom)));
+  const navWidth = Math.min(100, Math.max(1, ((visibleEndFrame - visibleStartFrame) / total) * 100));
+  const navLeft = Math.min(100 - navWidth, Math.max(0, (visibleStartFrame / total) * 100));
 
   const laneTrack = laneMenu ? project.tracks.find((track) => track.id === laneMenu.trackId) : undefined;
   const clipboardType = clipboard ? (clipboard.type === 'audio' ? 'audio' : 'video') : null;
@@ -697,34 +709,37 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       const drag = navDrag.current;
       const element = scrollRef.current;
       if (!drag || !element) return;
-      const frameDelta = ((moveEvent.clientX - drag.startX) / drag.navWidth) * contentFrames;
+      const lane = Math.max(120, (element.clientWidth || scroll.width) - HEADER_WIDTH);
+      const frameDelta = ((moveEvent.clientX - drag.startX) / drag.navWidth) * total;
       const start = drag.startScroll / drag.startZoom;
-      const visible = Math.max(1, (element.clientWidth || scroll.width) / drag.startZoom);
+      const visible = Math.max(1, lane / drag.startZoom);
       if (drag.mode === 'move') {
-        const nextStart = Math.max(0, Math.min(Math.max(0, contentFrames - visible), start + frameDelta));
+        const nextStart = Math.max(0, Math.min(Math.max(0, total - visible), start + frameDelta));
         element.scrollLeft = nextStart * drag.startZoom;
         // 滚动事件是异步派发的，这里立刻把轨道头拉回原位，避免拖动 PR 条时轨道头晚一帧、看起来左右跳。
         if (headersRef.current) headersRef.current.style.transform = `translateX(${element.scrollLeft}px)`;
         setScroll({ left: element.scrollLeft, width: element.clientWidth });
         return;
       }
-      const minFrames = Math.min(4, contentFrames);
+      const minFrames = Math.min(4, total);
       let nextStart = start;
       let nextVisible = visible;
       if (drag.mode === 'left') {
         nextStart = Math.max(0, Math.min(start + visible - minFrames, start + frameDelta));
         nextVisible = start + visible - nextStart;
       } else {
-        const nextEnd = Math.max(start + minFrames, Math.min(contentFrames, start + visible + frameDelta));
+        const nextEnd = Math.max(start + minFrames, Math.min(total, start + visible + frameDelta));
         nextVisible = nextEnd - start;
       }
-      const nextZoom = Math.max(minZoom, Math.min(64, (element.clientWidth || scroll.width) / nextVisible));
+      const nextZoom = Math.max(minZoom, Math.min(64, lane / nextVisible));
       setZoom(nextZoom);
-      window.setTimeout(() => {
-        element.scrollLeft = nextStart * nextZoom;
+      const applyScroll = () => {
+        const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
+        element.scrollLeft = Math.max(0, Math.min(maxScroll, nextStart * nextZoom));
         if (headersRef.current) headersRef.current.style.transform = `translateX(${element.scrollLeft}px)`;
         setScroll({ left: element.scrollLeft, width: element.clientWidth });
-      }, 0);
+      };
+      window.requestAnimationFrame(() => window.requestAnimationFrame(applyScroll));
     };
     const up = () => {
       navDrag.current = null;
@@ -995,13 +1010,25 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           </div>
         </div>
       </div>
-      <div className="timeline-nav" title={tx("PR 式导航条：拖两端缩放可视范围，拖中间平移")}>
-        <div className="timeline-nav-track" />
-        <div className="timeline-nav-thumb" style={{ left: `${navLeft}%`, width: `${navWidth}%` }}>
-          <i className="timeline-nav-handle left" onPointerDown={(event) => startNavDrag(event, 'left')} />
-          <div className="timeline-nav-body" onPointerDown={(event) => startNavDrag(event, 'move')} />
-          <i className="timeline-nav-handle right" onPointerDown={(event) => startNavDrag(event, 'right')} />
+      <div className="timeline-nav" title={tx("Maya 式范围条：拖两端缩放可视范围，拖中间平移；上方刻度跟随范围")}>
+        <span className="nav-bound left">{0}</span>
+        <div className="timeline-nav-rail">
+          <div className="timeline-nav-track" />
+          {navWidth < 96 && (
+            <>
+              <span className="nav-range-label start" style={{ left: `${navLeft}%` }}>{Math.max(1, Math.round(visibleStartFrame) + 1)}</span>
+              <span className="nav-range-label end" style={{ left: `${Math.min(100, navLeft + navWidth)}%` }}>{Math.max(1, Math.round(visibleEndFrame))}</span>
+            </>
+          )}
+          <div className="timeline-nav-thumb" style={{ left: `${navLeft}%`, width: `${navWidth}%` }}>
+            <i className="timeline-nav-handle left" onPointerDown={(event) => startNavDrag(event, 'left')} />
+            <div className="timeline-nav-body" onPointerDown={(event) => startNavDrag(event, 'move')}>
+              <span className="nav-grip" aria-hidden="true">⋮⋮</span>
+            </div>
+            <i className="timeline-nav-handle right" onPointerDown={(event) => startNavDrag(event, 'right')} />
+          </div>
         </div>
+        <span className="nav-bound right">{total}</span>
       </div>
       {audioHint && (
         <div className="audio-hint" style={{ left: audioHint.x, top: audioHint.y }}>{audioHint.text}</div>

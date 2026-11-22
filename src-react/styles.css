@@ -305,12 +305,18 @@ input:focus, select:focus { border-color: var(--accent); }
 .tool-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
 .zoom-label { width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: var(--accent); font-size: 10px; }
 .timeline-body { flex: 1; min-height: 0; overflow: hidden; }
-.timeline-nav { position: relative; flex: 0 0 18px; height: 18px; margin: 0 10px 3px; }
-.timeline-nav-track { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: #22262e; }
-.timeline-nav-thumb { position: absolute; top: 3px; height: 12px; min-width: 12px; display: flex; border: 1px solid rgba(227, 164, 74, .55); border-radius: 4px; background: rgba(227, 164, 74, .18); }
-.timeline-nav-body { flex: 1; cursor: grab; }
+.timeline-nav { display: flex; align-items: center; gap: 6px; height: 22px; margin: 0 10px 3px; }
+.nav-bound { flex: 0 0 46px; height: 18px; line-height: 16px; text-align: center; border: 1px solid #2f3540; border-radius: 3px; background: #14171c; color: #c6ced9; font: 10px Consolas, monospace; }
+.timeline-nav-rail { position: relative; flex: 1; height: 22px; min-width: 80px; }
+.timeline-nav-track { position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 3px; background: #22262e; border: 1px solid #2c323c; }
+.timeline-nav-thumb { position: absolute; top: 2px; height: 18px; min-width: 12px; display: flex; border: 1px solid rgba(227, 164, 74, .55); border-radius: 3px; background: rgba(227, 164, 74, .16); box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.timeline-nav-body { flex: 1; min-width: 6px; cursor: grab; display: flex; align-items: center; justify-content: center; }
 .timeline-nav-body:active { cursor: grabbing; }
-.timeline-nav-handle { width: 6px; flex: 0 0 6px; cursor: ew-resize; background: rgba(227, 164, 74, .55); }
+.nav-grip { font-size: 9px; line-height: 1; letter-spacing: -2px; color: rgba(240, 194, 125, .55); pointer-events: none; }
+.nav-range-label { position: absolute; top: 2px; height: 18px; line-height: 18px; padding: 0 3px; color: #e6d3ad; background: rgba(22, 20, 15, .78); border-radius: 2px; font: 10px Consolas, monospace; pointer-events: none; z-index: 3; white-space: nowrap; }
+.nav-range-label.start { transform: translateX(0); }
+.nav-range-label.end { transform: translateX(-100%); }
+.timeline-nav-handle { width: 7px; flex: 0 0 7px; cursor: ew-resize; background: rgba(227, 164, 74, .55); }
 .timeline-nav-handle.left { border-radius: 3px 0 0 3px; }
 .timeline-nav-handle.right { border-radius: 0 3px 3px 0; }
 .timeline-scroll { width: 100%; height: 100%; overflow: auto; scrollbar-width: none; }

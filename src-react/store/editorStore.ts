@@ -1260,7 +1260,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           if (delta === 0) return project;
           if (edge === 'left') {
             const maxDelta = clip.duration - 1;
-            const applied = Math.max(-clip.inFrame, Math.min(maxDelta, delta));
+            // 向左扩时，起点最多到 0；不能让“起点被夹住、时长却继续增加”，否则右端会跟着伸长。
+            const applied = Math.max(-clip.start, -clip.inFrame, Math.min(maxDelta, delta));
             if (!applied) return project;
             const next: Clip = {
               ...clip,
@@ -1310,7 +1311,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           const hold = Math.max(1, Math.round(clip.holds?.[assetId] ?? frame.hold ?? source.defaultHold ?? 1));
           if (!delta) return project;
           if (edge === 'left') {
-            const applied = Math.max(-(hold - 1), Math.min(hold - 1, delta));
+            const applied = Math.max(-clip.start, -(hold - 1), Math.min(hold - 1, delta));
             if (!applied) return project;
             const next: ImageClip = {
               ...clip,
