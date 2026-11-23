@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>1-2-Player 内测使用说明</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    color: #1d1d1f; font-size: 10.5pt; line-height: 1.75; margin: 0;
+  }
+  h1 { font-size: 24pt; margin: 0 0 6pt; letter-spacing: 1px; }
+  h2 { font-size: 15pt; margin: 22pt 0 8pt; padding-bottom: 4pt; border-bottom: 1.5pt solid #c9a227; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 5pt; page-break-after: avoid; }
+  p { margin: 4pt 0; }
+  ul, ol { margin: 4pt 0 4pt 18pt; padding: 0; }
+  li { margin: 2pt 0; }
+  img { width: 100%; border: 1pt solid #d8d8dc; border-radius: 3pt; margin: 6pt 0 2pt; }
+  .cap { font-size: 9pt; color: #6b6b70; text-align: center; margin-bottom: 10pt; }
+  .cover { text-align: center; padding: 55mm 0 0; page-break-after: always; }
+  .cover .sub { font-size: 12pt; color: #55555a; margin-top: 8pt; }
+  .cover .meta { margin-top: 60mm; font-size: 10pt; color: #55555a; line-height: 2; }
+  .tag { display: inline-block; padding: 1pt 7pt; border-radius: 3pt; font-size: 9pt; background: #f3e6b8; color: #6b5210; border: 0.6pt solid #d9c37a; }
+  .box { border: 1pt solid #d8d8dc; border-left: 3pt solid #c9a227; background: #fbfaf6; padding: 8pt 10pt; margin: 8pt 0; border-radius: 2pt; page-break-inside: avoid; }
+  .warn { border-left-color: #c0392b; background: #fdf5f4; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.5pt; page-break-inside: avoid; }
+  th, td { border: 0.6pt solid #d8d8dc; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #f4f3ef; font-weight: 600; }
+  .kbd { font-family: Consolas, monospace; background: #f0f0f2; border: 0.5pt solid #d0d0d5; border-radius: 2pt; padding: 0 3pt; font-size: 9pt; }
+  .pagebreak { page-break-before: always; }
+  .small { font-size: 9pt; color: #55555a; }
+  .lead { font-size: 11pt; color: #333; }
+  footer { margin-top: 14pt; border-top: 0.6pt solid #d8d8dc; padding-top: 6pt; font-size: 8.5pt; color: #77777c; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <h1>1-2-Player</h1>
+  <div class="sub">多轨审片工作台 · 内测使用说明</div>
+  <div style="margin-top:10pt"><span class="tag">内部测试版 1.2.3-beta.1</span></div>
+  <div class="meta">
+    适用对象：公司内部动画 / 剪辑 / 审片同事<br />
+    运行环境：Windows 10 / 11（64 位）<br />
+    文档版本：2026-11-23<br />
+    <b>本文件及软件仅限公司内部使用，未经许可不得外传</b>
+  </div>
+</section>
+
+<h2>0. 保密与使用范围</h2>
+<div class="box warn">
+  <p><b>这是内部测试版，不是对外发布的产品。</b></p>
+  <ul>
+    <li>软件安装包、界面截图、使用说明均属内部资料，<b>不得转发到外部群、网盘、社交媒体或客户</b>；</li>
+    <li>不得用本工具处理无权使用的素材；素材与画面<b>全程只在本机</b>，软件不联网上传任何内容；</li>
+    <li>测试期间请勿把它当作唯一交付手段，重要工程请保留原有流程的备份；</li>
+    <li>对外演示或交付需先经项目负责人同意。</li>
+  </ul>
+</div>
+
+<h2>1. 安装与启动</h2>
+<ol>
+  <li>把内测包（<span class="kbd">1-2-Player-1.2.3-beta.1-win64.7z</span>）解压到本机任意目录（建议 <span class="kbd">D:\Tools\1-2-Player</span>），路径避免中文与空格更稳；</li>
+  <li>双击 <span class="kbd">1-2-Player.exe</span> 启动。不要直接双击 <span class="kbd">1-2-Player-app.exe</span>（那是 Electron 本体，启动器会替它传必要参数）；</li>
+  <li>首次启动会自动创建用户数据目录 <span class="kbd">%APPDATA%\1-2-Player</span>（设置、日志、缓存、会话恢复），权限不足时会退到程序目录下的 <span class="kbd">data</span>；</li>
+  <li>升级新版本：直接删掉旧文件夹、解压新包即可；<b>用户数据目录不动</b>，设置与工程都还在。</li>
+</ol>
+<div class="box">
+  <p><b>杀毒软件提示怎么办：</b>内测包未做代码签名，Windows 可能提示“未知发布者”或被个别杀软误报。请核对随包提供的 SHA256 后再运行，并在杀软里对程序目录加信任；不要从非内部渠道下载。</p>
+</div>
+
+<h2>2. 界面总览</h2>
+<img src="assets/01-main.png" alt="主界面" />
+<div class="cap">主界面：顶部为工程与工具按钮，中间为画面视口，底部为时间线与逐帧控制</div>
+<table>
+  <tr><th style="width:22%">区域</th><th>作用</th></tr>
+  <tr><td>顶栏</td><td>工程名、帧号；<b>设置 / 性能 / 时间线 / 检查器 / 导入 / 导出</b>；右侧为 Maya 连接状态与窗口按钮</td></tr>
+  <tr><td>视口</td><td>画面预览；右上角可切 <b>1 / 2 / 4 视口</b> 对比多个片段，<b>视图开/关</b> 控制缩放平移，<b>画笔</b> 进入标注</td></tr>
+  <tr><td>时间线</td><td>轨道与片段；顶部可拖高度、滚轮缩放（尾部保留 10% 空白便于拖到结尾）</td></tr>
+  <tr><td>播放控制</td><td>逐帧、循环、速度、音量；右侧 <b>导出</b></td></tr>
+</table>
+
+<h2>3. 导入素材</h2>
+<ul>
+  <li><b>视频 / 音频</b>：点「导入」选择文件，或直接把文件拖进窗口；导入后从右侧素材列表加入轨道；</li>
+  <li><b>图片序列</b>：选择<b>序列所在的文件夹</b>（里面是编号连续的 PNG/JPG/TGA/TIFF/WebP），会按文件名数字顺序排帧；</li>
+  <li><b>FBX</b>：导入后叠加在视口上预览动作。若文件只有骨骼没有网格（常见于 Mixamo 下载的“动画-only”文件），程序会自动切到「骨骼」显示并提示。</li>
+</ul>
+<div class="box">
+  <p><b>提示：</b>FBX 目前只用于视口预览，<b>不会出现在导出的视频里</b>，需要合成请走原有渲染流程。</p>
+</div>
+<img src="assets/06-fbx.png" alt="FBX 预览" />
+<div class="cap">导入带网格的 FBX 后直接显示 T-Pose；只有骨骼的文件会显示骨骼线</div>
+
+<h2>4. 播放与 Maya 双向同步</h2>
+<ul>
+  <li>在 <b>设置 → Maya 同步</b> 里开启同步并连接 Maya 的 commandPort；连上后顶栏显示「Maya 已连接」；</li>
+  <li><b>Maya 拖时间轴 → 播放器跟随</b>；<b>播放器拖时间轴 → Maya 跟随</b>；松手后不会自己往前跑；</li>
+  <li>Maya 端逐帧推流时，播放器只做漂移纠偏，不会每帧暂停重排画面。</li>
+</ul>
+<div class="box">
+  <p><b>已知局限：</b>Maya 快速来回拖动时播放器仍可能掉帧（推帧率受 Maya 端限制），属当前版本已知问题，不影响正常审片。同步时如需静音，请手动把播放器音量拉到 0。</p>
+</div>
+
+<h2>5. 导出</h2>
+<img src="assets/03-export.png" alt="导出对话框" />
+<div class="cap">导出对话框：格式、画笔标注、音频、质量、编码速度、编码器、范围与输出路径</div>
+<table>
+  <tr><th style="width:24%">选项</th><th>说明</th></tr>
+  <tr><td>格式</td><td>H.264 MOV（默认）／ProRes MOV／PNG 序列；PNG 逐帧输出到文件夹</td></tr>
+  <tr><td>质量（CRF）</td><td>0–51，越小越清晰、文件越大；<b>18 约等于视觉无损</b>，交付预览可用 20–23</td></tr>
+  <tr><td>编码速度</td><td>GPU 编码时作为“质量档位”映射；回退 CPU 时作为 x264 预设</td></tr>
+  <tr><td>编码器</td><td>检测结果显示 <b>GPU · NVENC</b> 或 <b>CPU · libx264</b>；GPU 失败会自动回退，不会导出失败</td></tr>
+  <tr><td>编码管线</td><td><b>自动</b>（默认，优先 WebCodecs 硬编）/ 强制 WebCodecs / 经典 JPEG 逐帧</td></tr>
+  <tr><td>范围</td><td>输入起止帧，或点「选中片段」按选中片段范围导出</td></tr>
+</table>
+<div class="box">
+  <p><b>速度取决于素材类型：</b>视频素材要逐帧解码定位，7988 帧约 12–18 分钟；图片序列快得多（约 4 分钟）。这是当前架构的瓶颈，后续会改成顺序解码进一步提速。</p>
+</div>
+<div class="box">
+  <p><b>导出没有声音？</b>若工程本身没有可用音频，程序会提示「已导出无声视频」，属于正常结果；若源有声音却提示缺失，请把诊断包发给开发者。</p>
+</div>
+
+<h2>6. 格式转换</h2>
+<img src="assets/04-transcode.png" alt="格式转换" />
+<div class="cap">格式转换窗口：视频 / 音频 / 图片序列 / 图片格式 四个标签页</div>
+<ul>
+  <li><b>视频</b>：MP4 / MOV / MKV / WebM / AVI；「处理方式」选自动时会先比对编码与容器，<b>能直通就直通</b>（只换容器，几秒完成），不兼容才重编码；</li>
+  <li><b>音频</b>：WAV / MP3 / M4A / FLAC；</li>
+  <li><b>图片序列</b>：把文件夹里的序列图片编码成视频，自动识别父目录、校验尺寸一致、奇数宽高自动修正；</li>
+  <li><b>图片格式</b>：单张或批量 PNG / JPG / WebP / TIFF / BMP / TGA 互转，可调质量，输出不覆盖源图（同名自动加 <span class="kbd">-converted</span>）。</li>
+</ul>
+<div class="box">
+  <p><b>注意：</b>输出路径没写扩展名时程序会自动补全；如果目标文件夹没有写权限，请换到本机磁盘路径。</p>
+</div>
+
+<h2>7. 画笔标注</h2>
+<img src="assets/05-paint.png" alt="画笔工具条" />
+<div class="cap">画笔工具条可拖动到任意位置，双击标题栏收起，位置会记住</div>
+<ul>
+  <li>点顶栏 <b>画笔</b> 打开工具条：画笔 / 直线 / 箭头 / 矩形 / 椭圆、颜色、粗细、撤销；</li>
+  <li>标注按帧记录，导出时勾选「画笔标注」即可烧进画面；</li>
+  <li>拖住标题栏可移开，避免遮挡画面；<span class="kbd">Ctrl+Z</span> 撤销上一笔。</li>
+</ul>
+
+<h2>8. 多画面构图（简要）</h2>
+<ul>
+  <li>从检查器的「多画面拼接」或独立「多画面构图」窗口进入，支持单画面 / 自由分割 / 画中画；</li>
+  <li>拖分割线或 PIP 时画面实时刷新；</li>
+  <li>转场暂不参与多画面拼接。</li>
+</ul>
+
+<h2>9. 常见问题（FAQ）</h2>
+<table>
+  <tr><th style="width:30%">现象</th><th>处理办法</th></tr>
+  <tr><td>双击没反应 / 一闪而过</td><td>确认点的是 <b>1-2-Player.exe</b>；被压掉的窗口可从任务栏恢复；仍不行请生成诊断包</td></tr>
+  <tr><td>杀软报毒 / 提示未知发布者</td><td>核对 SHA256 后加信任；不要关闭杀软全局防护</td></tr>
+  <tr><td>Maya 连不上</td><td>设置里确认已开启同步；Maya 端 commandPort 未开启或被占用；重连后看顶栏状态</td></tr>
+  <tr><td>导入 FBX 看不见</td><td>多为“仅动画”文件，程序会提示 N 骨骼 / M 网格；需要网格请导入含蒙皮的 FBX</td></tr>
+  <tr><td>图片序列报错</td><td>检查所选文件夹内图片尺寸是否一致、是否混入其它文件；程序会点名具体文件</td></tr>
+  <tr><td>导出很慢</td><td>视频素材为逐帧解码瓶颈；可先用「图片序列」或降低范围测试</td></tr>
+  <tr><td>设置/工程丢了</td><td>检查 <span class="kbd">%APPDATA%\1-2-Player</span> 是否可写，或程序目录下 <span class="kbd">data</span></td></tr>
+</table>
+
+<h2>10. 反馈怎么发（重要）</h2>
+<ol>
+  <li>出问题时打开 <b>设置 → 工程 / 关于</b>，点 <b>生成诊断包</b>；</li>
+  <li>把生成的 zip（在 <span class="kbd">%APPDATA%\1-2-Player\diagnostics</span>）连同三句话发给内部联系人：<b>你做了什么 / 期望什么 / 实际发生了什么</b>；</li>
+  <li>能有录屏最好，但不要外传客户素材。</li>
+</ol>
+<img src="assets/02-about.png" alt="反馈与诊断" />
+<div class="cap">设置 → 工程 / 关于：一键生成诊断包，含版本、系统信息、脱敏日志与工程摘要</div>
+<div class="box">
+  <p>诊断包<b>不含任何素材与画面</b>，日志里的本机路径会自动替换成 <span class="kbd">&lt;路径&gt;</span>，可以放心发送。</p>
+</div>
+
+<h2>11. 已知局限</h2>
+<ul>
+  <li>Maya 快速来回拖动时播放器可能掉帧（Maya 端推帧率限制）；</li>
+  <li>FBX 只参与视口预览，不进入导出视频；</li>
+  <li>图片序列支持 PNG/JPG/TGA/TIFF/BMP/WebP，不支持 EXR / DPX；</li>
+  <li>视频素材导出为逐帧解码，长工程耗时与素材时长成正比；</li>
+  <li>多轨特效工程仍走逐帧合成，暂不支持 GPU 全管线；</li>
+  <li>内置 FFmpeg 未包含 AV1 硬编（受显卡代际限制）。</li>
+</ul>
+
+<h2>12. 免责声明与许可</h2>
+<div class="box warn">
+  <p><b>免责声明：</b>本软件为公司内部测试版本，按「现状」提供，可能存在缺陷、崩溃或结果偏差。使用者应在测试环境中使用，并自行保留原始素材与工程备份；因使用本软件造成的素材损坏、交付延误或其他损失，开发者不承担赔偿责任。禁止将本软件、说明文档或界面截图对外发布、转售、出租或用于商业交付。</p>
+</div>
+<ul>
+  <li><b>Electron / Chromium</b>：MIT / BSD 类许可，允许内部使用与分发；随包保留 <span class="kbd">LICENSES.chromium.html</span>。</li>
+  <li><b>内置 FFmpeg 6.1.1</b>：GPLv3 构建（gyan.dev），本程序通过独立进程调用，未链接其代码。按 GPLv3 要求，随包提供许可文本与源码获取方式：<br />
+    <span class="kbd">https://www.gyan.dev/ffmpeg/builds/</span> ｜ <span class="kbd">https://ffmpeg.org/download.html</span></li>
+  <li><b>数据</b>：软件不采集、不上传任何素材、画面或使用统计；所有处理均在本机完成。</li>
+</ul>
+
+<h2>13. 版本记录</h2>
+<table>
+  <tr><th style="width:18%">版本</th><th>内容</th></tr>
+  <tr><td>1.2.3-beta.1</td><td>内测首发：导出质量面板、WebCodecs 硬编管线、格式转换智能直通与图片格式互转、Maya 双向同步、FBX 预览、画笔标注可拖动、诊断包与使用说明</td></tr>
+  <tr><td>1.2.2</td><td>流式导出、直通快路径、实时多画面、转码器</td></tr>
+</table>
+
+<footer>1-2-Player 内测使用说明 · 内部资料，请勿外传 · 2026-11-23</footer>
+</body>
+</html>

@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld('api', {
   getAppInfo: () => invoke('app:info'),
   openPath: (target) => invoke('shell:openPath', target),
   showItemInFolder: (target) => invoke('shell:showItemInFolder', target),
+  createDiagnostics: (payload) => invoke('app:createDiagnostics', payload),
+  openUserGuide: () => invoke('app:openUserGuide'),
   windowControl: (action) => invoke('window:control', action),
   p1: {
     pickImageFolder: () => invoke('p1:pickImageFolder'),

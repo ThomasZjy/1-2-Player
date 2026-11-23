@@ -17,6 +17,7 @@ const cache = require('./cache');
 const p1 = require('./p1');
 const transcoder = require('./transcoder');
 const logger = require('./logger');
+const diagnostics = require('./diagnostics');
 const plugins = require('./plugins');
 const { MayaClient } = require('./maya');
 const { MayaBridge } = require('./mayaBridge');
@@ -1105,6 +1106,32 @@ function registerIpc() {
       info.ffmpegError = err.message;
     }
     return info;
+  });
+
+  ipcMain.handle('app:createDiagnostics', async (_event, payload) => {
+    const result = await diagnostics.create(payload || {});
+    logger.info('app.diagnostics', { bytes: result.bytes });
+    return result;
+  });
+
+  ipcMain.handle('app:showItemInFolder', async (_event, target) => {
+    if (typeof target === 'string' && target) shell.showItemInFolder(target);
+    return true;
+  });
+
+  ipcMain.handle('app:openUserGuide', async () => {
+    const candidates = [
+      path.join(path.dirname(process.execPath), '使用说明.pdf'),
+      path.join(__dirname, '..', '..', '使用说明.pdf'),
+      path.join(__dirname, '..', '使用说明.pdf'),
+    ];
+    for (const file of candidates) {
+      if (fs.existsSync(file)) {
+        await shell.openPath(file);
+        return { opened: file };
+      }
+    }
+    return { opened: null };
   });
 
   ipcMain.handle('window:control', async (event, action) => {

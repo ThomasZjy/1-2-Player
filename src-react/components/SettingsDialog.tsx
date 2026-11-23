@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus } from '../types';
 import { setLocale, translatePhrase, useT } from '../lib/i18n';
+import { useEditorStore } from '../store/editorStore';
 import { DEFAULT_SHORTCUTS, SHORTCUT_DEFINITIONS, comboLabel, findShortcutConflict, listShortcutConflicts, normalizeCombo, type ShortcutAction } from '../lib/shortcuts';
 const tx = translatePhrase;
 
@@ -38,6 +39,8 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [cacheInfo, setCacheInfo] = useState<{ base: string; entries: { key: string; path: string; size: number }[]; total: number } | null>(null);
   const [mayaStatus, setMayaStatus] = useState<MayaStatus>({ state: 'disconnected', message: 'Maya 未连接' });
+  const [diagBusy, setDiagBusy] = useState(false);
+  const [diagPath, setDiagPath] = useState('');
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [capturing, setCapturing] = useState<ShortcutAction | null>(null);
@@ -566,6 +569,58 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                   <input className="wide-input" readOnly value={info ? info.userData + '\\logs\\error.log' : tx('读取中…')} />
                   <button className="mini-btn" onClick={() => void window.api?.openLog()}>{tx("打开日志")}</button>
                 </Row>
+                <div className="cache-cleaner">
+                  <div className="section-head">
+                    <h3>{tx('反馈与诊断')}</h3>
+                    <button
+                      className="mini-btn"
+                      disabled={diagBusy}
+                      onClick={() => {
+                        if (diagBusy) return;
+                        setDiagBusy(true);
+                        const project = useEditorStore.getState().project;
+                        const clips = project.tracks.flatMap((track) => track.clips);
+                        const projectSummary = {
+                          fps: project.fpsValue,
+                          size: `${project.width}×${project.height}`,
+                          duration: clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0),
+                          tracks: project.tracks.map((track) => ({ type: track.type, clips: track.clips.length })),
+                          clips: clips.slice(0, 200).map((clip) => ({ type: clip.type, sourceId: clip.sourceId, start: clip.start, duration: clip.duration, inFrame: clip.inFrame })),
+                          sources: project.sources.map((source) => ({ type: source.type, name: source.name })).slice(0, 200),
+                        };
+                        void window.api
+                          ?.createDiagnostics({ projectSummary, display: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio } })
+                          .then((result) => {
+                            setDiagPath(result?.path || '');
+                            onNotify(tx('诊断包已生成，请连同操作描述一起发给开发者'), 'ok');
+                          })
+                          .catch((error) => onNotify(String(error?.message || error), 'error'))
+                          .finally(() => setDiagBusy(false));
+                      }}
+                    >
+                      {tx(diagBusy ? '生成中…' : '生成诊断包')}
+                    </button>
+                  </div>
+                  <p className="muted small">
+                    {tx('生成一个 zip：版本与系统信息、最近日志、设置副本和当前工程摘要。不含任何素材与画面，日志中的本机路径已脱敏。出问题时请把它连同「做了什么 / 期望 / 实际」一起发给开发者。')}
+                  </p>
+                  {diagPath && (
+                    <p className="note-ok small">
+                      {tx('已生成：')}
+                      {diagPath}
+                      <button className="mini-btn" onClick={() => void window.api?.showItemInFolder(diagPath)}>{tx('在文件夹中显示')}</button>
+                    </p>
+                  )}
+                </div>
+                <div className="cache-cleaner">
+                  <div className="section-head">
+                    <h3>{tx('使用说明与许可')}</h3>
+                    <button className="mini-btn" onClick={() => void window.api?.openUserGuide()}>{tx('打开使用说明')}</button>
+                  </div>
+                  <p className="muted small">
+                    {tx('内部测试版：仅限公司内部使用，未授权不得对外发布或转发。内置 FFmpeg 为 GPLv3 构建，分发时附带许可说明与源码获取方式；本程序不采集、不上传任何素材或画面。')}
+                  </p>
+                </div>
                 <Row label="FFmpeg" desc={tx("内置版本；H.264 / PNG / WebP 编码器在启动时检查。")}>
                   <span className="muted small">
                     {info?.ffmpegVersion || tx('读取中…')}

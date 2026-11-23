@@ -140,6 +140,14 @@ $buildLines = @(
 )
 [System.IO.File]::WriteAllLines((Join-Path $target "BUILD_INFO.txt"), $buildLines, (New-Object System.Text.UTF8Encoding($false)))
 
+Write-Host "[7.5/8] 复制使用说明与许可说明"
+$manualPdf = Join-Path $root "docs\manual\使用说明.pdf"
+if (Test-Path -LiteralPath $manualPdf) { Copy-Item -LiteralPath $manualPdf -Destination (Join-Path $target "使用说明.pdf") -Force }
+$licenseTxt = Join-Path $root "docs\manual\许可说明.txt"
+if (Test-Path -LiteralPath $licenseTxt) { Copy-Item -LiteralPath $licenseTxt -Destination (Join-Path $target "许可说明.txt") -Force }
+$changeLog = Join-Path $root "CHANGELOG.md"
+if (Test-Path -LiteralPath $changeLog) { Copy-Item -LiteralPath $changeLog -Destination (Join-Path $target "CHANGELOG.md") -Force }
+
 Write-Host "[8/8] 创建快捷方式与使用说明"
 $ws = New-Object -ComObject WScript.Shell
 $link = $ws.CreateShortcut((Join-Path $target "1-2-Player.lnk"))

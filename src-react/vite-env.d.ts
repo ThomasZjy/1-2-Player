@@ -76,6 +76,8 @@ declare global {
       getAppInfo(): Promise<AppInfo>;
       openPath(path: string): Promise<boolean>;
       showItemInFolder(path: string): Promise<boolean>;
+      createDiagnostics(payload?: { projectSummary?: unknown; display?: unknown }): Promise<{ path: string; bytes: number }>;
+      openUserGuide(): Promise<{ opened: string | null }>;
       chooseMovPath(defaultName: string): Promise<string | null>;
       defaultMovPath(defaultName: string): Promise<string>;
       defaultPngDir(): Promise<string>;
