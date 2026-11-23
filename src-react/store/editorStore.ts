@@ -1040,7 +1040,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (range) {
         clip.duration = Math.max(1, Math.round(range.duration));
         if (clip.type === 'audio' || clip.type === 'video') {
-          clip.inFrame = Math.max(0, Math.round(range.inFrame));
+          // 调用方没给 inFrame 时按 0 处理，避免 NaN 传染到 outFrame / 导出 seek 时间。
+          clip.inFrame = Number.isFinite(range.inFrame) ? Math.max(0, Math.round(range.inFrame)) : 0;
           clip.outFrame = clip.inFrame + clip.duration;
         }
       }

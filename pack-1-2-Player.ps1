@@ -43,6 +43,12 @@ if (Test-Path -LiteralPath $legacyApp) {
   Remove-Item -LiteralPath $legacyApp -Recurse -Force
 }
 
+Write-Host "[2.5/6] 精简语言包（只保留中英文）"
+$localeDir = Join-Path $target "locales"
+if (Test-Path -LiteralPath $localeDir) {
+  Get-ChildItem -LiteralPath $localeDir -Filter *.pak | Where-Object { $_.Name -notin @("zh-CN.pak", "en-US.pak") } | Remove-Item -Force
+}
+
 Write-Host "[3/6] 复制应用代码"
 $packedApp = Join-Path $target "resources\app"
 New-Item -ItemType Directory -Path $packedApp -Force | Out-Null

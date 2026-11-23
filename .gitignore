@@ -8,3 +8,4 @@ demo/fbx/vendor/
 .backup-i18n/
 *.log
 .DS_Store
+release/

@@ -573,7 +573,14 @@ export class Compositor {
         ? Math.max(clip.inFrame, clip.outFrame - 1 - local)
         : clip.inFrame + local;
     // Video clip in/out are timeline frames (project fps), not source frames.
-    const time = Math.max(clip.inFrame, Math.min(clip.outFrame - 1, timelineFrame)) / (project.fpsValue || 24);
+    const sourceFps = project.fpsValue || 24;
+    const outLimit = Number.isFinite(clip.outFrame) ? clip.outFrame : clip.inFrame + Math.max(1, clip.duration);
+    const time = Math.max(clip.inFrame, Math.min(outLimit - 1, timelineFrame)) / sourceFps;
+    if (!Number.isFinite(time)) {
+      // 工程数据异常（inFrame/outFrame 缺失）时不要 seek 到 NaN，直接跳过这一层。
+      if (forExport) this.exportSeekMisses += 1;
+      return;
+    }
     const key = this.videoKey(clip, source, forExport);
     const existed = this.videos.has(key);
     const entry = this.ensureVideo(clip, source, forExport);
