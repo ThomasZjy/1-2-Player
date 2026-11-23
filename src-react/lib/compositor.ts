@@ -212,6 +212,9 @@ export class Compositor {
   private masterVolume = 100;
   private muted = false;
   private playbackRate = 1;
+  /** 导出时 seek 未到位（浏览器把 seeked 派发给上一次请求等）的次数，用于诊断画面冻结。 */
+  exportSeekMisses = 0;
+  exportStaleFrames = 0;
   private transA: HTMLCanvasElement;
   private transB: HTMLCanvasElement;
 
@@ -402,9 +405,10 @@ export class Compositor {
   }
 
   private videoKey(clip: Clip, source: VideoSource, forExport: boolean): string {
-    // 预览与导出共用同一个元素：键里带上模式会让两边互相淘汰，导出时每帧都重建 <video>，
-    // 首次 seek 必然等满 1500ms 超时（实测 1.5s/帧）。只有 URL 变化（生成代理后）才需要换元素。
-    return `${clip.id}|${this.videoUrl(source, forExport)}`;
+    // 预览与导出必须分开用各自 <video>：共用时预览循环会把元素 seek 回播放头，
+    // 导出刚设好的时间被覆盖，导出结果会整段重复预览帧（实测 81/99 帧重复）。
+    // 元素按 (片段, 模式) 缓存并复用；只有 URL 变化（生成代理）才淘汰。
+    return `${clip.id}|${forExport ? 'export' : 'preview'}|${this.videoUrl(source, forExport)}`;
   }
 
   private ensureVideo(clip: Clip, source: VideoSource, forExport: boolean): VideoEntry {
@@ -510,12 +514,42 @@ export class Compositor {
     });
   }
 
-  private async seekVideo(video: HTMLVideoElement, time: number): Promise<void> {
-    const target = Math.max(0, time);
+  /** 等待浏览器真正呈现一帧（含 seek 后的帧）；不支持 rVFC 时立即返回 false。 */
+  private waitPresentedFrame(video: HTMLVideoElement, timeout = 150): Promise<boolean> {
+    const withRvfc = video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (handle: number) => void;
+    };
+    if (typeof withRvfc.requestVideoFrameCallback !== 'function') return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        resolve(ok);
+      };
+      try {
+        const handle = withRvfc.requestVideoFrameCallback!(() => finish(true));
+        window.setTimeout(() => {
+          try { withRvfc.cancelVideoFrameCallback?.(handle); } catch {}
+          finish(false);
+        }, timeout);
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  private async seekVideo(video: HTMLVideoElement, time: number, tolerance = 0.02): Promise<boolean> {    const target = Math.max(0, time);
     if (video.readyState < 1) await this.waitEvent(video, 'loadeddata');
-    if (Math.abs(video.currentTime - target) < 0.002) return;
-    video.currentTime = target;
-    await this.waitEvent(video, 'seeked');
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (Math.abs(video.currentTime - target) <= 0.002) return true;
+      try { video.currentTime = target; } catch { return false; }
+      await this.waitEvent(video, 'seeked');
+      // 连续快速 seek 时浏览器可能把 'seeked' 事件派发给上一次请求，currentTime 还没到目标。
+      if (Math.abs(video.currentTime - target) <= tolerance) return true;
+    }
+    return Math.abs(video.currentTime - target) <= tolerance;
   }
 
   private async drawVideo(
@@ -554,8 +588,15 @@ export class Compositor {
     if (playing) video.playbackRate = this.playbackRate;
     if (forExport || reversing || frozen) {
       video.pause();
-      await this.seekVideo(video, time);
-      if (forExport) this.captureEntryFrame(entry);
+      const reached = await this.seekVideo(video, time, forExport ? 0.5 / (project.fpsValue || 24) : 0.02);
+      if (forExport) {
+        if (!reached) {
+          this.exportSeekMisses += 1;
+          // 再等一次真正呈现的帧（rVFC），比直接复用上一帧可靠。
+          await this.waitPresentedFrame(video, 150);
+        }
+        this.captureEntryFrame(entry);
+      }
     } else if (playing) {
       // 播放中只纠正明显漂移；频繁 seek 会让解码器丢帧并闪黑。
       if (Math.abs(video.currentTime - time) > 0.5) {

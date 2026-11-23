@@ -7,7 +7,7 @@
   "main": "main/main.js",
   "scripts": {
     "start": "cmd /c \"1-2-Player.cmd\"",
-    "test": "node tests/model.test.js && node tests/detectNaming.test.js && node tests/markerCsv.test.js && node tests/exposureCsv.test.js",
+    "test": "node tests/model.test.js && node tests/detectNaming.test.js && node tests/markerCsv.test.js && node tests/exposureCsv.test.js && node tests/outputPath.test.js",
     "dev:react": "vite",
     "build:react": "vite build",
     "typecheck": "tsc --noEmit",

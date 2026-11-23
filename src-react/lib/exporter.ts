@@ -28,8 +28,42 @@ interface ExportOptions {
   signal: { cancelled: boolean };
 }
 
-function safeFileBase(name: string): string {
-  const base = String(name || 'frame').replace(/\.[^.]+$/, '');
+/** 导出时把工程结构压成一行写进日志，方便事后核对「导出画面不对」到底是哪一段、哪个片源。 */
+function projectSummary(project: Project, startFrame: number, endFrame: number): string {
+  const tracks = project.tracks.map((track) => ({
+    id: track.id,
+    type: track.type,
+    muted: !!track.muted,
+    solo: !!track.solo,
+    clips: track.clips.map((clip) => ({
+      id: clip.id,
+      type: clip.type,
+      sourceId: clip.sourceId,
+      start: clip.start,
+      duration: clip.duration,
+      inFrame: 'inFrame' in clip ? clip.inFrame : undefined,
+      outFrame: 'outFrame' in clip ? clip.outFrame : undefined,
+      freeze: clip.freezeFrame || undefined,
+      freezeAt: clip.freezeAt,
+      reverse: clip.reverse || undefined,
+      disabled: clip.disabled || undefined,
+      opacity: clip.opacity,
+    })),
+  }));
+  try {
+    return JSON.stringify({
+      fps: project.fpsValue,
+      size: [project.width, project.height],
+      crop: project.crop,
+      range: [startFrame, endFrame],
+      tracks,
+    }).slice(0, 4000);
+  } catch {
+    return '';
+  }
+}
+
+function safeFileBase(name: string): string {  const base = String(name || 'frame').replace(/\.[^.]+$/, '');
   const cleaned = base.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
   return cleaned.slice(0, 80) || 'frame';
 }
@@ -246,6 +280,7 @@ async function exportWithWebCodecs(
     includeAudio: options.includeAudio !== false,
     audioPlan,
     pipeline: 'h264',
+    projectSummary: projectSummary(project, startFrame, startFrame + total),
   });
   const jobId = begin.jobId;
   try {
@@ -274,7 +309,7 @@ async function exportWithWebCodecs(
     }
     const stats = await encoder.finish();
     onProgress(total, total, '正在封装并混音…');
-    const raw = await window.api!.p1.finishStreamExport(jobId, total);
+    const raw = await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses });
     const result = raw as { outputPath: string; frames: number; validation?: ExportValidation; elapsedSeconds?: number };
     return {
       outputPath: result.outputPath,
@@ -326,6 +361,7 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
         preset: options.preset,
         includeAudio: options.includeAudio !== false,
         audioPlan,
+        projectSummary: projectSummary(project, startFrame, startFrame + total),
       })
     : await window.api!.p1.beginExport({
         format,
@@ -359,7 +395,7 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
     }
     onProgress(total, total, streaming ? '正在流式编码并封装…' : '正在混音并封装…');
     const raw = streaming
-      ? await window.api!.p1.finishStreamExport(jobId, total)
+      ? await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses })
       : await window.api!.p1.finishExport(jobId, total);
     const result = raw as { outputPath: string; frames: number; validation?: ExportValidation };
     return { outputPath: result.outputPath, frames: result.frames, validation: result.validation };

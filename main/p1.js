@@ -765,7 +765,12 @@ async function beginStreamExport(payload) {
     '-f', 'mov', part,
   ];
   const encoderLabel = h264Stream ? 'webcodecs-h264' : useNvenc ? 'h264_nvenc' : 'libx264';
-  logger.info('export.stream.begin', { jobId: id, outputPath, width, height, fps, totalFrames, encoder: encoderLabel, pipeline: h264Stream ? 'h264' : 'mjpeg', audioItems: audioPlan.length, args: encodedArgs.join(' ').slice(0, 2000) });
+  logger.info('export.stream.begin', {
+    jobId: id, outputPath, width, height, fps, totalFrames, encoder: encoderLabel,
+    pipeline: h264Stream ? 'h264' : 'mjpeg', audioItems: audioPlan.length,
+    project: typeof payload.projectSummary === 'string' ? payload.projectSummary.slice(0, 4000) : undefined,
+    args: encodedArgs.join(' ').slice(0, 2000),
+  });
   const child = ffmpeg.spawnPipe(encodedArgs);
   const stderr = [];
   child.stderr.on('data', (chunk) => {
@@ -803,7 +808,7 @@ function writeStreamFrame(jobId, index, data) {
   });
 }
 
-async function finishStreamExport(jobId, count) {
+async function finishStreamExport(jobId, count, diagnostics) {
   const job = activeStreams.get(jobId);
   if (!job) throw new Error('流式导出任务不存在');
   try {
@@ -841,7 +846,7 @@ async function finishStreamExport(jobId, count) {
         ? (expectAudio ? '缺少音频流' : '已导出无声视频（工程中没有可用音频）')
         : actual !== job.totalFrames ? `视频帧数 ${actual} ≠ ${job.totalFrames}` : deltaSeconds > tolerance ? `音视频时长差 ${deltaSeconds.toFixed(3)}s 超出容差` : '流式导出音视频检查通过',
     };
-    logger.info('export.stream.finish', { jobId, output, frames: actual, seconds: +(Date.now() - job.startedAt) / 1000, encoder: job.encoder, validation });
+    logger.info('export.stream.finish', { jobId, output, frames: actual, seconds: +(Date.now() - job.startedAt) / 1000, encoder: job.encoder, seekMisses: diagnostics && diagnostics.seekMisses, validation });
     return { outputPath: output, frames: actual == null ? job.totalFrames : actual, expected: job.totalFrames, validation, encoder: job.encoder, elapsedSeconds: (Date.now() - job.startedAt) / 1000 };
   } finally {
     activeStreams.delete(jobId);

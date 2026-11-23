@@ -96,7 +96,7 @@ contextBridge.exposeInMainWorld('api', {
     directVideoExport: (payload) => invoke('p1:directVideoExport', payload),
     writeStreamFrame: (jobId, index, buffer) => invoke('p1:writeStreamFrame', { jobId, index, buffer }),
     writeStreamChunk: (jobId, buffer) => invoke('p1:writeStreamChunk', { jobId, buffer }),
-    finishStreamExport: (jobId, count) => invoke('p1:finishStreamExport', { jobId, count }),
+    finishStreamExport: (jobId, count, diagnostics) => invoke('p1:finishStreamExport', { jobId, count, diagnostics }),
     cancelStreamExport: (jobId) => invoke('p1:cancelStreamExport', { jobId }),
     beginExport: (payload) => invoke('p1:beginExport', payload),
     writeFrame: (jobId, index, buffer) => invoke('p1:writeFrame', { jobId, index, buffer }),

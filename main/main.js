@@ -906,7 +906,7 @@ function registerIpc() {
   });
   ipcMain.handle('p1:finishStreamExport', async (_event, payload) => {
     try {
-      const result = await p1.finishStreamExport(payload.jobId, payload.count);
+      const result = await p1.finishStreamExport(payload.jobId, payload.count, payload.diagnostics);
       void plugins.emit('export:after', { jobId: payload.jobId, result });
       return result;
     } catch (err) {

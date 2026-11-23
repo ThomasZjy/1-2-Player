@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const ffmpeg = require('./ffmpeg');
 const logger = require('./logger');
+const { outputExtension, normalizeOutput } = require('./outputPath');
 
 const jobs = new Map();
 
@@ -41,10 +42,6 @@ function humanError(stderr) {
   const text = String(stderr || '').trim();
   if (!text) return 'FFmpeg 未返回错误信息';
   return text.split('\n').filter(Boolean).slice(-6).join('\n');
-}
-
-function outputExtension(format) {
-  return '.' + format;
 }
 
 // 判断「换封装」可行性：返回视频/音频各自的处理方式（copy 或 encode）与中文说明。
@@ -115,7 +112,9 @@ async function startTranscode(payload, emit) {
   const mode = payload?.mode === 'copy' || payload?.mode === 'encode'
     ? payload.mode
     : (payload?.remux && kind !== 'images' ? 'copy' : 'auto');
-  const output = String(payload?.output || '').trim() || source.replace(/\.[^/.\\]+$/, '') + outputExtension(format);
+  const requested = String(payload?.output || '').trim() || source.replace(/\.[^/.\\]+$/, '') + outputExtension(format);
+  const output = normalizeOutput(requested, format);
+  if (output !== requested) logger.info('transcode.output.adjusted', { requested, output, format });
   fs.mkdirSync(path.dirname(output), { recursive: true });
   const jobId = 'tr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
   const args = ['-hide_banner', '-y'];
