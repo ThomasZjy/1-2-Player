@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, crashReporter } = require('electron');
 const markerCsv = require('../shared/markerCsv');
 
 const settingsStore = require('./settings');
@@ -39,6 +39,40 @@ process.on('unhandledRejection', (reason) => {
 media.registerScheme();
 
 app.setName('1-2-Player');
+
+// 直启 1-2-Player-app.exe 在部分 Win10 会话会以 0x80000003（STATUS_BREAKPOINT）退出：
+// 这属于 V8/Chromium 致命错误，process.on('uncaughtException') 捕获不到，也没有 JS 栈。
+// 处理方式：把“直启”统一转交启动器 1-2-Player.exe。启动器会清除 ELECTRON_RUN_AS_NODE，
+// 并补上 --no-sandbox，使所有入口都走同一条受支持路径；失败则原地继续启动。
+function relaunchThroughLauncher() {
+  if (!app.isPackaged) return false;
+  if (process.env.P12_VIA_LAUNCHER === '1') return false;
+  if (process.argv.slice(1).includes('--no-sandbox')) return false;
+  const exeDir = path.dirname(process.execPath);
+  const launcher = path.join(exeDir, '1-2-Player.exe');
+  if (!fs.existsSync(launcher)) return false;
+  if (path.resolve(launcher) === path.resolve(process.execPath)) return false;
+  try {
+    const { spawn } = require('node:child_process');
+    const child = spawn(launcher, process.argv.slice(1), {
+      cwd: exeDir,
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, P12_VIA_LAUNCHER: '1' },
+    });
+    child.unref();
+    return true;
+  } catch (error) {
+    console.error('[boot] relaunch through launcher failed:', error);
+    return false;
+  }
+}
+
+if (relaunchThroughLauncher()) {
+  app.exit(0);
+  // CommonJS 顶层 return：本进程已完成转交，不再初始化窗口与 IPC
+  return;
+}
 
 function isWritableDirectory(dir, deep = false) {
   if (!dir) return false;
@@ -102,6 +136,52 @@ function chooseUserData() {
 
 chooseUserData();
 if (process.platform === 'win32') app.setAppUserModelId('com.1-2-player.app');
+
+// 崩溃取证：本地留存 minidump，并记录子进程/渲染进程异常，便于定位 0x80000003 这类无日志退出。
+try {
+  const crashDir = path.join(app.getPath('userData'), 'crash-dumps');
+  fs.mkdirSync(crashDir, { recursive: true });
+  app.setPath('crashDumps', crashDir);
+  crashReporter.start({
+    productName: '1-2-Player',
+    companyName: '1-2-Player',
+    submitURL: '',
+    uploadToServer: false,
+    compress: true,
+  });
+} catch (error) {
+  console.error('[crashReporter]', error);
+}
+
+try {
+  logger.info('main.boot', {
+    pid: process.pid,
+    packaged: app.isPackaged,
+    argv: process.argv.slice(1),
+    viaLauncher: process.env.P12_VIA_LAUNCHER === '1',
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+  });
+} catch {}
+
+app.on('child-process-gone', (_event, details) => {
+  try {
+    logger.info('main.child-process-gone', {
+      type: details.type,
+      reason: details.reason,
+      exitCode: details.exitCode,
+      serviceName: details.serviceName || null,
+    });
+  } catch {}
+});
+
+app.on('render-process-gone', (_event, _contents, details) => {
+  try {
+    logger.error('main.render-process-gone', new Error('render process gone: ' + details.reason), {
+      exitCode: details.exitCode,
+    });
+  } catch {}
+});
 
 function resolveExportDir() {
   const settings = settingsStore.get();
