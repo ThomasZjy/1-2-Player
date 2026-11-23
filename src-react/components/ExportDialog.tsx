@@ -334,19 +334,8 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                 placeholder={tx(format === 'mov' ? '选择或输入 .mov 路径' : '选择或输入 PNG 输出目录')}
               />
               <button className="mini-btn" onClick={() => void choosePath()}>{tx('浏览…')}</button>
-              <button
-                className="mini-btn"
-                title={tx("使用应用可写目录，避开 Windows 系统保存对话框的权限拦截")}
-                onClick={async () => {
-                  const dir = await window.api?.writableExportDir();
-                  if (dir) setOutputPath(format !== 'png' ? dir + '\\' + movName : dir);
-                }}
-              >
-                {tx('可写目录')}
-              </button>
             </div>
             <div className="export-path-full">{outputPath || tx('尚未选择路径')}</div>
-            <div className="muted small">{tx("系统保存框提示无权限时，点“可写目录”用应用目录导出；这是 Windows 沙箱/受控文件夹限制，不是编码问题。")}</div>
           </div>
           <div className="progress-track"><div style={{ width: `${progress}%` }} /></div>
           <div className="muted small">{tx(status)}</div>

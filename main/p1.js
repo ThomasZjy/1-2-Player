@@ -611,10 +611,13 @@ async function finishFrameExport(jobId, count) {
       const audioSeconds = decodedAudio == null ? (info.duration || 0) : decodedAudio;
       const deltaSeconds = Math.abs(audioSeconds - videoSeconds);
       const tolerance = Math.max(0.12, 2 / Math.max(1, job.fpsValue || 24));
+      // 工程本身没有可用音频（无音频源、全部静音或未勾选音频）时，导出无声视频是正常结果，不应判失败。
+      const expectAudio = !!job.includeAudio && Array.isArray(job.audioPlan) && job.audioPlan.length > 0;
       const validation = {
-        ok: !!info.hasVideo && !!info.hasAudio && actual === total && deltaSeconds <= tolerance,
+        ok: !!info.hasVideo && actual === total && deltaSeconds <= tolerance && (!expectAudio || !!info.hasAudio),
         hasVideo: !!info.hasVideo,
         hasAudio: !!info.hasAudio,
+        expectedAudio: expectAudio,
         videoFrames: actual == null ? 0 : actual,
         expectedFrames: total,
         videoSeconds,
@@ -624,7 +627,7 @@ async function finishFrameExport(jobId, count) {
         sampleRate: info.sampleRate,
         channels: info.channels,
         message: !info.hasAudio
-          ? '缺少音频流'
+          ? (expectAudio ? '缺少音频流' : '已导出无声视频（工程中没有可用音频）')
           : actual !== total
             ? `视频帧数 ${actual} ≠ ${total}`
             : deltaSeconds > tolerance
@@ -827,13 +830,16 @@ async function finishStreamExport(jobId, count) {
     const audioSeconds = decodedAudio == null ? (info.duration || 0) : decodedAudio;
     const deltaSeconds = Math.abs(audioSeconds - videoSeconds);
     const tolerance = Math.max(0.12, 2 / Math.max(1, job.fpsValue || 24));
+    const expectAudio = !!job.includeAudio && Array.isArray(job.audioPlan) && job.audioPlan.length > 0;
     const validation = {
-      ok: !!info.hasVideo && !!info.hasAudio && actual === job.totalFrames && deltaSeconds <= tolerance,
-      hasVideo: !!info.hasVideo, hasAudio: !!info.hasAudio,
+      ok: !!info.hasVideo && actual === job.totalFrames && deltaSeconds <= tolerance && (!expectAudio || !!info.hasAudio),
+      hasVideo: !!info.hasVideo, hasAudio: !!info.hasAudio, expectedAudio: expectAudio,
       videoFrames: actual == null ? 0 : actual, expectedFrames: job.totalFrames,
       videoSeconds, audioSeconds, deltaSeconds,
       audioCodec: info.audioCodec, sampleRate: info.sampleRate, channels: info.channels,
-      message: !info.hasAudio ? '缺少音频流' : actual !== job.totalFrames ? `视频帧数 ${actual} ≠ ${job.totalFrames}` : deltaSeconds > tolerance ? `音视频时长差 ${deltaSeconds.toFixed(3)}s 超出容差` : '流式导出音视频检查通过',
+      message: !info.hasAudio
+        ? (expectAudio ? '缺少音频流' : '已导出无声视频（工程中没有可用音频）')
+        : actual !== job.totalFrames ? `视频帧数 ${actual} ≠ ${job.totalFrames}` : deltaSeconds > tolerance ? `音视频时长差 ${deltaSeconds.toFixed(3)}s 超出容差` : '流式导出音视频检查通过',
     };
     logger.info('export.stream.finish', { jobId, output, frames: actual, seconds: +(Date.now() - job.startedAt) / 1000, encoder: job.encoder, validation });
     return { outputPath: output, frames: actual == null ? job.totalFrames : actual, expected: job.totalFrames, validation, encoder: job.encoder, elapsedSeconds: (Date.now() - job.startedAt) / 1000 };

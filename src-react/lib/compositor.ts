@@ -402,7 +402,9 @@ export class Compositor {
   }
 
   private videoKey(clip: Clip, source: VideoSource, forExport: boolean): string {
-    return `${clip.id}|${forExport ? 'export' : 'preview'}|${this.videoUrl(source, forExport)}`;
+    // 预览与导出共用同一个元素：键里带上模式会让两边互相淘汰，导出时每帧都重建 <video>，
+    // 首次 seek 必然等满 1500ms 超时（实测 1.5s/帧）。只有 URL 变化（生成代理后）才需要换元素。
+    return `${clip.id}|${this.videoUrl(source, forExport)}`;
   }
 
   private ensureVideo(clip: Clip, source: VideoSource, forExport: boolean): VideoEntry {
@@ -412,7 +414,7 @@ export class Compositor {
     if (existing) return existing;
     // 同一片段的旧解码器（例如代理视频生成后 URL 变了）要彻底释放，避免后台重复解码拖慢播放。
     for (const [oldKey, old] of [...this.videos]) {
-      if (oldKey !== key && oldKey.startsWith(clip.id + '|')) {
+      if (oldKey !== key && old.url !== url && oldKey.startsWith(clip.id + '|')) {
         try { old.element.pause(); } catch {}
         try { old.element.removeAttribute('src'); old.element.load(); } catch {}
         try { old.element.remove(); } catch {}

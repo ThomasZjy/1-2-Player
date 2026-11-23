@@ -381,24 +381,42 @@ export default function App() {
     const offMayaBridge = window.api.on('maya:bridge', (payload) => {
       if (payload) setMayaBridge(payload as MayaBridgeStatus);
     });
+    // Maya 推帧节律跟踪：没有可靠的 "playing" 标志时，用帧间隔判断 Maya 是否在播放。
+    const mayaFollow = { lastAt: 0, fastRun: 0, timer: 0 };
     const offMayaFrame = window.api.on('p1:maya-frame', (payload) => {
       const data = payload as { frame?: number; playing?: boolean };
       if (!data || typeof data.frame !== 'number') return;
       const target = Math.max(0, Math.round(data.frame) - 1);
       const state = useEditorStore.getState();
-      const drift = Math.abs(state.project.currentFrame - target);
-      if (data.playing) {
-        // Maya 播放中：让本地时钟自己跑，只做漂移纠偏，避免每帧 seek 造成卡顿。
-        if (!state.playing) {
-          if (drift > 2) state.setCurrentFrame(target);
+      const now = performance.now();
+      const gap = now - mayaFollow.lastAt;
+      // Maya 2018 的桥接脚本实际上不会置 playing=true，所以节律（间隔 <160ms）比标志更可信。
+      const fast = !!data.playing || gap < 160;
+      mayaFollow.lastAt = now;
+      mayaFollow.fastRun = fast ? mayaFollow.fastRun + 1 : 0;
+      const drift = state.project.currentFrame - target;
+      if (!state.playing) {
+        // 连续推帧时让本地时钟自己跑，只做漂移纠偏；逐帧暂停+seek 会让 1080p 解码掉到个位数帧率。
+        if (mayaFollow.fastRun >= 2) {
+          if (Math.abs(drift) > 1) state.setCurrentFrame(target);
           state.setPlaying(true);
-        } else if (drift > 3) {
+        } else if (drift !== 0) {
           state.setCurrentFrame(target);
         }
-        return;
+      } else if (!fast) {
+        // Maya 停顿/拖拽：退回“暂停 + 精确对齐”，跟手比流畅更重要。
+        state.setPlaying(false);
+        if (drift !== 0) state.setCurrentFrame(target);
+      } else if (Math.abs(drift) > 8) {
+        state.setCurrentFrame(target);
       }
-      if (state.playing) state.setPlaying(false);
-      if (drift !== 0) state.setCurrentFrame(target);
+      // Maya 停止推帧约 0.5 秒后自动暂停，避免播放器独自往前跑。
+      window.clearTimeout(mayaFollow.timer);
+      mayaFollow.timer = window.setTimeout(() => {
+        if (performance.now() - mayaFollow.lastAt < 380) return;
+        const current = useEditorStore.getState();
+        if (current.playing) current.setPlaying(false);
+      }, 500);
     });
     const offCrop = window.api.on('p1:crop-apply', (payload) => {
       const data = payload as { clipId?: string; crop?: CropRect };
@@ -418,6 +436,7 @@ export default function App() {
       offVideo();
       offMaya();
       offMayaBridge();
+      window.clearTimeout(mayaFollow.timer);
       offMayaFrame();
       offCrop();
       offMontage();
