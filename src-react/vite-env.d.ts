@@ -63,6 +63,7 @@ declare global {
       p1: P1Api;
       getPathForFile(file: File): string;
       setMayaFrame(frame: number): Promise<boolean>;
+      logRendererEvent(operation: string, extra?: Record<string, unknown>): Promise<boolean>;
       reconnectMaya(): Promise<MayaStatus | null>;
       getMayaStatus(): Promise<MayaStatus | null>;
       getMayaBridgeStatus(): Promise<MayaBridgeStatus | null>;

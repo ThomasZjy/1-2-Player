@@ -240,6 +240,7 @@ let mayaBridge = null;
 let lastMayaInbound = 0;
 // Maya 同步帧统计：每 5 秒落一条日志，用于复盘“同步时卡顿”是帧率太低还是渲染跟不上。
 const mayaFrameStats = { count: 0, playing: 0, lastFrame: 0, since: Date.now() };
+const mayaPushStats = { count: 0, lastFrame: 0, since: Date.now() };
 
 function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1005,17 +1006,45 @@ function registerIpc() {
   });
 
   ipcMain.handle('maya:setFrame', async (_event, frame) => {
-    // Maya 回传帧后短时间内抑制回推，避免“播放器→Maya→播放器”循环。
-    if (Date.now() - lastMayaInbound > 250) {
-      if (maya) maya.setFrame(frame);
+    // 渲染层已经按「谁在驱动」过滤过（mayaSync.ts）。这里再做一层兜底：
+    // Maya 刚推过帧的 800ms 内绝不回推，避免 timeChanged 正反馈让时间轴一路往右跑。
+    if (Date.now() - lastMayaInbound > 800) {
+      mayaPushStats.count += 1;
+      mayaPushStats.lastFrame = Math.round(Number(frame) || 0);
+      const pushElapsed = Date.now() - mayaPushStats.since;
+      if (pushElapsed >= 5000) {
+        logger.info('maya.goto.rate', {
+          frames: mayaPushStats.count,
+          lastFrame: mayaPushStats.lastFrame,
+          fps: +(mayaPushStats.count / (pushElapsed / 1000)).toFixed(2),
+        });
+        mayaPushStats.count = 0;
+        mayaPushStats.since = Date.now();
+      }
+      try {
+        if (maya) maya.setFrame(frame);
+      } catch (error) {
+        logger.error('maya.setFrame', error, { frame });
+      }
       if (mayaBridge) {
         const offset = Number(settingsStore.get().maya?.offset) || 0;
-        mayaBridge.gotoFrame(Math.round(Number(frame) || 1) + offset);
+        try {
+          mayaBridge.gotoFrame(Math.round(Number(frame) || 1) + offset);
+        } catch (error) {
+          logger.error('maya.gotoFrame', error, { frame });
+        }
       }
     }
     return true;
   });
 
+  // 渲染层诊断日志：节流场景（Maya 拖拽、导出）需要看「收到多少帧、实际对齐几次」，
+  // 渲染进程自己写不了文件，统一送到主进程 logger。
+  ipcMain.handle('app:rendererLog', async (_event, operation, extra) => {
+    const op = String(operation || 'renderer.event').slice(0, 80);
+    logger.info(op, extra && typeof extra === 'object' ? extra : { value: extra });
+    return true;
+  });
   ipcMain.handle('maya:bridgeStatus', async () => (mayaBridge ? mayaBridge.status() : null));
 
   ipcMain.handle('maya:disconnectBridge', async () => {

@@ -8,6 +8,7 @@ import SettingsDialog from './components/SettingsDialog';
 import { Compositor } from './lib/compositor';
 import { exportTimeline } from './lib/exporter';
 import { timelineDuration } from './lib/timeline';
+import { mayaSyncDebug, noteMayaInbound } from './lib/mayaSync';
 import { importAudioFromPath, pickAndImportAudio } from './lib/clipActions';
 import { disposeFbxObject, parseFbx } from './lib/fbx';
 import { parsePsd } from './lib/psd';
@@ -381,42 +382,43 @@ export default function App() {
     const offMayaBridge = window.api.on('maya:bridge', (payload) => {
       if (payload) setMayaBridge(payload as MayaBridgeStatus);
     });
-    // Maya 推帧节律跟踪：没有可靠的 "playing" 标志时，用帧间隔判断 Maya 是否在播放。
-    const mayaFollow = { lastAt: 0, fastRun: 0, timer: 0 };
+    // Maya 推帧跟随：不再「每帧暂停+seek」，也不自动进入播放状态（那条路会让 Maya
+    // 的 timeChanged 与播放器回推形成正反馈，时间轴自己往右跑）。
+    // 现在把推帧目标合并到下一帧再应用：一帧内来多少帧都只用最新的那个，
+    // 向前/向后拖动都只做一次对齐，反向拖动不会再排队一堆 seek 而卡顿。
+    let mayaScrubLogAt = performance.now();
+    const mayaScrub = { target: -1, raf: 0, received: 0, applied: 0 };
+    const flushMayaScrub = () => {
+      mayaScrub.raf = 0;
+      const target = mayaScrub.target;
+      mayaScrub.target = -1;
+      if (target < 0) return;
+      const state = useEditorStore.getState();
+      if (state.playing) state.setPlaying(false);
+      if (state.project.currentFrame !== target) {
+        state.setCurrentFrame(target);
+        mayaScrub.applied += 1;
+      }
+      // 每 2 秒记一次「收到多少帧 / 实际对齐多少次」，方便下次排查卡顿。
+      const now = performance.now();
+      if (now - mayaScrubLogAt >= 2000) {
+        if (mayaScrub.received > 0) {
+          window.api?.logRendererEvent?.('maya.scrub', { received: mayaScrub.received, applied: mayaScrub.applied });
+        }
+        mayaScrub.received = 0;
+        mayaScrub.applied = 0;
+        mayaScrubLogAt = now;
+      }
+    };
     const offMayaFrame = window.api.on('p1:maya-frame', (payload) => {
       const data = payload as { frame?: number; playing?: boolean };
       if (!data || typeof data.frame !== 'number') return;
       const target = Math.max(0, Math.round(data.frame) - 1);
-      const state = useEditorStore.getState();
-      const now = performance.now();
-      const gap = now - mayaFollow.lastAt;
-      // Maya 2018 的桥接脚本实际上不会置 playing=true，所以节律（间隔 <160ms）比标志更可信。
-      const fast = !!data.playing || gap < 160;
-      mayaFollow.lastAt = now;
-      mayaFollow.fastRun = fast ? mayaFollow.fastRun + 1 : 0;
-      const drift = state.project.currentFrame - target;
-      if (!state.playing) {
-        // 连续推帧时让本地时钟自己跑，只做漂移纠偏；逐帧暂停+seek 会让 1080p 解码掉到个位数帧率。
-        if (mayaFollow.fastRun >= 2) {
-          if (Math.abs(drift) > 1) state.setCurrentFrame(target);
-          state.setPlaying(true);
-        } else if (drift !== 0) {
-          state.setCurrentFrame(target);
-        }
-      } else if (!fast) {
-        // Maya 停顿/拖拽：退回“暂停 + 精确对齐”，跟手比流畅更重要。
-        state.setPlaying(false);
-        if (drift !== 0) state.setCurrentFrame(target);
-      } else if (Math.abs(drift) > 8) {
-        state.setCurrentFrame(target);
-      }
-      // Maya 停止推帧约 0.5 秒后自动暂停，避免播放器独自往前跑。
-      window.clearTimeout(mayaFollow.timer);
-      mayaFollow.timer = window.setTimeout(() => {
-        if (performance.now() - mayaFollow.lastAt < 380) return;
-        const current = useEditorStore.getState();
-        if (current.playing) current.setPlaying(false);
-      }, 500);
+      // 自己 goto 的回声：不跟帧、不暂停，否则播放时会被回声拖回去。
+      if (!noteMayaInbound(target, useEditorStore.getState().project.currentFrame)) return;
+      mayaScrub.target = target;
+      mayaScrub.received += 1;
+      if (!mayaScrub.raf) mayaScrub.raf = window.requestAnimationFrame(flushMayaScrub);
     });
     const offCrop = window.api.on('p1:crop-apply', (payload) => {
       const data = payload as { clipId?: string; crop?: CropRect };
@@ -436,7 +438,7 @@ export default function App() {
       offVideo();
       offMaya();
       offMayaBridge();
-      window.clearTimeout(mayaFollow.timer);
+      if (mayaScrub.raf) window.cancelAnimationFrame(mayaScrub.raf);
       offMayaFrame();
       offCrop();
       offMontage();
@@ -686,6 +688,7 @@ export default function App() {
     // 本地开发/截图测试入口，不参与正常交互。
     (window as unknown as { __p1Test?: unknown }).__p1Test = {
       store: useEditorStore,
+      mayaSyncDebug,
       compositor,
       openImport: (nextScan: ScanResult) => setScan(nextScan),
       openExport: () => setExporting(true),

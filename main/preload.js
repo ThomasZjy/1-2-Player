@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('api', {
     return webUtils.getPathForFile(file);
   },
   pickFolder: () => invoke('dialog:pickFolder'),
+  logRendererEvent: (operation, extra) => ipcRenderer.invoke('app:rendererLog', operation, extra),
   pickImages: () => invoke('dialog:pickImages'),
   scanPaths: (paths) => invoke('scan:paths', paths),
   analyze: (sessionId, rule) => invoke('scan:analyze', { sessionId, rule }),

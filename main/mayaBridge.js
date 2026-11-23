@@ -126,7 +126,8 @@ class MayaBridge {
     if (message.type === 'frame') {
       const frame = Math.round(Number(message.frame));
       if (!Number.isFinite(frame) || frame < 1 || frame > 1000000) return;
-      this.emit('listening', 'Maya 已连接（双向，' + this.clients.size + ' 个连接）');
+      // 不要在这里 emit 状态：拖动时每帧都会触发一次 IPC + React 重渲染，
+      // 实测把 25fps 的推帧压到 8fps，并把整个界面拖卡。
       this.onFrame({ frame: frame, playing: !!message.playing });
     }
   }

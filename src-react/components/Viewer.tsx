@@ -6,6 +6,7 @@ import FbxLayer from './FbxLayer';
 import PerfOverlay from './PerfOverlay';
 import PaintOverlay from './PaintOverlay';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
+import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
 import { cropSize, timelineDuration } from '../lib/timeline';
 import { comboLabel } from '../lib/shortcuts';
 import { useEditorStore } from '../store/editorStore';
@@ -397,8 +398,13 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   }, [compositor]);
 
   useEffect(() => {
-    window.api?.setMayaFrame(project.currentFrame + 1).catch(() => undefined);
-  }, [project.currentFrame]);
+    // 只在「本机在驱动 + 非播放 + Maya 没在推帧」时回推，避免与 Maya 的
+    // timeChanged 形成正反馈（否则 Maya 时间轴会自己一路往右跑）。
+    const frame = project.currentFrame;
+    if (!shouldPushFrameToMaya(frame)) return;
+    notePushedFrame(frame);
+    window.api?.setMayaFrame(frame + 1).catch(() => undefined);
+  }, [project.currentFrame, playing]);
 
   // 滚轮：视图模式缩放；关闭视图模式时恢复滚轮调速。
   useEffect(() => {
