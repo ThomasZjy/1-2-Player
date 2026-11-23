@@ -480,6 +480,8 @@ const phrases: Record<string, { en: string; ja: string }> = {
   '当前工作区布局已保存': { en: 'Workspace layout saved', ja: 'ワークスペースを保存しました' },
   '自定义工作区读取失败': { en: 'Failed to read custom workspace', ja: 'カスタムワークスペースの読み込みに失敗' },
   '大图代理生成中，完成后自动播放': { en: 'Generating proxy; playback starts when ready', ja: 'プロキシ生成中。完了後に再生します' },
+  'TGA/TIF 序列需要先转代理，完成后自动播放': { en: 'TGA/TIF sequences need a proxy first; playback starts when ready', ja: 'TGA/TIF シーケンスはプロキシ変換後に再生します' },
+  '代理后台生成中，不影响播放': { en: 'Proxies building in background; playback continues', ja: 'プロキシはバックグラウンドで生成中。再生に影響しません' },
   '代理已就绪，开始播放': { en: 'Proxy ready; starting playback', ja: 'プロキシ準備完了。再生します' },
   '视频倒放会降级为逐帧后退，可能较慢': { en: 'Video reverse falls back to frame stepping and may be slow', ja: '逆再生はフレーム送りになるため遅くなります' },
   '请先选中片段或在播放头下放置片段': { en: 'Select a clip or place one under the playhead first', ja: '先にクリップを選択するか再生ヘッド下に配置してください' },

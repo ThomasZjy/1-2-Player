@@ -102,6 +102,7 @@ export default function App() {
   const [annotationDuration, setAnnotationDuration] = useState(1);
   const importPsdRef = useRef<(filePath?: string) => void>(() => {});
   const [showStats, setShowStats] = useState(false);
+  const [proxyMode, setProxyMode] = useState<'auto' | 'all' | 'off'>('auto');
   const toggleStats = (next: boolean) => {
     setShowStats(next);
     void window.api?.getSettings().then((current) => {
@@ -307,17 +308,19 @@ export default function App() {
     return () => cancelAnimationFrame(raf);
   }, [playing, playDirection, setCurrentFrame, setPlaying, playbackRate, loopPlayback]);
 
+  /**
+   * 只有渲染层真解不了的格式（TGA/TIF）才需要等代理；PNG/JPG 不管多大都直接用原图播，
+   * 代理在后台生成、就绪后自动切过去。代理模式=关闭时永不拦截。
+   */
   const sourcesNeedProxy = () => {
+    if (proxyMode === 'off') return false;
     const state = useEditorStore.getState();
     return state.project.sources.some((source) => {
-      if (source.type === 'video') {
-        return (source.width > 1920 || source.height > 1920) && !source.proxyUrl;
-      }
       if (source.type !== 'images') return false;
       return source.assets.some((asset) => {
-        const ext = asset.ext.toLowerCase();
-        return !asset.proxyUrl && (ext === 'tga' || ext === 'tif' || ext === 'tiff' ||
-          (asset.width || 0) > 1920 || (asset.height || 0) > 1920 || asset.size > 8 * 1024 * 1024);
+        const ext = String(asset.ext || '').toLowerCase();
+        const undecodable = ext === 'tga' || ext === 'tif' || ext === 'tiff';
+        return undecodable && !asset.proxyUrl;
       });
     });
   };
@@ -326,9 +329,9 @@ export default function App() {
     if (playing && sourcesNeedProxy()) {
       setPlaying(false);
       setPendingPlay(true);
-      notify('大图代理生成中，完成后自动播放', 'ok');
+      notify('TGA/TIF 序列需要先转代理，完成后自动播放', 'ok');
     }
-  }, [playing, project.sources, setPlaying, notify]);
+  }, [playing, project.sources, proxyMode, setPlaying, notify]);
 
   useEffect(() => {
     if (pendingPlay && !sourcesNeedProxy()) {
@@ -336,7 +339,7 @@ export default function App() {
       notify('代理已就绪，开始播放', 'ok');
       setPlaying(true);
     }
-  }, [pendingPlay, project.sources, setPlaying, notify]);
+  }, [pendingPlay, project.sources, proxyMode, setPlaying, notify]);
 
   // 代理更新与视频缩略图/代理。
   useEffect(() => {
@@ -459,6 +462,7 @@ export default function App() {
       applyTheme(loaded?.ui?.theme);
       if (loaded?.performance?.memoryCacheMB) compositor.setMemoryLimitMB(loaded.performance.memoryCacheMB);
       setShowStats(!!loaded?.performance?.showStats);
+      setProxyMode((loaded?.performance?.proxyMode as 'auto' | 'all' | 'off') || 'auto');
       if (loaded?.import?.singleImageHold) setSingleImageHold(loaded.import.singleImageHold);
       if (loaded?.annotation?.duration) setAnnotationDuration(Math.max(1, loaded.annotation.duration));
       compositor.setBackground(loaded?.export?.background);
@@ -1153,6 +1157,7 @@ export default function App() {
             </>
           )}
           {!recoverable && pendingPlay && <span>{tx("代理生成中，完成后会自动播放…")}</span>}
+          {!recoverable && !pendingPlay && proxyEntries.length > 0 && <span>{tx("代理后台生成中，不影响播放")}</span>}
           {!recoverable && proxyEntries.map(([id, value]) => (
             <span key={id} className="muted small">代理 {value.done}/{value.total}</span>
           ))}
@@ -1210,6 +1215,7 @@ export default function App() {
           onSaved={(settings) => {
             if (settings.performance?.memoryCacheMB) compositor.setMemoryLimitMB(settings.performance.memoryCacheMB);
             setShowStats(!!settings.performance?.showStats);
+            setProxyMode((settings.performance?.proxyMode as 'auto' | 'all' | 'off') || 'auto');
             if (settings.import?.singleImageHold) setSingleImageHold(settings.import.singleImageHold);
             if (settings.annotation?.duration) setAnnotationDuration(Math.max(1, settings.annotation.duration));
             compositor.setBackground(settings.export?.background);
