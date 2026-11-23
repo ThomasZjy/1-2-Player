@@ -887,6 +887,14 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                     {(clipsVisible.get(track.id) || []).map((clip) => {
                       const clipSource = project.sources.find((source) => source.id === clip.sourceId);
                       const audioSource = clipSource && clipSource.type === 'audio' ? clipSource : null;
+                      // 序列帧片段：把「张数 / 帧数 / 秒数」直接显示出来，解释一拍二导致的换算。
+                      const clipStats = clipSource && clipSource.type === 'images'
+                        ? (() => {
+                            const count = Math.max(1, (clip.outFrame || clip.inFrame + 1) - clip.inFrame + 1);
+                            const seconds = clip.duration / (project.fpsValue || 24);
+                            return `${clip.name} · ${count} 张 / ${clip.duration} 帧 / ${seconds.toFixed(1)}s`;
+                          })()
+                        : clip.name;
                       return (
                       <div
                         key={clip.id}
@@ -945,7 +953,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                           onPointerMove={(event) => { event.stopPropagation(); onClipPointerMove(event); }}
                           onPointerUp={(event) => { event.stopPropagation(); onClipPointerUp(); }}
                         />
-                        <span className="clip-label">{clip.name}</span>
+                        <span className="clip-label" title={clipStats}>{clipStats}</span>
                         {selectedClipId === clip.id && clip.keyframes.length > 0 && (
                           <div className="clip-kf-row">
                             {clip.keyframes.map((keyframe) => (

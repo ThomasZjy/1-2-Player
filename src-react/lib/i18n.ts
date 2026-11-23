@@ -548,6 +548,7 @@ const phrases: Record<string, { en: string; ja: string }> = {
   '烧录': { en: 'Burn-in', ja: '焼き込み' },
   '不烧录': { en: 'None', ja: 'なし' },
   '包含音频轨': { en: 'Include audio track', ja: '音声トラックを含める' },
+  '张数': { en: 'Images', ja: '枚数' },
   '质量（CRF）': { en: 'Quality (CRF)', ja: '画質（CRF）' },
   '0–51，越小越清晰、文件越大；18 约为视觉无损。': { en: '0–51; lower is clearer and larger. 18 is near visually lossless.', ja: '0–51、小さいほど高画質で大容量。18 はほぼ視覚的に無劣化。' },
   '编码速度': { en: 'Encoding speed', ja: 'エンコード速度' },

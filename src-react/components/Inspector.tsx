@@ -865,6 +865,18 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
               <span>{tx('持续')}</span>
               <b>{selected.duration} 帧</b>
             </div>
+            {source?.type === 'images' && (
+              <>
+                <div className="field-row">
+                  <span>{tx('张数')}</span>
+                  <b>{Math.max(1, (selected.outFrame || selected.inFrame + 1) - selected.inFrame + 1)} 张</b>
+                </div>
+                <div className="field-row">
+                  <span>{tx('时长')}</span>
+                  <b>{(selected.duration / (project.fpsValue || 24)).toFixed(2)} 秒</b>
+                </div>
+              </>
+            )}
             {selected.type === 'video' && source?.type === 'video' && (
               <div className="field-row">
                 <span>{tx('音频')}</span>

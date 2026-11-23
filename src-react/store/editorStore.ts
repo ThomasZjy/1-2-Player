@@ -928,12 +928,18 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       set((state) => {
         const first = state.project.sources.length === 0;
         const fpsValue = source.type === 'images' ? source.fpsValue : source.fps;
+        // 空工程首次导入时，画布跟随素材尺寸（奇数向下取偶，避免编码器拒绝）。
+        const followSize = first && (source.width || 0) > 0 && (source.height || 0) > 0;
+        const width = followSize ? Math.max(2, Math.floor(source.width / 2) * 2) : state.project.width;
+        const height = followSize ? Math.max(2, Math.floor(source.height / 2) * 2) : state.project.height;
         return {
           project: {
             ...state.project,
             name: first && state.project.name === '未命名序列' ? source.name : state.project.name,
             fps: first ? (source.type === 'images' ? source.fps : String(source.fps)) : state.project.fps,
             fpsValue: first && fpsValue > 0 ? fpsValue : state.project.fpsValue,
+            width,
+            height,
             sources: [...state.project.sources, source],
           },
         };
