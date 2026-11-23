@@ -16,7 +16,9 @@ Maya 在自身主线程执行命令，避免 Python 线程直接调用 maya.cmds
 
 from __future__ import print_function
 
+import os
 import sys
+import tempfile
 
 try:
     import maya.cmds as cmds
@@ -24,6 +26,42 @@ except Exception:
     cmds = None
 
 DEFAULT_PORT = 17890
+PORT_FILE = os.path.join(tempfile.gettempdir(), 'playbacktool_commandport.txt')
+
+_state = {'port': None}
+
+
+def _write_port_file(port):
+    """把实际监听端口写到临时文件，播放器启动时优先读取。"""
+    try:
+        handle = open(PORT_FILE, 'w')
+        try:
+            handle.write(str(int(port)))
+        finally:
+            handle.close()
+        return True
+    except Exception:
+        return False
+
+
+def _clear_port_file():
+    try:
+        if os.path.exists(PORT_FILE):
+            os.remove(PORT_FILE)
+    except Exception:
+        pass
+
+
+def _open_port(port):
+    try:
+        cmds.commandPort(name=':' + str(port), close=True)
+    except Exception:
+        pass
+    try:
+        cmds.commandPort(name=':' + str(port), sourceType='python', noreturn=True)
+        return True
+    except Exception:
+        return False
 
 
 def set_frame(frame):
@@ -43,27 +81,39 @@ def ping():
 
 
 def start(port=DEFAULT_PORT):
-    """启动 Maya commandPort。必须在 Maya 主线程（脚本编辑器）调用。"""
+    """启动 Maya commandPort；端口被占用时自动顺延到 17890-17899 的下一个空闲端口。"""
     if cmds is None:
         raise RuntimeError('playbacktool_bridge 只能在 Maya 内运行')
-    port = int(port)
     try:
-        cmds.commandPort(name=':' + str(port), close=True)
+        requested = int(port)
     except Exception:
-        pass
-    cmds.commandPort(name=':' + str(port), sourceType='python', noreturn=True)
-    print('[PlaybackTool] commandPort listening on 127.0.0.1:%d' % port)
-    print('[PlaybackTool] 在播放器中启用 Maya 同步，端口设为 %d' % port)
-    return True
+        requested = DEFAULT_PORT
+    if _state.get('port'):
+        print('[PlaybackTool] commandPort 已在监听 127.0.0.1:%d（无需重复启动）' % _state['port'])
+        return True
+    candidates = [requested] + [value for value in range(17890, 17900) if value != requested]
+    for value in candidates:
+        if _open_port(value):
+            _state['port'] = value
+            _write_port_file(value)
+            print('[PlaybackTool] commandPort listening on 127.0.0.1:%d' % value)
+            if value != requested:
+                print('[PlaybackTool] 端口 %d 已被占用，已自动改用 %d（播放器会自动跟随）' % (requested, value))
+            print('[PlaybackTool] 在播放器中启用 Maya 同步即可，端口无需手动填写')
+            return True
+    raise RuntimeError('17890-17899 都没有可用端口；请先在 Maya 里关闭旧的 commandPort 后重试')
 
 
 def stop(port=DEFAULT_PORT):
     """关闭 commandPort。"""
     if cmds is None:
         return False
+    value = _state.get('port') or int(port)
     try:
-        cmds.commandPort(name=':' + str(port), close=True)
-        print('[PlaybackTool] commandPort closed')
+        cmds.commandPort(name=':' + str(value), close=True)
+        _state['port'] = None
+        _clear_port_file()
+        print('[PlaybackTool] commandPort closed (%d)' % value)
         return True
     except Exception as exc:
         print('[PlaybackTool] close failed: %s' % repr(exc))

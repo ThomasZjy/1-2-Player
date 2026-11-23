@@ -1,6 +1,9 @@
 'use strict';
 
 const net = require('node:net');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 /**
  * 通过 Maya 官方 commandPort 单向发送当前帧。
@@ -9,6 +12,16 @@ const net = require('node:net');
  * commandPort 在 Maya 主线程执行它；播放器只发送固定格式的一行代码，
  * 不发送用户输入，也不接收返回值。
  */
+/** Maya 桥接脚本启动后会把实际监听端口写到临时文件（端口被占用时会自动顺延）。 */
+function readBridgePort(defaultPort) {
+  try {
+    const file = path.join(os.tmpdir(), 'playbacktool_commandport.txt');
+    const text = fs.readFileSync(file, 'utf8').trim();
+    const value = Number(text);
+    if (Number.isFinite(value) && value > 0 && value < 65536) return value;
+  } catch {}
+  return defaultPort;
+}
 class MayaClient {
   constructor(onStatus) {
     this.onStatus = onStatus || (() => {});
@@ -38,7 +51,12 @@ class MayaClient {
     const wasEnabled = this.enabled;
     this.enabled = !!settings.enabled;
     this.host = settings.host || '127.0.0.1';
-    this.port = Number(settings.port) || 17890;
+    const requestedPort = Number(settings.port) || 17890;
+    const bridgedPort = readBridgePort(0);
+    this.port = bridgedPort || requestedPort;
+    if (bridgedPort && bridgedPort !== requestedPort) {
+      this.emit('disconnected', '检测到 Maya 桥接端口 ' + bridgedPort + '，已自动切换');
+    }
     this.offset = Number(settings.offset) || 0;
     this.autoReconnect = settings.autoReconnect !== false;
     this.status.host = this.host;
