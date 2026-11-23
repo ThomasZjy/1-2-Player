@@ -39,10 +39,11 @@
 <section class="cover">
   <h1>1-2-Player</h1>
   <div class="sub">多轨审片工作台 · 内测使用说明</div>
-  <div style="margin-top:10pt"><span class="tag">内部测试版 1.2.3-beta.1</span></div>
+  <div style="margin-top:10pt"><span class="tag">内部测试版 1.2.3-beta.2</span></div>
   <div class="meta">
     适用对象：公司内部动画 / 剪辑 / 审片同事<br />
     运行环境：Windows 10 / 11（64 位）<br />
+    内测 QQ 群：<b>1137451700</b>（反馈与答疑）<br />
     文档版本：2026-11-23<br />
     <b>本文件及软件仅限公司内部使用，未经许可不得外传</b>
   </div>
@@ -61,11 +62,17 @@
 
 <h2>1. 安装与启动</h2>
 <ol>
-  <li>把内测包（<span class="kbd">1-2-Player-1.2.3-beta.1-win64.7z</span>）解压到本机任意目录（建议 <span class="kbd">D:\Tools\1-2-Player</span>），路径避免中文与空格更稳；</li>
+  <li>把内测包（<span class="kbd">1-2-Player-1.2.3-beta.2-win64.7z</span>）解压到本机任意目录（建议 <span class="kbd">D:\Tools\1-2-Player</span>），路径避免中文与空格更稳；</li>
   <li>双击 <span class="kbd">1-2-Player.exe</span> 启动。不要直接双击 <span class="kbd">1-2-Player-app.exe</span>（那是 Electron 本体，启动器会替它传必要参数）；</li>
   <li>首次启动会自动创建用户数据目录 <span class="kbd">%APPDATA%\1-2-Player</span>（设置、日志、缓存、会话恢复），权限不足时会退到程序目录下的 <span class="kbd">data</span>；</li>
-  <li>升级新版本：直接删掉旧文件夹、解压新包即可；<b>用户数据目录不动</b>，设置与工程都还在。</li>
+  <li>升级新版本：直接删掉旧文件夹、解压新包即可；<b>用户数据目录不动</b>，设置与工程都还在；</li>
+  <li><b>核对安装包指纹（建议每次做）</b>：发布目录里除了 <span class="kbd">.7z</span> 还有一个同名的 <span class="kbd">.sha256.txt</span>，里面的长串字符就是安装包的“指纹”。若指纹对得上，说明包是完整、未被替换的。</li>
 </ol>
+<div class="box">
+  <p><b>怎么核对指纹：</b>把 <span class="kbd">.7z</span> 与 <span class="kbd">.sha256.txt</span> 放在同一个文件夹 → 在文件夹空白处按住 <span class="kbd">Shift</span> 右键 →「在此处打开 PowerShell 窗口」→ 粘贴下面命令（把文件名换成实际名字）：</p>
+  <p><span class="kbd">Get-FileHash ".\1-2-Player-1.2.3-beta.2-win64.7z" -Algorithm SHA256</span></p>
+  <p>命令输出的字符与 txt 里的一致即可放行；<b>不一致就不要运行</b>，重新从 QQ 群文件或内部渠道下载。若杀软提示“未知发布者”，核对指纹一致后再加入信任。</p>
+</div>
 <div class="box">
   <p><b>杀毒软件提示怎么办：</b>内测包未做代码签名，Windows 可能提示“未知发布者”或被个别杀软误报。请核对随包提供的 SHA256 后再运行，并在杀软里对程序目录加信任；不要从非内部渠道下载。</p>
 </div>
@@ -166,7 +173,7 @@
 <h2>10. 反馈怎么发（重要）</h2>
 <ol>
   <li>出问题时打开 <b>设置 → 工程 / 关于</b>，点 <b>生成诊断包</b>；</li>
-  <li>把生成的 zip（在 <span class="kbd">%APPDATA%\1-2-Player\diagnostics</span>）连同三句话发给内部联系人：<b>你做了什么 / 期望什么 / 实际发生了什么</b>；</li>
+  <li>把生成的 zip（在 <span class="kbd">%APPDATA%\1-2-Player\diagnostics</span>）连同三句话发到<b>内测 QQ 群 1137451700</b>：<b>你做了什么 / 期望什么 / 实际发生了什么</b>；zip 直接拖进群文件或窗口发送即可；</li>
   <li>能有录屏最好，但不要外传客户素材。</li>
 </ol>
 <img src="assets/02-about.png" alt="反馈与诊断" />
@@ -199,6 +206,7 @@
 <h2>13. 版本记录</h2>
 <table>
   <tr><th style="width:18%">版本</th><th>内容</th></tr>
+  <tr><td>1.2.3-beta.2</td><td>说明补充：安装包指纹核对步骤、内测 QQ 群信息</td></tr>
   <tr><td>1.2.3-beta.1</td><td>内测首发：导出质量面板、WebCodecs 硬编管线、格式转换智能直通与图片格式互转、Maya 双向同步、FBX 预览、画笔标注可拖动、诊断包与使用说明</td></tr>
   <tr><td>1.2.2</td><td>流式导出、直通快路径、实时多画面、转码器</td></tr>
 </table>
