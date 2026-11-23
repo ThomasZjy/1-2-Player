@@ -692,13 +692,17 @@ async function beginStreamExport(payload) {
 
   const part = path.join(dir, 'output.part.mov');
   try { fs.rmSync(part, { force: true }); } catch {}
-  const args = ['-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', fps, '-i', '-'];
+  // pipeline=h264：渲染进程用 WebCodecs 出 Annex B 码流，主进程只做 -c copy 封装。
+  const h264Stream = payload.pipeline === 'h264';
+  const args = h264Stream
+    ? ['-f', 'h264', '-framerate', String(fpsValue), '-i', '-']
+    : ['-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', fps, '-i', '-'];
   for (const item of audioPlan) args.push('-i', item.path);
   const silentInputIndex = audioPlan.length + 1;
   if (includeAudio && !audioPlan.length) {
     args.push('-f', 'lavfi', '-t', totalSeconds.toFixed(6), '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
   }
-  const filters = [`[0:v]pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p[v]`];
+  const filters = h264Stream ? [] : [`[0:v]pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p[v]`];
   const labels = [];
   let maxGain = 0;
   audioPlan.forEach((item, index) => {
@@ -737,24 +741,28 @@ async function beginStreamExport(payload) {
     filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,atrim=0:${totalSeconds.toFixed(6)}[aout]`);
     audioOut = '[aout]';
   }
-  const useNvenc = process.env.PT_FORCE_LIBX264 !== '1' && await ffmpeg.nvencAvailable();
-  const codecArgs = useNvenc
-    ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(crf), '-b:v', '0', '-spatial-aq', '1', '-threads', '0']
-    : ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-threads', '0'];
+  const useNvenc = !h264Stream && process.env.PT_FORCE_LIBX264 !== '1' && await ffmpeg.nvencAvailable();
+  const codecArgs = h264Stream
+    ? ['-c:v', 'copy']
+    : useNvenc
+      ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(crf), '-b:v', '0', '-spatial-aq', '1', '-threads', '0']
+      : ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-threads', '0'];
   const encodedArgs = [
     ...args,
-    '-filter_complex', filters.join(';'),
-    '-map', '[v]',
+    ...(filters.length ? ['-filter_complex', filters.join(';')] : []),
+    '-map', h264Stream ? '0:v' : '[v]',
     ...(audioOut ? ['-map', audioOut] : []),
-    '-frames:v', String(totalFrames),
+    ...(h264Stream ? [] : ['-frames:v', String(totalFrames)]),
     '-t', totalSeconds.toFixed(6),
     ...codecArgs,
-    '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+    ...(h264Stream ? [] : ['-pix_fmt', 'yuv420p']),
+    '-movflags', '+faststart',
     ...(includeAudio ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'] : ['-an']),
     '-tag:v', 'avc1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-f', 'mov', part,
   ];
-  logger.info('export.stream.begin', { jobId: id, outputPath, width, height, fps, totalFrames, encoder: useNvenc ? 'h264_nvenc' : 'libx264', audioItems: audioPlan.length });
+  const encoderLabel = h264Stream ? 'webcodecs-h264' : useNvenc ? 'h264_nvenc' : 'libx264';
+  logger.info('export.stream.begin', { jobId: id, outputPath, width, height, fps, totalFrames, encoder: encoderLabel, pipeline: h264Stream ? 'h264' : 'mjpeg', audioItems: audioPlan.length, args: encodedArgs.join(' ').slice(0, 2000) });
   const child = ffmpeg.spawnPipe(encodedArgs);
   const stderr = [];
   child.stderr.on('data', (chunk) => {
@@ -765,7 +773,8 @@ async function beginStreamExport(payload) {
   });
   const job = {
     id, dir, part, outputPath, name: safeName(payload.name), width, height, fpsValue,
-    totalFrames, includeAudio, audioPlan, startedAt: Date.now(), child, stderr, done, encoder: useNvenc ? 'h264_nvenc' : 'libx264',
+    totalFrames, includeAudio, audioPlan, startedAt: Date.now(), child, stderr, done,
+    encoder: encoderLabel, pipeline: h264Stream ? 'h264' : 'mjpeg',
   };
   activeStreams.set(id, job);
   return { jobId: id, encoder: job.encoder };
@@ -832,6 +841,27 @@ async function finishStreamExport(jobId, count) {
     activeStreams.delete(jobId);
     try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
   }
+}
+
+/** WebCodecs 管线：把 H.264 码流块原样写入 FFmpeg 的 stdin。 */
+function writeStreamChunk(jobId, data) {
+  const job = activeStreams.get(jobId);
+  if (!job) throw new Error('流式导出任务不存在');
+  const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
+  if (!buffer.length) return Promise.resolve(true);
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err); else resolve(true);
+    };
+    job.child.stdin.once('error', finish);
+    const ok = job.child.stdin.write(buffer, (err) => {
+      if (err) finish(err); else if (ok) finish();
+    });
+    if (!ok) job.child.stdin.once('drain', () => finish());
+  });
 }
 
 function cancelStreamExport(jobId) {
@@ -926,6 +956,7 @@ module.exports = {
   beginStreamExport,
   directVideoExport,
   writeStreamFrame,
+  writeStreamChunk,
   finishStreamExport,
   cancelStreamExport,
   writeFrame,

@@ -47,6 +47,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const [crf, setCrf] = useState(18);
   const [preset, setPreset] = useState('medium');
   const [nvenc, setNvenc] = useState<boolean | null>(null);
+  const [pipeline, setPipeline] = useState<'auto' | 'webcodecs' | 'jpeg'>('auto');
   const cancelRef = useRef({ cancelled: false });
   const crop = useMemo(() => cropSize(project), [project]);
   const movName = project.name.replace(/[\\/:*?"<>|]/g, '_') + '.mov';
@@ -79,6 +80,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
       setPngColorSpace(loaded.export.pngColorSpace === 'linear' ? 'linear' : 'srgb');
       setCrf(typeof loaded.export.movCrf === 'number' ? loaded.export.movCrf : 18);
       setPreset(loaded.export.movPreset || 'medium');
+      setPipeline(loaded.export.pipeline === 'webcodecs' || loaded.export.pipeline === 'jpeg' ? loaded.export.pipeline : 'auto');
       compositor.setMemoryLimitMB((loaded as AppSettings).performance.memoryCacheMB);
       compositor.setBackground((loaded as AppSettings).export.background);
     }).catch(() => undefined);
@@ -89,10 +91,11 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   }, [compositor]);
 
   // 导出面板的质量选项与设置面板共用 settings.export.movCrf / movPreset（立即写盘，下次打开仍生效）。
-  const saveQuality = (next: { crf?: number; preset?: string }) => {
+  const saveQuality = (next: { crf?: number; preset?: string; pipeline?: 'auto' | 'webcodecs' | 'jpeg' }) => {
     const patch: Record<string, number | string> = {};
     if (typeof next.crf === 'number') patch.movCrf = Math.max(0, Math.min(51, Math.round(next.crf)));
     if (next.preset) patch.movPreset = next.preset;
+    if (next.pipeline) patch.pipeline = next.pipeline;
     void window.api?.updateSettings({ export: patch }).catch(() => undefined);
   };
 
@@ -135,6 +138,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
         burnIn,
         includeAudio,
         includeAnnotations,
+        pipeline,
         pngNaming: settings?.export.pngNaming,
         pngAlpha,
         pngDepth,
@@ -280,6 +284,23 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                 <label>{tx('编码器')}</label>
                 <div className="muted" data-encoder={nvenc ? 'nvenc' : nvenc === false ? 'cpu' : 'detect'}>
                   {nvenc === null ? tx('检测中…') : nvenc ? tx('GPU · NVENC（失败自动回退 libx264）') : tx('CPU · libx264')}
+                </div>
+                <label>{tx('编码管线')}</label>
+                <div className="inline">
+                  <select
+                    data-mov-pipeline
+                    value={pipeline}
+                    onChange={(event) => {
+                      const next = event.target.value === 'webcodecs' || event.target.value === 'jpeg' ? event.target.value : 'auto';
+                      setPipeline(next);
+                      saveQuality({ pipeline: next });
+                    }}
+                  >
+                    <option value="auto">{tx('自动（WebCodecs 硬编，失败回退）')}</option>
+                    <option value="webcodecs">{tx('WebCodecs 硬编（强制）')}</option>
+                    <option value="jpeg">{tx('经典逐帧 JPEG')}</option>
+                  </select>
+                  <span className="muted small">{tx('WebCodecs 直出 H.264 码流，2K 三轨工程通常快 10–20 倍。')}</span>
                 </div>
               </>
             )}

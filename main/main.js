@@ -238,6 +238,8 @@ function writeCropBounds(bounds) {
 let maya = null;
 let mayaBridge = null;
 let lastMayaInbound = 0;
+// Maya 同步帧统计：每 5 秒落一条日志，用于复盘“同步时卡顿”是帧率太低还是渲染跟不上。
+const mayaFrameStats = { count: 0, playing: 0, lastFrame: 0, since: Date.now() };
 
 function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -894,6 +896,14 @@ function registerIpc() {
       throw new Error(formatDiagnostic(info));
     }
   });
+  ipcMain.handle('p1:writeStreamChunk', async (_event, payload) => {
+    try {
+      return await p1.writeStreamChunk(payload.jobId, payload.buffer);
+    } catch (err) {
+      const info = logger.error('export.stream.chunk', err, { jobId: payload.jobId, bytes: payload?.buffer?.byteLength });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
   ipcMain.handle('p1:finishStreamExport', async (_event, payload) => {
     try {
       const result = await p1.finishStreamExport(payload.jobId, payload.count);
@@ -1093,6 +1103,21 @@ app.whenReady().then(async () => {
         lastMayaInbound = Date.now();
         const offset = Number(settingsStore.get().maya.offset) || 0;
         const frame1 = Math.round(payload.frame - offset);
+        mayaFrameStats.count += 1;
+        if (payload.playing) mayaFrameStats.playing += 1;
+        if (Math.abs(frame1 - mayaFrameStats.lastFrame) > 12) mayaFrameStats.lastFrame = frame1;
+        const elapsed = Date.now() - mayaFrameStats.since;
+        if (elapsed >= 5000) {
+          logger.info('maya.frame.rate', {
+            frames: mayaFrameStats.count,
+            playingFrames: mayaFrameStats.playing,
+            fps: +(mayaFrameStats.count / (elapsed / 1000)).toFixed(2),
+            lastFrame: mayaFrameStats.lastFrame,
+          });
+          mayaFrameStats.count = 0;
+          mayaFrameStats.playing = 0;
+          mayaFrameStats.since = Date.now();
+        }
         if (frame1 >= 1) send('p1:maya-frame', { frame: frame1, playing: payload.playing });
       },
       (status) => send('maya:bridge', status)

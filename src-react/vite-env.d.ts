@@ -33,6 +33,7 @@ interface P1Api {
   beginExport(payload: unknown): Promise<{ jobId: string }>;
   beginStreamExport(payload: unknown): Promise<{ jobId: string; encoder: string }>;
   writeStreamFrame(jobId: string, index: number, buffer: ArrayBuffer): Promise<boolean>;
+  writeStreamChunk(jobId: string, buffer: ArrayBuffer | Uint8Array): Promise<boolean>;
   finishStreamExport(jobId: string, count: number): Promise<{ outputPath: string; frames: number; expected: number; encoder?: string; elapsedSeconds?: number; validation?: unknown }>;
   cancelStreamExport(jobId: string): Promise<boolean>;
   directVideoExport(payload: unknown): Promise<{ outputPath: string; frames: number; seconds: number }>;

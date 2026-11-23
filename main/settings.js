@@ -58,6 +58,7 @@ const DEFAULTS = {
     lastDir: '',
     movCrf: 18,
     movPreset: 'medium',
+    pipeline: 'auto',
     background: '#000000',
     pngNaming: 'numbered',
     codec: 'h264',

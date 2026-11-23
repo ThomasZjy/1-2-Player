@@ -466,6 +466,8 @@ export interface AppSettings {
     lastDir: string;
     movCrf: number;
     movPreset: string;
+    /** 视频编码管线：auto=WebCodecs 可用即启用；webcodecs=强制；jpeg=经典逐帧。 */
+    pipeline?: 'auto' | 'webcodecs' | 'jpeg';
     background: string;
     pngNaming: 'numbered' | 'original' | string;
     codec?: 'h264' | 'prores' | string;

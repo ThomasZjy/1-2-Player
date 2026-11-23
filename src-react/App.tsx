@@ -382,10 +382,23 @@ export default function App() {
       if (payload) setMayaBridge(payload as MayaBridgeStatus);
     });
     const offMayaFrame = window.api.on('p1:maya-frame', (payload) => {
-      const data = payload as { frame?: number };
+      const data = payload as { frame?: number; playing?: boolean };
       if (!data || typeof data.frame !== 'number') return;
-      setPlaying(false);
-      setCurrentFrame(Math.max(0, Math.round(data.frame) - 1));
+      const target = Math.max(0, Math.round(data.frame) - 1);
+      const state = useEditorStore.getState();
+      const drift = Math.abs(state.project.currentFrame - target);
+      if (data.playing) {
+        // Maya 播放中：让本地时钟自己跑，只做漂移纠偏，避免每帧 seek 造成卡顿。
+        if (!state.playing) {
+          if (drift > 2) state.setCurrentFrame(target);
+          state.setPlaying(true);
+        } else if (drift > 3) {
+          state.setCurrentFrame(target);
+        }
+        return;
+      }
+      if (state.playing) state.setPlaying(false);
+      if (drift !== 0) state.setCurrentFrame(target);
     });
     const offCrop = window.api.on('p1:crop-apply', (payload) => {
       const data = payload as { clipId?: string; crop?: CropRect };
@@ -658,7 +671,7 @@ export default function App() {
       openImport: (nextScan: ScanResult) => setScan(nextScan),
       openExport: () => setExporting(true),
       openSettings: (tab: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); },
-      export: (outputPath: string, format: 'mov' | 'png', start = 0, end = 0, pngNaming = 'numbered') => {
+      export: (outputPath: string, format: 'mov' | 'png', start = 0, end = 0, pngNaming = 'numbered', pipeline?: 'auto' | 'webcodecs' | 'jpeg') => {
         const state = useEditorStore.getState();
         const duration = Math.max(1, timelineDuration(state.project.tracks));
         return exportTimeline(compositor, {
@@ -668,6 +681,7 @@ export default function App() {
           format,
           outputPath,
           pngNaming,
+          pipeline,
           masterVolume: state.masterVolume,
           muted: state.muted,
           signal: { cancelled: false },

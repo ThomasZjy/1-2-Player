@@ -1,6 +1,7 @@
 import type { Project } from '../types';
 import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
 import { Compositor, type PngExportOptions } from './compositor';
+import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
 
 interface ExportOptions {
   /** 主音量 0–100 与预览静音；导出混音与预览一致。 */
@@ -21,6 +22,8 @@ interface ExportOptions {
   burnIn?: 'none' | 'frame' | 'timecode' | string;
   includeAudio?: boolean;
   includeAnnotations?: boolean;
+  /** 视频编码管线：auto=有 WebCodecs 就用，webcodecs=强制，jpeg=经典逐帧 JPEG。 */
+  pipeline?: 'auto' | 'webcodecs' | 'jpeg';
   onProgress: (current: number, total: number, message: string) => void;
   signal: { cancelled: boolean };
 }
@@ -97,6 +100,8 @@ export interface ExportResult {
   outputPath: string;
   frames: number;
   validation?: ExportValidation;
+  /** 实际使用的视频编码管线，用于导出完成提示。 */
+  encoder?: string;
 }
 
 function buildAudioPlan(project: Project, startFrame: number, endFrame: number, masterVolume = 100, muted = false): AudioExportItem[] {
@@ -218,6 +223,71 @@ function burnInText(project: Project, frame: number, mode?: string): string | un
   return String(frame + 1);
 }
 
+async function exportWithWebCodecs(
+  compositor: Compositor,
+  options: ExportOptions,
+  total: number,
+  crop: { width: number; height: number },
+  audioPlan: unknown[],
+): Promise<ExportResult> {
+  const { project, startFrame, outputPath, onProgress, signal } = options;
+  // H.264 4:2:0 要求偶数尺寸；奇数时向下取偶，由离屏画布一次性缩放补齐。
+  const width = Math.max(2, crop.width - (crop.width % 2));
+  const height = Math.max(2, crop.height - (crop.height % 2));
+  onProgress(0, total, '正在启动 WebCodecs 硬编管线…');
+  const begin = await window.api!.p1.beginStreamExport({
+    width,
+    height,
+    fps: project.fps,
+    fpsValue: project.fpsValue,
+    totalFrames: total,
+    outputPath,
+    name: project.name,
+    includeAudio: options.includeAudio !== false,
+    audioPlan,
+    pipeline: 'h264',
+  });
+  const jobId = begin.jobId;
+  try {
+    const encoder = new H264StreamEncoder({
+      width,
+      height,
+      fps: project.fpsValue,
+      quantizer: Math.max(1, Math.min(51, Number(options.crf) || 18)),
+      onChunk: async (bytes) => {
+        await window.api!.p1.writeStreamChunk(jobId, bytes);
+      },
+    });
+    await encoder.start();
+    for (let i = 0; i < total; i++) {
+      if (signal.cancelled) throw new Error('已取消导出');
+      const frame = startFrame + i;
+      onProgress(i, total, `正在合成 ${i + 1} / ${total} 帧（WebCodecs 硬编）`);
+      const canvas = await compositor.exportedCanvas(
+        project,
+        frame,
+        i + 1,
+        burnInText(project, frame, options.burnIn),
+        options.includeAnnotations !== false,
+      );
+      await encoder.pushFrame(canvas);
+    }
+    const stats = await encoder.finish();
+    onProgress(total, total, '正在封装并混音…');
+    const raw = await window.api!.p1.finishStreamExport(jobId, total);
+    const result = raw as { outputPath: string; frames: number; validation?: ExportValidation; elapsedSeconds?: number };
+    return {
+      outputPath: result.outputPath,
+      frames: result.frames,
+      validation: result.validation,
+      encoder: `webcodecs-${stats.encoder}`,
+    };
+  } catch (error) {
+    await window.api!.p1.cancelStreamExport(jobId).catch(() => undefined);
+    throw error;
+  }
+}
+
 export async function exportTimeline(compositor: Compositor, options: ExportOptions): Promise<ExportResult> {
   const { project, startFrame, endFrame, format, outputPath, onProgress, signal } = options;
   const total = Math.max(1, endFrame - startFrame);
@@ -233,6 +303,15 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
     const result = await window.api!.p1.directVideoExport({ ...direct, outputPath });
     onProgress(total, total, '编码完成');
     return { outputPath: result.outputPath, frames: result.frames };
+  }
+  const wantsWebCodecs = streaming && options.pipeline !== 'jpeg' && webCodecsAvailable();
+  if (wantsWebCodecs) {
+    try {
+      return await exportWithWebCodecs(compositor, options, total, crop, audioPlan);
+    } catch (error) {
+      if (!(error instanceof WebCodecsUnavailableError)) throw error;
+      onProgress(0, total, 'WebCodecs 不可用，回退经典管线…');
+    }
   }
   const begin = streaming
     ? await window.api!.p1.beginStreamExport({

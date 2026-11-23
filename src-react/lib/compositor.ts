@@ -1084,6 +1084,13 @@ export class Compositor {
     return this.output;
   }
 
+  /** WebCodecs 管线用：直接返回合成后的画布（含烧录文字），由调用方决定编码方式。 */
+  async exportedCanvas(project: Project, frame: number, _index: number, overlayText?: string, includeAnnotations = true): Promise<HTMLCanvasElement> {
+    const canvas = await this.renderCropped(project, frame, false, includeAnnotations);
+    if (overlayText) this.drawOverlay(canvas, overlayText);
+    return canvas;
+  }
+
   async exportedFrame(project: Project, frame: number, index: number, overlayText?: string, png?: PngExportOptions, includeAnnotations = true): Promise<Blob> {
     const jpeg = png?.format === 'jpeg';
     const alpha = jpeg ? false : !!png?.alpha;
