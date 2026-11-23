@@ -27,6 +27,11 @@
 - **P2**：Maya 双向同步已完成（commandPort 出站 + `127.0.0.1:17891` 入站桥，见下；状态灯在 commandPort 已连接或双向桥有客户端时变绿，Maya 端优先用 OpenMaya `timeChanged` 回调，退回 scriptJob；设置页可“断开”双向桥）；ProRes/烧录、PNG Alpha/16 位/线性、标注/备注、快捷键冲突检测、性能面板、免安装便携模式、PSD 分层近似导入、律表 CSV 导入均已完成（CLIP 无公开格式解析，暂不支持）。
 - 界面全中文，深色主题。
 
+## 环境要求
+
+- Node.js 24 LTS 与 pnpm 11（本机：`D:\tools\node`，已加入用户 PATH，实测 node v24.22.3 / pnpm 11.28.5）。
+- 依赖安装必须保留符号链接：不要用资源管理器/`robocopy` 复制 `node_modules`（会把 junction 解引用成实体拷贝，`vite build` 会报 `Cannot find package 'rolldown'`）。恢复工程后执行 `pnpm install --frozen-lockfile` 重建。
+
 ## 启动
 
 开发版（默认 React 界面）：

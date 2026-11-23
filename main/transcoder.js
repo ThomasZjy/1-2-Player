@@ -11,6 +11,28 @@ const jobs = new Map();
 const VIDEO_FORMATS = new Set(['mp4', 'mov', 'mkv', 'webm', 'avi']);
 const AUDIO_FORMATS = new Set(['wav', 'mp3', 'm4a', 'flac']);
 
+// 各容器可直接容纳的视频 / 音频编码（用于判断能否 -c copy 换封装）。
+const VIDEO_COPY = {
+  mp4: new Set(['h264', 'hevc', 'av1', 'mpeg4', 'mjpeg', 'vp9']),
+  mov: new Set(['h264', 'hevc', 'av1', 'prores', 'mjpeg', 'png', 'qtrle', 'mpeg4', 'dvvideo', 'rawvideo']),
+  mkv: new Set(['h264', 'hevc', 'av1', 'vp8', 'vp9', 'mpeg4', 'prores', 'mjpeg', 'theora', 'dvvideo', 'ffv1']),
+  webm: new Set(['vp8', 'vp9', 'av1']),
+  avi: new Set(['h264', 'mpeg4', 'mjpeg', 'mpeg1video', 'mpeg2video', 'dvvideo', 'rawvideo']),
+};
+const AUDIO_COPY = {
+  mp4: new Set(['aac', 'mp3', 'ac3', 'eac3', 'alac', 'opus']),
+  mov: new Set(['aac', 'mp3', 'ac3', 'eac3', 'alac', 'pcm_s16le', 'pcm_s24le', 'pcm_f32le', 'pcm_s16be', 'pcm_s24be', 'pcm_mulaw', 'pcm_alaw']),
+  mkv: new Set(['aac', 'mp3', 'ac3', 'eac3', 'opus', 'vorbis', 'flac', 'alac', 'pcm_s16le', 'pcm_s24le', 'pcm_f32le', 'dts']),
+  webm: new Set(['opus', 'vorbis']),
+  avi: new Set(['mp3', 'ac3', 'pcm_s16le', 'pcm_mulaw', 'pcm_alaw']),
+};
+
+function normalizeCodec(value) {
+  const text = String(value || '').toLowerCase().trim();
+  if (!text) return '';
+  return text.split(/[\s,()]+/)[0];
+}
+
 function quoted(file) {
   return "'" + String(file).replace(/\\/g, '/').replace(/'/g, "'\\''") + "'";
 }
@@ -25,6 +47,63 @@ function outputExtension(format) {
   return '.' + format;
 }
 
+// 判断「换封装」可行性：返回视频/音频各自的处理方式（copy 或 encode）与中文说明。
+// mode: auto（推荐，能复制就复制）/ copy（强制直通）/ encode（强制重编码）
+async function planTranscode(payload) {
+  const kind = payload?.kind === 'audio' || payload?.kind === 'images' ? payload.kind : 'video';
+  const format = String(payload?.format || (kind === 'audio' ? 'mp3' : 'mp4')).toLowerCase();
+  const mode = payload?.mode === 'copy' || payload?.mode === 'encode' ? payload.mode : 'auto';
+  if (kind === 'audio') {
+    return { kind, format, mode, video: 'none', audio: 'encode', compatible: false, summary: '音频转码：按所选格式重新编码。' };
+  }
+  if (kind === 'images') {
+    return { kind, format, mode, video: 'encode', audio: 'none', compatible: false, summary: '图片序列编码：按文件名顺序合成视频。' };
+  }
+  const source = String(payload?.source || '');
+  if (!source || !fs.existsSync(source)) {
+    return { kind, format, mode, video: 'encode', audio: 'encode', compatible: false, summary: '选择源文件后显示处理方式。' };
+  }
+  const info = payload?.info || await ffmpeg.probe(source).catch(() => ({}));
+  const videoCodec = normalizeCodec(info.videoCodec);
+  const audioCodec = normalizeCodec(info.audioCodec);
+  const hasVideo = !!info.hasVideo;
+  const hasAudio = !!info.hasAudio;
+  const videoSupported = hasVideo && (VIDEO_COPY[format]?.has(videoCodec) ?? false);
+  const audioSupported = !hasAudio || (AUDIO_COPY[format]?.has(audioCodec) ?? false);
+
+  let video;
+  if (mode === 'copy') video = 'copy';
+  else if (mode === 'encode') video = 'encode';
+  else video = videoSupported ? 'copy' : 'encode';
+
+  let audio;
+  if (!hasAudio) audio = 'none';
+  else if (video === 'copy') audio = audioSupported ? 'copy' : 'encode';
+  else if (mode !== 'encode' && audioSupported) audio = 'copy';
+  else audio = 'encode';
+
+  const compatible = video === 'copy' && (audio === 'copy' || audio === 'none');
+  const audioLabel = format === 'webm' ? 'Opus 128k' : format === 'avi' ? 'MP3 VBR' : 'AAC 192k';
+  let summary;
+  if (video === 'copy' && (audio === 'copy' || audio === 'none')) {
+    summary = audio === 'copy'
+      ? `直通复制：视频 ${videoCodec} + 音频 ${audioCodec} 都不重编码，只换容器，通常几秒完成。`
+      : `直通复制：视频 ${videoCodec} 不重编码，只换容器（源无音频）。`;
+  } else if (video === 'copy') {
+    summary = `视频直通（${videoCodec}），音频从 ${audioCodec} 重编码为 ${audioLabel}。`;
+  } else if (audio === 'copy') {
+    const useNvenc = await ffmpeg.nvencAvailable();
+    summary = `视频重编码（${useNvenc ? 'NVENC' : 'libx264'}，源 ${videoCodec || '未知'} 与 ${format.toUpperCase()} 不兼容），音频直通（${audioCodec}）。`;
+  } else {
+    const useNvenc = await ffmpeg.nvencAvailable();
+    summary = `重新编码：视频 ${useNvenc ? 'H.264 NVENC' : 'H.264 libx264'}，音频 ${hasAudio ? audioLabel : '无'}。`;
+  }
+  if (mode === 'copy' && !compatible) {
+    summary += '（强制直通：源编码与目标容器可能不兼容，FFmpeg 可能报错）';
+  }
+  return { kind, format, mode, video, audio, compatible, videoCodec, audioCodec, summary };
+}
+
 async function startTranscode(payload, emit) {
   const source = String(payload?.source || '');
   if (!source) throw new Error('请选择源文件或图片文件夹');
@@ -33,13 +112,16 @@ async function startTranscode(payload, emit) {
   const format = String(payload?.format || (kind === 'audio' ? 'mp3' : kind === 'images' ? 'mp4' : 'mp4')).toLowerCase();
   if (kind === 'audio' && !AUDIO_FORMATS.has(format)) throw new Error('不支持的音频格式：' + format);
   if (kind !== 'audio' && !VIDEO_FORMATS.has(format)) throw new Error('不支持的视频格式：' + format);
-  const remux = !!payload?.remux && kind !== 'images' && format !== 'webm';
+  const mode = payload?.mode === 'copy' || payload?.mode === 'encode'
+    ? payload.mode
+    : (payload?.remux && kind !== 'images' ? 'copy' : 'auto');
   const output = String(payload?.output || '').trim() || source.replace(/\.[^/.\\]+$/, '') + outputExtension(format);
   fs.mkdirSync(path.dirname(output), { recursive: true });
   const jobId = 'tr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
   const args = ['-hide_banner', '-y'];
   let totalSeconds = 0;
   let concatFile = null;
+  let probeInfo = null;
 
   if (kind === 'images') {
     const files = fs.readdirSync(source)
@@ -59,9 +141,19 @@ async function startTranscode(payload, emit) {
     args.push('-f', 'concat', '-safe', '0', '-i', concatFile, '-r', String(fps), '-pix_fmt', 'yuv420p');
   } else {
     const info = await ffmpeg.probe(source).catch(() => ({}));
+    probeInfo = info;
     totalSeconds = Number(info.duration) || 0;
     args.push('-i', source);
   }
+
+  const plan = kind === 'video' ? await planTranscode({ ...payload, kind, format, mode, info: probeInfo }) : null;
+  const videoCopied = plan?.video === 'copy';
+  const pushAudio = () => {
+    if (plan?.audio === 'copy') { args.push('-c:a', 'copy'); return; }
+    if (format === 'webm') args.push('-c:a', 'libopus', '-b:a', '128k');
+    else if (format === 'avi') args.push('-c:a', 'libmp3lame', '-q:a', '2');
+    else args.push('-c:a', 'aac', '-b:a', '192k');
+  };
 
   if (kind === 'audio') {
     args.push('-vn');
@@ -74,24 +166,26 @@ async function startTranscode(payload, emit) {
     if (format === 'webm') args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1');
     else if (useNvenc) args.push('-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', '20', '-b:v', '0', '-spatial-aq', '1');
     else args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20');
-  } else if (remux) {
-    args.push('-c', 'copy');
+  } else if (videoCopied) {
+    args.push('-c:v', 'copy');
+    pushAudio();
   } else if (format === 'webm') {
-    args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1', '-c:a', 'libopus', '-b:a', '128k');
+    args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1');
+    pushAudio();
   } else {
     const useNvenc = await ffmpeg.nvencAvailable();
     if (useNvenc) args.push('-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', '20', '-b:v', '0', '-spatial-aq', '1');
     else args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-threads', '0');
-    args.push('-c:a', 'aac', '-b:a', '192k');
+    pushAudio();
   }
-  if (kind !== 'audio' && format !== 'webm' && kind !== 'images') args.push('-movflags', '+faststart');
-  if (kind !== 'audio') args.push('-pix_fmt', 'yuv420p');
+  if (kind === 'video' && (format === 'mp4' || format === 'mov')) args.push('-movflags', '+faststart');
+  if (kind !== 'audio' && !videoCopied) args.push('-pix_fmt', 'yuv420p');
   args.push('-progress', 'pipe:1', '-nostats', output);
 
   const exe = ffmpeg.ffmpegPath();
   if (!exe) throw new Error('未找到内置 FFmpeg');
   const child = spawn(exe, args, { windowsHide: true, cwd: path.dirname(exe), stdio: ['ignore', 'pipe', 'pipe'] });
-  const job = { id: jobId, child, output, format, kind, remux, startedAt: Date.now(), cancelled: false, stderr: '', totalSeconds };
+  const job = { id: jobId, child, output, format, kind, remux: videoCopied, plan, startedAt: Date.now(), cancelled: false, stderr: '', totalSeconds };
   jobs.set(jobId, job);
   const progress = { jobId, percent: 0, time: 0, total: totalSeconds, format, output };
   emit('p1:transcode-progress', progress);
@@ -121,10 +215,10 @@ async function startTranscode(payload, emit) {
     const size = exists ? fs.statSync(output).size : 0;
     const ok = code === 0 && exists && size > 0 && !job.cancelled;
     const message = ok ? '转换完成' : job.cancelled ? '已取消' : humanError(job.stderr);
-    logger.info('transcode.finish', { jobId, ok, code, output, size, seconds: (Date.now() - job.startedAt) / 1000, format, remux });
+    logger.info('transcode.finish', { jobId, ok, code, output, size, seconds: (Date.now() - job.startedAt) / 1000, format, remux: videoCopied, plan });
     emit('p1:transcode-done', { jobId, ok, output, size, message, code, cancelled: job.cancelled });
   });
-  return { jobId, output, total: totalSeconds };
+  return { jobId, output, total: totalSeconds, plan };
 }
 
 function cancelTranscode(jobId) {
@@ -135,4 +229,4 @@ function cancelTranscode(jobId) {
   return true;
 }
 
-module.exports = { startTranscode, cancelTranscode };
+module.exports = { startTranscode, cancelTranscode, planTranscode };

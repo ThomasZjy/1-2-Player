@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('api', {
     pickTranscodeSource: (kind) => invoke('p1:pickTranscodeSource', kind),
     pickTranscodeOutput: (payload) => invoke('p1:pickTranscodeOutput', payload),
     startTranscode: (payload) => invoke('p1:startTranscode', payload),
+    transcodePlan: (payload) => invoke('p1:transcodePlan', payload),
     cancelTranscode: (jobId) => invoke('p1:cancelTranscode', jobId),
     openMontageWindow: (payload) => invoke('p1:openMontageWindow', payload),
     cropPreview: (payload) => ipcRenderer.send('p1:crop-preview', payload),

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { TranscodePlan } from '../types';
 
 type Kind = 'video' | 'audio' | 'images';
 type Format = 'mp4' | 'mov' | 'mkv' | 'webm' | 'avi' | 'wav' | 'mp3' | 'm4a' | 'flac';
@@ -28,7 +29,9 @@ export default function TranscoderWindow() {
   const [kind, setKind] = useState<Kind>('video');
   const [source, setSource] = useState('');
   const [format, setFormat] = useState<Format>('mp4');
-  const [remux, setRemux] = useState(false);
+  const [mode, setMode] = useState<'auto' | 'copy' | 'encode'>('auto');
+  const [plan, setPlan] = useState<TranscodePlan | null>(null);
+  const [planError, setPlanError] = useState('');
   const [fps, setFps] = useState(24);
   const [output, setOutput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -69,11 +72,27 @@ export default function TranscoderWindow() {
     return () => window.clearInterval(timer);
   }, [busy]);
 
+  // 源文件/格式/处理方式变化后，让主进程探测一次并给出「直通还是重编码」的规划。
+  useEffect(() => {
+    if (kind !== 'video' || !source) { setPlan(null); setPlanError(''); return; }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      const request = window.api?.p1.transcodePlan({ kind, source, format, mode });
+      if (!request) return;
+      request
+        .then((next) => { if (!alive) return; setPlan(next); setPlanError(''); })
+        .catch((err) => { if (!alive) return; setPlan(null); setPlanError(err instanceof Error ? err.message : String(err)); });
+    }, 200);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [kind, source, format, mode]);
+
   const defaultFormat = (next: Kind): Format => next === 'audio' ? 'wav' : 'mp4';
   const changeKind = (next: Kind) => {
     setKind(next);
     setFormat(defaultFormat(next));
-    setRemux(false);
+    setMode('auto');
+    setPlan(null);
+    setPlanError('');
     setMessage(''); setError(''); setPercent(0);
   };
 
@@ -100,7 +119,7 @@ export default function TranscoderWindow() {
     setBusy(true); setPercent(0); setError(''); setMessage('正在启动…');
     startedRef.current = Date.now(); setElapsed(0);
     try {
-      const result = await window.api?.p1.startTranscode({ kind, source, format, remux, fps, output });
+      const result = await window.api?.p1.startTranscode({ kind, source, format, mode, fps, output });
       if (result?.jobId) setJobId(result.jobId);
       if (result?.output) setOutput(result.output);
       setMessage('转换中…');
@@ -117,10 +136,11 @@ export default function TranscoderWindow() {
   const codecHint = useMemo(() => {
     if (kind === 'images') return '图片序列按文件名排序，默认 24 fps，使用 NVENC（不支持时自动回退 libx264）。';
     if (kind === 'audio') return '只提取音频流；不支持编码的源会给出 FFmpeg 错误。';
-    if (remux) return '流复制：只换容器，不重编码，最快；仅适合编码兼容的源。';
-    if (format === 'webm') return 'WebM 使用 VP9 + Opus 软件编码。';
-    return 'H.264 优先 NVENC，失败自动回退 libx264；音频 AAC 192k。';
-  }, [kind, remux, format]);
+    if (mode === 'copy') return '强制直通：只换容器、不重编码；源编码与目标容器不兼容时 FFmpeg 会报错。';
+    if (mode === 'encode') return '强制重编码：H.264 优先 NVENC，失败自动回退 libx264；音频 AAC 192k。';
+    if (format === 'webm') return '自动：VP9/AV1 源可直通，其余用 VP9 软件编码 + Opus。';
+    return '自动：能直通就直通（只换容器、几秒完成），不兼容才重编码。';
+  }, [kind, mode, format]);
 
   return (
     <div className="transcoder-root">
@@ -153,11 +173,23 @@ export default function TranscoderWindow() {
               {formats.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
-          {kind !== 'images' && (
-            <label className="transcoder-check">
-              <input type="checkbox" checked={remux} onChange={(event) => setRemux(event.target.checked)} disabled={busy || format === 'webm'} />
-              流复制（Remux，不重编码）
+          {kind === 'video' && (
+            <label className="transcoder-field">
+              <span>处理方式</span>
+              <select value={mode} onChange={(event) => setMode(event.target.value as 'auto' | 'copy' | 'encode')} disabled={busy}>
+                <option value="auto">自动（能复制就复制，推荐）</option>
+                <option value="copy">直通复制（只换容器，不重编码）</option>
+                <option value="encode">重新编码（H.264）</option>
+              </select>
             </label>
+          )}
+          {kind === 'video' && source && (
+            <div
+              className={`transcoder-plan${planError ? ' error' : ''}`}
+              data-transcode-plan={plan ? `${plan.video}/${plan.audio}` : 'pending'}
+            >
+              {planError ? `探测失败：${planError}` : plan ? plan.summary : '正在探测源文件…'}
+            </div>
           )}
           {kind === 'images' && (
             <label className="transcoder-field">
@@ -190,7 +222,7 @@ export default function TranscoderWindow() {
             <p>视频：MP4 / MOV / MKV / WebM / AVI（H.264 优先 NVENC）</p>
             <p>音频：WAV / MP3 / M4A / FLAC</p>
             <p>图片序列：PNG / JPG / TGA / TIFF / WebP → 视频</p>
-            <p>流复制只换容器，不重编码；不兼容时会直接报 FFmpeg 错误。</p>
+            <p>「自动」先比对源编码与目标容器：能直通就只换容器（几秒完成），不兼容才重编码。</p>
           </div>
         </section>
       </main>

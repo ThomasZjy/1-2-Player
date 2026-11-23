@@ -44,6 +44,9 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const [logPath, setLogPath] = useState('');
   const [showLog, setShowLog] = useState(false);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [crf, setCrf] = useState(18);
+  const [preset, setPreset] = useState('medium');
+  const [nvenc, setNvenc] = useState<boolean | null>(null);
   const cancelRef = useRef({ cancelled: false });
   const crop = useMemo(() => cropSize(project), [project]);
   const movName = project.name.replace(/[\\/:*?"<>|]/g, '_') + '.mov';
@@ -74,10 +77,24 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
       setPngAlpha(!!loaded.export.pngAlpha);
       setPngDepth(loaded.export.pngDepth === 16 ? 16 : 8);
       setPngColorSpace(loaded.export.pngColorSpace === 'linear' ? 'linear' : 'srgb');
+      setCrf(typeof loaded.export.movCrf === 'number' ? loaded.export.movCrf : 18);
+      setPreset(loaded.export.movPreset || 'medium');
       compositor.setMemoryLimitMB((loaded as AppSettings).performance.memoryCacheMB);
       compositor.setBackground((loaded as AppSettings).export.background);
     }).catch(() => undefined);
+    window.api?.getAppInfo().then((info) => {
+      const caps = info?.capabilities;
+      setNvenc(typeof info?.nvenc === 'boolean' ? info.nvenc : !!caps?.h264_nvenc);
+    }).catch(() => setNvenc(false));
   }, [compositor]);
+
+  // 导出面板的质量选项与设置面板共用 settings.export.movCrf / movPreset（立即写盘，下次打开仍生效）。
+  const saveQuality = (next: { crf?: number; preset?: string }) => {
+    const patch: Record<string, number | string> = {};
+    if (typeof next.crf === 'number') patch.movCrf = Math.max(0, Math.min(51, Math.round(next.crf)));
+    if (next.preset) patch.movPreset = next.preset;
+    void window.api?.updateSettings({ export: patch }).catch(() => undefined);
+  };
 
   const choosePath = async () => {
     if (format !== 'png') {
@@ -112,8 +129,8 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
         endFrame: to,
         format,
         outputPath,
-        crf: settings?.export.movCrf,
-        preset: settings?.export.movPreset,
+        crf,
+        preset,
         proresProfile,
         burnIn,
         includeAudio,
@@ -223,6 +240,47 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                   <input type="checkbox" checked={includeAudio} onChange={(event) => setIncludeAudio(event.target.checked)} />
                   <span>{tx('包含音频轨')}</span>
                 </label>
+              </>
+            )}
+            {format === 'mov' && (
+              <>
+                <label>{tx('质量（CRF）')}</label>
+                <div className="inline">
+                  <input
+                    type="number"
+                    min={0}
+                    max={51}
+                    step={1}
+                    data-mov-crf
+                    value={crf}
+                    onChange={(event) => {
+                      const next = Math.max(0, Math.min(51, Math.round(Number(event.target.value) || 0)));
+                      setCrf(next);
+                      saveQuality({ crf: next });
+                    }}
+                  />
+                  <span className="muted small">{tx('0–51，越小越清晰、文件越大；18 约为视觉无损。')}</span>
+                </div>
+                <label>{tx('编码速度')}</label>
+                <div className="inline">
+                  <select
+                    data-mov-preset
+                    value={preset}
+                    onChange={(event) => {
+                      setPreset(event.target.value);
+                      saveQuality({ preset: event.target.value });
+                    }}
+                  >
+                    {['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow'].map((item) => (
+                      <option key={item} value={item}>{item}</option>
+                    ))}
+                  </select>
+                  <span className="muted small">{tx('GPU 编码时按质量档映射；回退 CPU 时用此预设。')}</span>
+                </div>
+                <label>{tx('编码器')}</label>
+                <div className="muted" data-encoder={nvenc ? 'nvenc' : nvenc === false ? 'cpu' : 'detect'}>
+                  {nvenc === null ? tx('检测中…') : nvenc ? tx('GPU · NVENC（失败自动回退 libx264）') : tx('CPU · libx264')}
+                </div>
               </>
             )}
             <label>{tx('范围（1-based）')}</label>

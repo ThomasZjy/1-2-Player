@@ -526,6 +526,7 @@ function registerIpc() {
       if (!event.sender.isDestroyed()) event.sender.send(channel, data);
     });
   });
+  ipcMain.handle('p1:transcodePlan', async (_event, payload) => transcoder.planTranscode(payload));
   ipcMain.handle('p1:cancelTranscode', async (_event, jobId) => transcoder.cancelTranscode(jobId));
   ipcMain.handle('p1:openCropWindow', async (_event, payload) => {
     if (cropWindow && !cropWindow.isDestroyed()) {
@@ -957,11 +958,13 @@ function registerIpc() {
       ffmpegPath: ffmpeg.ffmpegPath(),
       ffmpegVersion: null,
       capabilities: null,
+      nvenc: null,
       settings,
     };
     try {
       info.ffmpegVersion = await ffmpeg.version();
       info.capabilities = await ffmpeg.capabilities();
+      info.nvenc = await ffmpeg.nvencAvailable().catch(() => false);
     } catch (err) {
       info.ffmpegError = err.message;
     }

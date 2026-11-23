@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, ScanResult } from './types';
+import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, ScanResult, TranscodePlan } from './types';
 
 interface P1Api {
   pickImageFolder(): Promise<string | null>;
@@ -49,7 +49,8 @@ interface P1Api {
   openTranscoder(): Promise<{ ok: boolean; reused?: boolean }>;
   pickTranscodeSource(kind: 'video' | 'audio' | 'images'): Promise<string | null>;
   pickTranscodeOutput(payload: { defaultPath?: string }): Promise<string | null>;
-  startTranscode(payload: unknown): Promise<{ jobId: string; output: string; total: number }>;
+  startTranscode(payload: unknown): Promise<{ jobId: string; output: string; total: number; plan?: TranscodePlan }>;
+  transcodePlan(payload: unknown): Promise<TranscodePlan>;
   cancelTranscode(jobId: string): Promise<boolean>;
 }
 

@@ -526,7 +526,21 @@ export interface AppInfo {
   mayaDir: string;
   ffmpegPath: string;
   ffmpegVersion: string | null;
-  capabilities: { libx264?: boolean; libwebp?: boolean; prores?: boolean } | null;
+  capabilities: { libx264?: boolean; h264_nvenc?: boolean; libwebp?: boolean; prores?: boolean } | null;
+  nvenc?: boolean | null;
   ffmpegError?: string;
   settings: AppSettings;
+}
+
+/** 格式转换面板的处理方式规划（主进程 p1:transcodePlan 返回）。 */
+export interface TranscodePlan {
+  kind: 'video' | 'audio' | 'images';
+  format: string;
+  mode: 'auto' | 'copy' | 'encode';
+  video: 'copy' | 'encode' | 'none';
+  audio: 'copy' | 'encode' | 'none';
+  compatible: boolean;
+  videoCodec?: string;
+  audioCodec?: string;
+  summary: string;
 }
