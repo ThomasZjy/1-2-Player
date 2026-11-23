@@ -38,6 +38,71 @@ function quoted(file) {
   return "'" + String(file).replace(/\\/g, '/').replace(/'/g, "'\\''") + "'";
 }
 
+const IMAGE_EXT = /\.(png|jpe?g|tga|tiff?|bmp|webp)$/i;
+
+function listImages(folder) {
+  let entries;
+  try {
+    entries = fs.readdirSync(folder, { withFileTypes: true });
+  } catch {
+    throw new Error('无法读取文件夹：' + folder);
+  }
+  return entries
+    .filter((entry) => entry.isFile() && IMAGE_EXT.test(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+// 图片序列的源可能是真正的序列文件夹，也可能是它的上一级目录；两种情况都尽量解析出图片列表。
+function resolveImageFolder(source) {
+  const folder = path.resolve(source);
+  let stat;
+  try {
+    stat = fs.statSync(folder);
+  } catch {
+    throw new Error('找不到这个路径：' + source);
+  }
+  if (!stat.isDirectory()) throw new Error('图片序列需要选择文件夹，而不是单个文件');
+  const direct = listImages(folder);
+  if (direct.length) return { folder, files: direct };
+  const children = [];
+  for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const child = path.join(folder, entry.name);
+    const files = listImages(child);
+    if (files.length) children.push({ folder: child, files });
+  }
+  if (children.length === 1) return children[0];
+  if (children.length > 1) {
+    const names = children.slice(0, 4).map((item) => path.basename(item.folder)).join('、');
+    throw new Error(`这个文件夹本身没有图片，但下面有 ${children.length} 组序列（${names}）。请直接选择其中一组序列所在的文件夹。`);
+  }
+  throw new Error('文件夹里没有可用的图片（支持 PNG / JPG / TGA / TIFF / BMP / WebP）');
+}
+
+// concat 要求所有图片同尺寸；yuv420p 编码要求宽高都是偶数。
+async function inspectSequence(folder, files) {
+  const samples = files.length > 3
+    ? [files[0], files[Math.floor(files.length / 2)], files[files.length - 1]]
+    : files;
+  const dims = [];
+  for (const name of samples) {
+    const info = await ffmpeg.probe(path.join(folder, name)).catch(() => ({}));
+    const width = Number(info.width) || 0;
+    const height = Number(info.height) || 0;
+    if (width > 0 && height > 0) dims.push({ name, width, height });
+  }
+  if (!dims.length) return null;
+  const first = dims[0];
+  const mismatch = dims.find((item) => item.width !== first.width || item.height !== first.height);
+  if (mismatch) {
+    throw new Error(`图片尺寸不一致：${first.name} 是 ${first.width}×${first.height}，${mismatch.name} 是 ${mismatch.width}×${mismatch.height}。请先把序列统一成同一尺寸。`);
+  }
+  const evenWidth = Math.max(2, first.width - (first.width % 2));
+  const evenHeight = Math.max(2, first.height - (first.height % 2));
+  return { width: first.width, height: first.height, evenWidth, evenHeight };
+}
+
 function humanError(stderr) {
   const text = String(stderr || '').trim();
   if (!text) return 'FFmpeg 未返回错误信息';
@@ -123,21 +188,25 @@ async function startTranscode(payload, emit) {
   let probeInfo = null;
 
   if (kind === 'images') {
-    const files = fs.readdirSync(source)
-      .filter((name) => /\.(png|jpe?g|tga|tiff?|bmp|webp)$/i.test(name))
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (!files.length) throw new Error('文件夹里没有可用的图片');
+    const { folder, files } = resolveImageFolder(source);
     const fps = Math.max(1, Math.min(120, Number(payload?.fps) || 24));
     totalSeconds = files.length / fps;
+    const sequence = await inspectSequence(folder, files);
     concatFile = path.join(require('node:os').tmpdir(), jobId + '.txt');
     const lines = [];
     for (const name of files) {
-      lines.push('file ' + quoted(path.join(source, name)));
+      lines.push('file ' + quoted(path.join(folder, name)));
       lines.push('duration ' + (1 / fps).toFixed(6));
     }
-    lines.push('file ' + quoted(path.join(source, files[files.length - 1])));
+    lines.push('file ' + quoted(path.join(folder, files[files.length - 1])));
     fs.writeFileSync(concatFile, lines.join('\n') + '\n', 'utf8');
-    args.push('-f', 'concat', '-safe', '0', '-i', concatFile, '-r', String(fps), '-pix_fmt', 'yuv420p');
+    args.push('-f', 'concat', '-safe', '0', '-i', concatFile, '-r', String(fps));
+    if (sequence && (sequence.evenWidth !== sequence.width || sequence.evenHeight !== sequence.height)) {
+      // 奇数宽高在 yuv420p 下会编码失败，统一裁到偶数尺寸（只差 1 像素）。
+      args.push('-vf', `crop=${sequence.evenWidth}:${sequence.evenHeight}:0:0`);
+      logger.info('transcode.image.even', { jobId, from: [sequence.width, sequence.height], to: [sequence.evenWidth, sequence.evenHeight] });
+    }
+    args.push('-pix_fmt', 'yuv420p');
   } else {
     const info = await ffmpeg.probe(source).catch(() => ({}));
     probeInfo = info;

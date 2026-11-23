@@ -152,6 +152,17 @@ export default function FbxLayer({ slot, clipId }: Props) {
         }
         object = parsed.object;
         box = new THREE.Box3().setFromObject(object);
+        if (box.isEmpty()) {
+          // 只有骨骼动画的 FBX（没有网格）用骨骼点算包围盒，否则相机取景会落空。
+          const bones: THREE.Bone[] = [];
+          object.updateMatrixWorld(true);
+          object.traverse((child) => { if ((child as THREE.Bone).isBone) bones.push(child as THREE.Bone); });
+          if (bones.length) {
+            const boneBox = new THREE.Box3();
+            for (const bone of bones) boneBox.expandByPoint(bone.getWorldPosition(new THREE.Vector3()));
+            if (!boneBox.isEmpty()) box = boneBox;
+          }
+        }
         if (box.isEmpty()) box.set(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
         scene.add(object);
         helper = new THREE.SkeletonHelper(object);

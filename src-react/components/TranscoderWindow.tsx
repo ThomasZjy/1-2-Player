@@ -11,6 +11,12 @@ const VIDEO_FORMATS: { value: Format; label: string }[] = [
   { value: 'webm', label: 'WebM (VP9 + Opus)' },
   { value: 'avi', label: 'AVI (H.264 + AAC)' },
 ];
+// Electron 会把主进程异常包成 "Error invoking remote method 'x': Error: 真正原因"，界面只显示真正原因。
+function readableError(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.replace(/^Error invoking remote method '[^']+':\s*/, '').replace(/^Error:\s*/, '');
+}
+
 const AUDIO_FORMATS: { value: Format; label: string }[] = [
   { value: 'wav', label: 'WAV (PCM 16-bit)' },
   { value: 'mp3', label: 'MP3 (LAME VBR)' },
@@ -81,7 +87,7 @@ export default function TranscoderWindow() {
       if (!request) return;
       request
         .then((next) => { if (!alive) return; setPlan(next); setPlanError(''); })
-        .catch((err) => { if (!alive) return; setPlan(null); setPlanError(err instanceof Error ? err.message : String(err)); });
+        .catch((err) => { if (!alive) return; setPlan(null); setPlanError(readableError(err)); });
     }, 200);
     return () => { alive = false; window.clearTimeout(timer); };
   }, [kind, source, format, mode]);
@@ -125,7 +131,7 @@ export default function TranscoderWindow() {
       setMessage('转换中…');
     } catch (err) {
       setBusy(false);
-      setError(err instanceof Error ? err.message : String(err));
+      setError(readableError(err));
     }
   };
 

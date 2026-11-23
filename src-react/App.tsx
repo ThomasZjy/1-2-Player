@@ -690,6 +690,7 @@ export default function App() {
       store: useEditorStore,
       mayaSyncDebug,
       compositor,
+      importFbx,
       openImport: (nextScan: ScanResult) => setScan(nextScan),
       openExport: () => setExporting(true),
       openSettings: (tab: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); },
@@ -817,6 +818,15 @@ export default function App() {
       addSource(source);
       addClip(source.id);
       setShowTimeline(true);
+      const created = useEditorStore.getState().project.tracks
+        .flatMap((track) => track.clips)
+        .find((clip) => clip.type === 'fbx' && clip.sourceId === source.id);
+      if (meta.meshCount === 0 && created) {
+        // 只有骨骼动画的 FBX（常见于 Mixamo 的 anim-only 文件）在「蒙皮」模式下什么都看不到，自动切到骨骼显示。
+        useEditorStore.getState().setClipFbx(created.id, { display: 'bones' });
+        notify(`已导入 FBX：${source.name}（${meta.boneCount} 骨骼 / 无网格）——该文件只有骨骼动画，已切换成「骨骼」显示`, 'ok');
+        return;
+      }
       notify(`已导入 FBX：${source.name}（${meta.boneCount} 骨骼 / ${meta.meshCount} 网格 / ${meta.actionNames.length} 动作）`, 'ok');
     } catch (err) {
       notify('FBX 解析失败：' + (err instanceof Error ? err.message : String(err)), 'error');
