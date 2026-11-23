@@ -289,6 +289,130 @@ async function startTranscode(payload, emit) {
   return { jobId, output, total: totalSeconds, plan };
 }
 
+const IMAGE_TARGETS = {
+  png: { ext: '.png', encoder: 'png', alpha: true },
+  jpg: { ext: '.jpg', encoder: 'mjpeg', alpha: false },
+  webp: { ext: '.webp', encoder: 'libwebp', alpha: true },
+  tiff: { ext: '.tiff', encoder: 'tiff', alpha: true },
+  bmp: { ext: '.bmp', encoder: 'bmp', alpha: false },
+  tga: { ext: '.tga', encoder: 'targa', alpha: true },
+};
+
+// 图片 → 图片：单张或多张批量转换，逐张调用 FFmpeg（一次一张，避免内存峰值）。
+async function startImageConvert(payload, emit) {
+  const raw = Array.isArray(payload?.files) ? payload.files : (payload?.file ? [payload.file] : []);
+  const files = raw.map((item) => String(item || '')).filter(Boolean);
+  if (!files.length) throw new Error('请选择要转换的图片（可以多选）');
+  for (const file of files) {
+    if (!fs.existsSync(file)) throw new Error('找不到这个文件：' + file);
+    if (!IMAGE_EXT.test(file)) throw new Error('不是支持的图片格式：' + path.basename(file));
+  }
+  const format = String(payload?.format || 'png').toLowerCase();
+  const target = IMAGE_TARGETS[format];
+  if (!target) throw new Error('不支持的图片格式：' + format);
+  const quality = Math.max(1, Math.min(100, Number(payload?.quality) || 92));
+  const firstDir = path.dirname(files[0]);
+  const outputDir = path.resolve(String(payload?.outputDir || payload?.output || firstDir));
+  fs.mkdirSync(outputDir, { recursive: true });
+  const single = files.length === 1;
+  const requested = String(payload?.output || '').trim();
+  const jobId = 'iv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+  const exe = ffmpeg.ffmpegPath();
+  if (!exe) throw new Error('未找到内置 FFmpeg');
+
+  const job = { id: jobId, child: null, cancelled: false, startedAt: Date.now() };
+  jobs.set(jobId, job);
+  logger.info('image.convert.begin', { jobId, count: files.length, format, quality, outputDir });
+
+  const plan = {
+    jobId,
+    count: files.length,
+    format,
+    quality,
+    outputDir,
+    firstOutput: single && requested ? normalizeImagePath(requested, target.ext) : path.join(outputDir, path.basename(files[0]).replace(/\.[^/.\\]+$/, '') + target.ext),
+  };
+  emit('p1:transcode-progress', { jobId, percent: 0, time: 0, total: files.length, format, output: plan.firstOutput });
+
+  const converted = [];
+  const failed = [];
+  let lastOutput = plan.firstOutput;
+  let totalSize = 0;
+  for (let index = 0; index < files.length; index += 1) {
+    if (job.cancelled) break;
+    const input = files[index];
+    const outPath = single && requested
+      ? normalizeImagePath(requested, target.ext)
+      : uniqueOutput(path.join(outputDir, path.basename(input).replace(/\.[^/.\\]+$/, '') + target.ext), input, target.ext);
+    const args = ['-hide_banner', '-y', '-i', input, '-frames:v', '1'];
+    if (format === 'jpg') args.push('-c:v', 'mjpeg', '-q:v', String(Math.max(2, Math.min(31, Math.round(31 - (quality / 100) * 29)))));
+    else if (format === 'webp') args.push('-c:v', 'libwebp', '-quality', String(quality), '-compression_level', '4');
+    else if (format === 'tiff') args.push('-c:v', 'tiff', '-compression_algo', 'deflate');
+    else args.push('-c:v', target.encoder);
+    args.push(outPath);
+
+    const result = await new Promise((resolve) => {
+      const child = spawn(exe, args, { windowsHide: true, cwd: path.dirname(exe), stdio: ['ignore', 'pipe', 'pipe'] });
+      job.child = child;
+      let stderr = '';
+      child.stderr.setEncoding('utf8');
+      child.stderr.on('data', (chunk) => { stderr += String(chunk); if (stderr.length > 8000) stderr = stderr.slice(-6000); });
+      child.on('error', (err) => resolve({ code: -1, stderr: String(err && err.message || err) }));
+      child.on('close', (code) => resolve({ code, stderr }));
+    });
+    job.child = null;
+    const exists = fs.existsSync(outPath);
+    const size = exists ? fs.statSync(outPath).size : 0;
+    const ok = result.code === 0 && exists && size > 0;
+    if (ok) {
+      converted.push({ from: input, to: outPath, size });
+      totalSize += size;
+      lastOutput = outPath;
+    } else {
+      failed.push({ from: input, message: humanError(result.stderr) });
+    }
+    emit('p1:transcode-progress', {
+      jobId,
+      percent: Math.round(((index + 1) / files.length) * 100),
+      time: index + 1,
+      total: files.length,
+      format,
+      output: outPath,
+      name: path.basename(input),
+      ok,
+    });
+  }
+
+  jobs.delete(jobId);
+  const okAll = !job.cancelled && failed.length === 0 && converted.length > 0;
+  let message;
+  if (job.cancelled) message = '已取消';
+  else if (okAll) message = single ? '转换完成：' + lastOutput : `转换完成：${converted.length} 张图片 → ${outputDir}`;
+  else if (converted.length) message = `完成 ${converted.length} 张，失败 ${failed.length} 张：${failed[0].message.split('\n')[0]}`;
+  else message = failed[0]?.message || '转换失败';
+  logger.info('image.convert.finish', {
+    jobId, ok: okAll, converted: converted.length, failed: failed.length, format, seconds: (Date.now() - job.startedAt) / 1000,
+  });
+  emit('p1:transcode-done', {
+    jobId, ok: okAll, output: single ? lastOutput : outputDir, size: totalSize, message,
+    code: okAll ? 0 : 1, cancelled: job.cancelled, converted: converted.length, failed: failed.length,
+  });
+  return { jobId, output: single ? lastOutput : outputDir, total: files.length, plan };
+}
+
+function normalizeImagePath(file, ext) {
+  const current = path.extname(file);
+  if (!current) return file + ext;
+  if (current.toLowerCase() === ext) return file;
+  return file.slice(0, file.length - current.length) + ext;
+}
+
+// 批量转换时避免覆盖源文件（同名同格式时加 -converted 后缀）。
+function uniqueOutput(file, input, ext) {
+  if (path.resolve(file).toLowerCase() !== path.resolve(input).toLowerCase()) return file;
+  return normalizeImagePath(file.replace(/\.[^/.\\]+$/, '') + '-converted', ext);
+}
+
 function cancelTranscode(jobId) {
   const job = jobs.get(jobId);
   if (!job) return false;
@@ -297,4 +421,4 @@ function cancelTranscode(jobId) {
   return true;
 }
 
-module.exports = { startTranscode, cancelTranscode, planTranscode };
+module.exports = { startTranscode, startImageConvert, cancelTranscode, planTranscode };

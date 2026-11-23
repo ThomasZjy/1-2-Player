@@ -691,6 +691,7 @@ export default function App() {
       mayaSyncDebug,
       compositor,
       importFbx,
+      importVideo,
       openImport: (nextScan: ScanResult) => setScan(nextScan),
       openExport: () => setExporting(true),
       openSettings: (tab: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); },

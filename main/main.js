@@ -609,6 +609,23 @@ function registerIpc() {
       if (!event.sender.isDestroyed()) event.sender.send(channel, data);
     });
   });
+  ipcMain.handle('p1:pickTranscodeImages', async () => {
+    const res = await dialog.showOpenDialog({
+      title: '选择图片（可多选）',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp', 'tga'] }],
+    });
+    return res.canceled ? [] : res.filePaths;
+  });
+  ipcMain.handle('p1:pickTranscodeFolder', async (_event, payload) => {
+    const res = await dialog.showOpenDialog({ title: '选择输出文件夹', properties: ['openDirectory'], defaultPath: payload?.defaultPath || undefined });
+    return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('p1:startImageConvert', async (event, payload) => {
+    return transcoder.startImageConvert(payload, (channel, data) => {
+      if (!event.sender.isDestroyed()) event.sender.send(channel, data);
+    });
+  });
   ipcMain.handle('p1:transcodePlan', async (_event, payload) => transcoder.planTranscode(payload));
   ipcMain.handle('p1:cancelTranscode', async (_event, jobId) => transcoder.cancelTranscode(jobId));
   ipcMain.handle('p1:openCropWindow', async (_event, payload) => {

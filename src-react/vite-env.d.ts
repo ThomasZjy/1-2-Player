@@ -49,6 +49,9 @@ interface P1Api {
   cancelMontageWindow(): void;
   openTranscoder(): Promise<{ ok: boolean; reused?: boolean }>;
   pickTranscodeSource(kind: 'video' | 'audio' | 'images'): Promise<string | null>;
+  pickTranscodeImages(): Promise<string[]>;
+  pickTranscodeFolder(payload: { defaultPath?: string }): Promise<string | null>;
+  startImageConvert(payload: unknown): Promise<{ jobId: string; output: string; total: number }>;
   pickTranscodeOutput(payload: { defaultPath?: string }): Promise<string | null>;
   startTranscode(payload: unknown): Promise<{ jobId: string; output: string; total: number; plan?: TranscodePlan }>;
   transcodePlan(payload: unknown): Promise<TranscodePlan>;

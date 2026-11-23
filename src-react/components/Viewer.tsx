@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Compositor } from '../lib/compositor';
 import { AudioEngine } from '../lib/audioEngine';
 import { setAudioMeterLevel } from '../lib/audioMeter';
@@ -154,6 +155,79 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [paintTool, setPaintTool] = useState<AnnotationTool>('pen');
   const [paintColor, setPaintColor] = useState('#ff4d4f');
   const [paintWidth, setPaintWidth] = useState(6);
+  // 画笔工具条可拖动，位置记在 localStorage；默认贴在视口左下角，尽量不挡画面。
+  const [paintPanel, setPaintPanel] = useState<{ left: number; top: number; collapsed: boolean } | null>(() => {
+    try {
+      const raw = window.localStorage.getItem('p12.paintPanel');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { left?: number; top?: number; collapsed?: boolean };
+      if (typeof parsed.left !== 'number' || typeof parsed.top !== 'number') return null;
+      return { left: parsed.left, top: parsed.top, collapsed: !!parsed.collapsed };
+    } catch {
+      return null;
+    }
+  });
+  const paletteRef = useRef<HTMLDivElement>(null);
+  const paintDragRef = useRef<{ startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null);
+  useEffect(() => {
+    if (!paintPanel) return;
+    try { window.localStorage.setItem('p12.paintPanel', JSON.stringify(paintPanel)); } catch {}
+  }, [paintPanel]);
+
+  const clampPaintPanel = (left: number, top: number) => {
+    const box = wrapRef.current?.getBoundingClientRect();
+    const palette = paletteRef.current?.getBoundingClientRect();
+    const width = palette?.width || 360;
+    const height = palette?.height || 140;
+    const maxLeft = Math.max(4, (box?.width || 800) - width - 4);
+    const maxTop = Math.max(4, (box?.height || 600) - height - 4);
+    return { left: Math.max(4, Math.min(Math.round(left), maxLeft)), top: Math.max(4, Math.min(Math.round(top), maxTop)) };
+  };
+
+  const startPaintDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const box = wrapRef.current?.getBoundingClientRect();
+    const palette = paletteRef.current?.getBoundingClientRect();
+    const fallback = { left: 12, top: Math.max(8, (box?.height || 600) - (palette?.height || 140) - 52) };
+    paintDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      left: paintPanel?.left ?? fallback.left,
+      top: paintPanel?.top ?? fallback.top,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const movePaintDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = paintDragRef.current;
+    if (!drag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+    if (!drag.moved) return;
+    const next = clampPaintPanel(drag.left + dx, drag.top + dy);
+    setPaintPanel((prev) => ({ left: next.left, top: next.top, collapsed: prev?.collapsed ?? false }));
+  };
+
+  const endPaintDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!paintDragRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    try { event.currentTarget.releasePointerCapture?.(event.pointerId); } catch {}
+    paintDragRef.current = null;
+  };
+
+  const togglePaintPanelCollapsed = () => {
+    const box = wrapRef.current?.getBoundingClientRect();
+    const fallback = clampPaintPanel(12, Math.max(8, (box?.height || 600) - 140));
+    setPaintPanel((prev) => (prev ? { ...prev, collapsed: !prev.collapsed } : { ...fallback, collapsed: true }));
+  };
+
   const addAnnotation = useEditorStore((state) => state.addAnnotation);
   const undo = useEditorStore((state) => state.undo);
   const viewRef = useRef({ zoom: 1, panX: 0, panY: 0 });
@@ -452,14 +526,14 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     });
   };
 
-  const onWrapPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+  const onWrapPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!viewMode || cropEditing || event.button !== 0) return;
     if ((event.target as HTMLElement).closest('.crop-overlay, .view-controls, .viewport-select')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     panRef.current = { startX: event.clientX, startY: event.clientY, panX: pan.x, panY: pan.y };
   };
 
-  const onWrapPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+  const onWrapPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = panRef.current;
     if (!drag) return;
     setPan({ x: drag.panX + event.clientX - drag.startX, y: drag.panY + event.clientY - drag.startY });
@@ -773,16 +847,46 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         </div>
 
         {paintActive && (
-          <div className="paint-palette">
-            {([
-              ['pen', '画笔'], ['line', '直线'], ['arrow', '箭头'], ['rect', '矩形'], ['ellipse', '椭圆'],
-            ] as [AnnotationTool, string][]).map(([value, label]) => (
-              <button key={value} className={`mini-btn${paintTool === value ? ' active' : ''}`} onClick={() => setPaintTool(value)}>{tx(label)}</button>
-            ))}
-            <input type="color" value={paintColor} onChange={(event) => setPaintColor(event.target.value)} title={tx('颜色')} />
-            <input type="range" min={1} max={24} value={paintWidth} onChange={(event) => setPaintWidth(Number(event.target.value))} title={tx('粗细')} />
-            <span className="muted small">{paintWidth}px</span>
-            <button className="mini-btn" onClick={undo} title={tx('撤销（Ctrl+Z）')}>{tx('撤销')}</button>
+          <div
+            ref={paletteRef}
+            className={`paint-palette${paintPanel ? ' positioned' : ' docked'}${paintPanel?.collapsed ? ' collapsed' : ''}`}
+            style={paintPanel ? { left: paintPanel.left, top: paintPanel.top } : undefined}
+            onPointerDown={(event) => event.stopPropagation()}
+            data-paint-panel={paintPanel ? `${paintPanel.left}x${paintPanel.top}${paintPanel.collapsed ? '-c' : ''}` : 'docked'}
+          >
+            <div
+              className="paint-palette-head"
+              onPointerDown={startPaintDrag}
+              onPointerMove={movePaintDrag}
+              onPointerUp={endPaintDrag}
+              onPointerCancel={endPaintDrag}
+              onDoubleClick={togglePaintPanelCollapsed}
+              title={tx('拖动可移动位置，双击收起')}
+            >
+              <span className="paint-grip">⠿</span>
+              <span className="paint-title">{tx('画笔')}</span>
+              <button
+                className="mini-btn paint-collapse"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={togglePaintPanelCollapsed}
+                title={tx(paintPanel?.collapsed ? '展开' : '收起')}
+              >
+                {paintPanel?.collapsed ? '▸' : '▾'}
+              </button>
+            </div>
+            {!paintPanel?.collapsed && (
+              <div className="paint-palette-body">
+                {([
+                  ['pen', '画笔'], ['line', '直线'], ['arrow', '箭头'], ['rect', '矩形'], ['ellipse', '椭圆'],
+                ] as [AnnotationTool, string][]).map(([value, label]) => (
+                  <button key={value} className={`mini-btn${paintTool === value ? ' active' : ''}`} onClick={() => setPaintTool(value)}>{tx(label)}</button>
+                ))}
+                <input type="color" value={paintColor} onChange={(event) => setPaintColor(event.target.value)} title={tx('颜色')} />
+                <input type="range" min={1} max={24} value={paintWidth} onChange={(event) => setPaintWidth(Number(event.target.value))} title={tx('粗细')} />
+                <span className="muted small">{paintWidth}px</span>
+                <button className="mini-btn" onClick={undo} title={tx('撤销（Ctrl+Z）')}>{tx('撤销')}</button>
+              </div>
+            )}
           </div>
         )}
 
