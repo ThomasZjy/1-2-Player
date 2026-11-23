@@ -1,0 +1,237 @@
+{
+  "env": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) webcodecs-poc/0.0.1 Chrome/152.0.7977.130 Electron/44.7.0 Safari/537.36",
+    "hardwareConcurrency": 16,
+    "canvas": "2560x1440",
+    "fps": 25,
+    "benchFrames": 300
+  },
+  "support": [
+    {
+      "codec": "avc1.640033",
+      "label": "H.264 High 5.1",
+      "hardwareAcceleration": "prefer-hardware",
+      "supported": true
+    },
+    {
+      "codec": "avc1.640033",
+      "label": "H.264 High 5.1",
+      "hardwareAcceleration": "prefer-software",
+      "supported": true
+    },
+    {
+      "codec": "avc1.640033",
+      "label": "H.264 High 5.1",
+      "hardwareAcceleration": "no-preference",
+      "supported": true
+    },
+    {
+      "codec": "avc1.640028",
+      "label": "H.264 High 4.0",
+      "hardwareAcceleration": "prefer-hardware",
+      "supported": false
+    },
+    {
+      "codec": "avc1.640028",
+      "label": "H.264 High 4.0",
+      "hardwareAcceleration": "prefer-software",
+      "supported": false
+    },
+    {
+      "codec": "avc1.640028",
+      "label": "H.264 High 4.0",
+      "hardwareAcceleration": "no-preference",
+      "supported": false
+    },
+    {
+      "codec": "hvc1.1.6.L120.B0",
+      "label": "HEVC Main",
+      "hardwareAcceleration": "prefer-hardware",
+      "supported": true
+    },
+    {
+      "codec": "hvc1.1.6.L120.B0",
+      "label": "HEVC Main",
+      "hardwareAcceleration": "prefer-software",
+      "supported": false
+    },
+    {
+      "codec": "hvc1.1.6.L120.B0",
+      "label": "HEVC Main",
+      "hardwareAcceleration": "no-preference",
+      "supported": true
+    },
+    {
+      "codec": "av01.0.08M.10",
+      "label": "AV1",
+      "hardwareAcceleration": "prefer-hardware",
+      "supported": false
+    },
+    {
+      "codec": "av01.0.08M.10",
+      "label": "AV1",
+      "hardwareAcceleration": "prefer-software",
+      "supported": false
+    },
+    {
+      "codec": "av01.0.08M.10",
+      "label": "AV1",
+      "hardwareAcceleration": "no-preference",
+      "supported": false
+    }
+  ],
+  "composite": {
+    "frames": 60,
+    "ms": 67.2999999821186,
+    "perFrameMs": 1.1216666663686434,
+    "fps": 891.5304608609481
+  },
+  "jpeg": {
+    "frames": 20,
+    "ms": 549.7000000178814,
+    "perFrameMs": 27.48500000089407,
+    "fps": 36.38348189803422,
+    "avgJpegBytes": 181175
+  },
+  "encodeHardware": {
+    "codec": "avc1.640033",
+    "hardwareAcceleration": "prefer-hardware",
+    "bitrateMbpsRequested": 40,
+    "frames": 300,
+    "totalMs": 1511.7999999821186,
+    "encodeOnlyMs": 1494.599999934435,
+    "perFrameMs": 5.039333333273729,
+    "fps": 198.43894695300196,
+    "compositeMs": 17.200000047683716,
+    "encodedBytes": 9036281,
+    "avgChunkBytes": 30121,
+    "keyframes": 6,
+    "avgBitrateMbps": 6.02,
+    "decodedFrames": 300,
+    "decodeMs": 687.2999999821186,
+    "decodeFps": 436.5,
+    "quality": {
+      "sampledFrames": 10,
+      "avgPsnr": 34.56,
+      "minPsnr": 30.99,
+      "maxPsnr": 42.55,
+      "maxPixelDiff": 186
+    },
+    "extrapolate7988FramesSeconds": 40.3
+  },
+  "encodeHardware80": {
+    "codec": "avc1.640033",
+    "hardwareAcceleration": "prefer-hardware",
+    "bitrateMbpsRequested": 80,
+    "frames": 150,
+    "totalMs": 828.5999999940395,
+    "encodeOnlyMs": 819.4999999701977,
+    "perFrameMs": 5.523999999960264,
+    "fps": 181.02824040680548,
+    "compositeMs": 9.100000023841858,
+    "encodedBytes": 3726887,
+    "avgChunkBytes": 24846,
+    "keyframes": 3,
+    "avgBitrateMbps": 4.97,
+    "decodedFrames": 150,
+    "decodeMs": 328.40000000596046,
+    "decodeFps": 456.8,
+    "quality": {
+      "sampledFrames": 5,
+      "avgPsnr": 34.34,
+      "minPsnr": 30.99,
+      "maxPsnr": 38.23,
+      "maxPixelDiff": 186
+    },
+    "extrapolate7988FramesSeconds": 44.1
+  },
+  "encodeSoftware": {
+    "codec": "avc1.640033",
+    "hardwareAcceleration": "prefer-software",
+    "bitrateMbpsRequested": 40,
+    "frames": 120,
+    "totalMs": 795.5999999940395,
+    "encodeOnlyMs": 783.4999999403954,
+    "perFrameMs": 6.629999999950329,
+    "fps": 150.82956259539847,
+    "compositeMs": 12.10000005364418,
+    "encodedBytes": 986043,
+    "avgChunkBytes": 8217,
+    "keyframes": 3,
+    "avgBitrateMbps": 1.64,
+    "decodedFrames": 120,
+    "decodeMs": 244,
+    "decodeFps": 491.8,
+    "quality": {
+      "sampledFrames": 4,
+      "avgPsnr": 33.18,
+      "minPsnr": 30.88,
+      "maxPsnr": 38.25,
+      "maxPixelDiff": 188
+    },
+    "extrapolate7988FramesSeconds": 53
+  },
+  "jpegRoundtrip": {
+    "frames": 10,
+    "avgPsnr": 49.45,
+    "minPsnr": 49.41,
+    "avgMsPerFrame": 151.84
+  },
+  "static18": {
+    "frames": 10,
+    "quantizer": 18,
+    "perFrameMs": 24.65,
+    "encodedBytes": 35438,
+    "avgPsnr": 45.43,
+    "decodedFrames": 10
+  },
+  "flushEach": {
+    "frames": 20,
+    "quantizer": 18,
+    "perFrameMs": 17.81,
+    "avgPsnr": 45.5,
+    "minPsnr": 45.43
+  },
+  "transfer18": {
+    "frames": 120,
+    "quantizer": 18,
+    "perFrameMs": 6.28,
+    "fps": 159.2,
+    "compositeMs": 7.8,
+    "avgBitrateMbps": 0.31,
+    "decodedFrames": 120,
+    "avgPsnr": 45.46,
+    "minPsnr": 45.4,
+    "extrapolate7988FramesSeconds": 50.2
+  },
+  "quantizer18Sw": {
+    "error": "quantizer mode unsupported"
+  },
+  "quantizer18": {
+    "codec": "avc1.640033",
+    "quantizer": 18,
+    "frames": 120,
+    "perFrameMs": 6.16,
+    "fps": 162.2,
+    "avgBitrateMbps": 0.39,
+    "decodedFrames": 120,
+    "decodedSize": "2560x1440",
+    "avgPsnr": 33.87,
+    "minPsnr": 30.91,
+    "extrapolate7988FramesSeconds": 49.2
+  },
+  "quantizer23": {
+    "codec": "avc1.640033",
+    "quantizer": 23,
+    "frames": 120,
+    "perFrameMs": 5.94,
+    "fps": 168.4,
+    "avgBitrateMbps": 0.4,
+    "decodedFrames": 120,
+    "decodedSize": "2560x1440",
+    "avgPsnr": 33.86,
+    "minPsnr": 30.91,
+    "extrapolate7988FramesSeconds": 47.4
+  },
+  "finishedAt": "2026-11-23T04:05:26.889Z"
+}

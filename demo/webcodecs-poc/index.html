@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>WebCodecs PoC</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font: 13px/1.6 "Microsoft YaHei", sans-serif; }
+  #wrap { padding: 12px; }
+  canvas { display: block; border: 1px solid #333; max-width: 100%; }
+  #log { white-space: pre-wrap; margin-top: 8px; color: #9fd; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="log"></div>
+</div>
+<script>
+const { ipcRenderer } = require('electron');
+
+const W = 2560;
+const H = 1440;
+const FPS = 25;
+const BENCH_FRAMES = 300;      // 2K 合成+编码帧数（12 秒 25fps）
+const JPEG_FRAMES = 20;        // 旧管线 JPEG 参考取样帧数
+const MATERIAL = 'D:/Work/11/1123/playertest';
+
+const canvas = document.getElementById('c');
+canvas.width = W;
+canvas.height = H;
+const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+const logEl = document.getElementById('log');
+
+const log = (message) => {
+  logEl.textContent += message + '\n';
+  ipcRenderer.send('poc:log', message);
+  console.log(message);
+};
+
+function fail(error) {
+  ipcRenderer.send('poc:error', String(error && error.message || error), error && error.stack);
+}
+
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('image load failed: ' + url));
+    img.src = url;
+  });
+}
+
+const SMALL_W = 1280;
+const SMALL_H = 720;
+const smallCanvas = document.createElement('canvas');
+smallCanvas.width = SMALL_W;
+smallCanvas.height = SMALL_H;
+const smallCtx = smallCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+
+function referenceSample() {
+  smallCtx.drawImage(canvas, 0, 0, SMALL_W, SMALL_H);
+  return smallCtx.getImageData(0, 0, SMALL_W, SMALL_H).data.slice();
+}
+
+function psnrAgainst(ref, got) {
+  let sum = 0;
+  let count = 0;
+  let maxDiff = 0;
+  for (let i = 0; i < ref.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      const d = ref[i + c] - got[i + c];
+      sum += d * d;
+      if (Math.abs(d) > maxDiff) maxDiff = Math.abs(d);
+      count++;
+    }
+  }
+  const mse = sum / Math.max(1, count);
+  return { psnr: mse === 0 ? 99 : 10 * Math.log10((255 * 255) / mse), maxDiff };
+}
+
+const fileUrl = (name) => 'file:///' + encodeURI(MATERIAL + '/' + name).replace(/#/g, '%23');
+
+async function drawFrame(frame) {
+  // 近似“3 轨 2K 工程”：背景大图 + 两张 2K 图层（带透明度与缩放）+ 文字标注
+  ctx.globalAlpha = 1;
+  ctx.drawImage(bg, 0, 0, W, H);
+  const t = frame / FPS;
+  ctx.globalAlpha = 0.72;
+  ctx.drawImage(layerA, W * 0.06 + Math.sin(t) * 40, H * 0.10, W * 0.46, H * 0.42);
+  ctx.globalAlpha = 0.55;
+  ctx.drawImage(layerB, W * 0.44 + Math.cos(t * 1.3) * 30, H * 0.46, W * 0.38, H * 0.34);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.fillRect(0, H - 120, W, 120);
+  ctx.fillStyle = '#fff';
+  ctx.font = '48px "Microsoft YaHei"';
+  ctx.fillText('帧 ' + frame + ' / ' + BENCH_FRAMES + '  2K 三轨合成', 60, H - 48);
+}
+
+async function benchComposite(frames) {
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) await drawFrame(i);
+  const ms = performance.now() - start;
+  return { frames, ms, perFrameMs: ms / frames, fps: frames / (ms / 1000) };
+}
+
+async function benchJpeg(frames) {
+  const sizes = [];
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) {
+    await drawFrame(i);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    sizes.push(blob.size);
+  }
+  const ms = performance.now() - start;
+  const avgBytes = sizes.reduce((a, b) => a + b, 0) / sizes.length;
+  return { frames, ms, perFrameMs: ms / frames, fps: frames / (ms / 1000), avgJpegBytes: Math.round(avgBytes) };
+}
+
+async function checkSupport(width, height) {
+  const attempts = [
+    { codec: 'avc1.640033', label: 'H.264 High 5.1' },
+    { codec: 'avc1.640028', label: 'H.264 High 4.0' },
+    { codec: 'hvc1.1.6.L120.B0', label: 'HEVC Main' },
+    { codec: 'av01.0.08M.10', label: 'AV1' },
+  ];
+  const out = [];
+  for (const a of attempts) {
+    for (const hw of ['prefer-hardware', 'prefer-software', 'no-preference']) {
+      const config = { codec: a.codec, width, height, bitrate: 40_000_000, framerate: FPS, hardwareAcceleration: hw };
+      try {
+        const s = await VideoEncoder.isConfigSupported(config);
+        out.push({ codec: a.codec, label: a.label, hardwareAcceleration: hw, supported: !!s.supported });
+      } catch (error) {
+        out.push({ codec: a.codec, label: a.label, hardwareAcceleration: hw, supported: false, error: String(error.message || error) });
+      }
+    }
+  }
+  return out;
+}
+
+async function benchEncode(frames, codec, hardwareAcceleration, bitrate = 40_000_000) {
+  const config = { codec, width: W, height: H, bitrate, framerate: FPS, latencyMode: 'quality', hardwareAcceleration };
+  const support = await VideoEncoder.isConfigSupported(config);
+  if (!support.supported) return { error: 'config unsupported: ' + JSON.stringify(config) };
+
+  const chunks = [];
+  let keyframes = 0;
+  let encodedBytes = 0;
+  let avcDescription = null;
+  const encodeWaiters = [];
+  const encoder = new VideoEncoder({
+    output: (chunk, metadata) => {
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data });
+      encodedBytes += chunk.byteLength;
+      if (chunk.type === 'key') keyframes++;
+      if (!avcDescription && metadata && metadata.decoderConfig && metadata.decoderConfig.description) {
+        avcDescription = metadata.decoderConfig.description;
+      }
+      const waiters = encodeWaiters.splice(0);
+      waiters.forEach((w) => w());
+    },
+    error: (error) => fail(error),
+  });
+  encoder.configure(config);
+
+  let compositeMs = 0;
+  const samples = new Map();
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) {
+    const t0 = performance.now();
+    await drawFrame(i);
+    compositeMs += performance.now() - t0;
+    const timestamp = Math.round((i * 1e6) / FPS);
+    if (i % 30 === 0) samples.set(timestamp, referenceSample());
+    const bitmap = await createImageBitmap(canvas);
+    const frame = new VideoFrame(bitmap, { timestamp, duration: Math.round(1e6 / FPS) });
+    encoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
+    frame.close();
+    bitmap.close();
+    if (encoder.encodeQueueSize > 8) {
+      await new Promise((resolve) => { encodeWaiters.push(resolve); });
+    }
+  }
+  await encoder.flush();
+  encoder.close();
+  const totalMs = performance.now() - start;
+
+  // 解码校验：确认编码码流可被 WebCodecs 解回来，并对取样帧算 PSNR
+  let decodedFrames = 0;
+  let decodeMs = 0;
+  const psnrs = [];
+  let maxDiffSeen = 0;
+  try {
+    const decoder = new VideoDecoder({
+      output: (frame) => {
+        decodedFrames++;
+        const ref = samples.get(frame.timestamp);
+        if (ref) {
+          smallCtx.drawImage(frame, 0, 0, SMALL_W, SMALL_H);
+          const got = smallCtx.getImageData(0, 0, SMALL_W, SMALL_H).data;
+          const { psnr, maxDiff } = psnrAgainst(ref, got);
+          psnrs.push(psnr);
+          if (maxDiff > maxDiffSeen) maxDiffSeen = maxDiff;
+          samples.delete(frame.timestamp);
+        }
+        frame.close();
+      },
+      error: (error) => fail(error),
+    });
+    decoder.configure({ codec, width: W, height: H, hardwareAcceleration: 'no-preference', ...(avcDescription ? { description: avcDescription } : {}) });
+    const d0 = performance.now();
+    for (const c of chunks) {
+      decoder.decode(new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }));
+      if (decoder.decodeQueueSize > 8) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    await decoder.flush();
+    decoder.close();
+    decodeMs = performance.now() - d0;
+  } catch (error) {
+    log('decode check failed: ' + error);
+  }
+
+  return {
+    codec,
+    hardwareAcceleration,
+    bitrateMbpsRequested: bitrate / 1e6,
+    frames,
+    totalMs,
+    encodeOnlyMs: totalMs - compositeMs,
+    perFrameMs: totalMs / frames,
+    fps: frames / (totalMs / 1000),
+    compositeMs,
+    encodedBytes,
+    avgChunkBytes: Math.round(encodedBytes / chunks.length),
+    keyframes,
+    avgBitrateMbps: Number(((encodedBytes * 8) / (frames / FPS) / 1e6).toFixed(2)),
+    decodedFrames,
+    decodeMs,
+    decodeFps: decodedFrames ? Number((decodedFrames / (decodeMs / 1000)).toFixed(1)) : 0,
+    quality: {
+      sampledFrames: psnrs.length,
+      avgPsnr: psnrs.length ? Number((psnrs.reduce((a, b) => a + b, 0) / psnrs.length).toFixed(2)) : null,
+      minPsnr: psnrs.length ? Number(Math.min(...psnrs).toFixed(2)) : null,
+      maxPsnr: psnrs.length ? Number(Math.max(...psnrs).toFixed(2)) : null,
+      maxPixelDiff: maxDiffSeen,
+    },
+    extrapolate7988FramesSeconds: Number(((totalMs / frames) * 7988 / 1000).toFixed(1)),
+  };
+}
+
+async function benchJpegRoundtrip(frames) {
+  // 旧管线画质上限：canvas → JPEG q0.92 → 解码回来算 PSNR（旧链路随后还会被 NVENC CRF 再压一次）
+  const psnrs = [];
+  const ms = [];
+  for (let i = 0; i < frames; i++) {
+    await drawFrame(i * 30);
+    const ref = referenceSample();
+    const t0 = performance.now();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    const bitmap = await createImageBitmap(blob);
+    smallCtx.drawImage(bitmap, 0, 0, SMALL_W, SMALL_H);
+    const got = smallCtx.getImageData(0, 0, SMALL_W, SMALL_H).data;
+    ms.push(performance.now() - t0);
+    psnrs.push(psnrAgainst(ref, got).psnr);
+    bitmap.close();
+  }
+  return {
+    frames,
+    avgPsnr: Number((psnrs.reduce((a, b) => a + b, 0) / psnrs.length).toFixed(2)),
+    minPsnr: Number(Math.min(...psnrs).toFixed(2)),
+    avgMsPerFrame: Number((ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(2)),
+  };
+}
+
+async function benchEncodeQuantizer(frames, codec, quantizer) {
+  // 固定 QP 模式：绕过硬编码率控，直接看“画质档位”是否可用
+  const config = { codec, width: W, height: H, framerate: FPS, latencyMode: 'quality', hardwareAcceleration: window.__pocHw || 'prefer-hardware', bitrateMode: 'quantizer' };
+  const support = await VideoEncoder.isConfigSupported(config);
+  if (!support.supported) return { error: 'quantizer mode unsupported' };
+
+  const psnrs = [];
+  let encodedBytes = 0;
+  const chunks = [];
+  let avcDescription = null;
+  let compositeMs = 0;
+  const refs = [];
+  const waiters = [];
+  const encoder = new VideoEncoder({
+    output: (chunk, metadata) => {
+      chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data: (() => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); return d; })() });
+      encodedBytes += chunk.byteLength;
+      if (!avcDescription && metadata && metadata.decoderConfig && metadata.decoderConfig.description) avcDescription = metadata.decoderConfig.description;
+      waiters.splice(0).forEach((w) => w());
+    },
+    error: (error) => fail(error),
+  });
+  encoder.configure(config);
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) {
+    const t0 = performance.now();
+    await drawFrame(i);
+    compositeMs += performance.now() - t0;
+    const timestamp = Math.round((i * 1e6) / FPS);
+    if (i % 10 === 0) {
+      refs.push({ index: i, data: referenceSample() });
+      if (i === 0) ipcRenderer.send('poc:dump', 'source-q' + quantizer + '.png', canvas.toDataURL('image/png'));
+    }
+    const bitmap = await createImageBitmap(canvas);
+    const frame = new VideoFrame(bitmap, { timestamp, duration: Math.round(1e6 / FPS) });
+    encoder.encode(frame, { keyFrame: i % (FPS * 2) === 0, quantizer });
+    frame.close();
+    bitmap.close();
+    if (encoder.encodeQueueSize > 8) await new Promise((resolve) => { waiters.push(resolve); });
+  }
+  await encoder.flush();
+  encoder.close();
+  const totalMs = performance.now() - start;
+
+  let decodedFrames = 0;
+  let decodedSize = null;
+  let dumped = 0;
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      decodedFrames++;
+      if (!decodedSize) decodedSize = frame.displayWidth + 'x' + frame.displayHeight;
+      const index = decodedFrames - 1;
+      const ref = index % 10 === 0 ? (refs[index / 10] && refs[index / 10].data) : null;
+      if (decodedFrames <= 3) log('decode ts=' + frame.timestamp + ' index=' + index + ' ref=' + (ref ? refs[index / 10].index : 'none'));
+      if (ref) {
+        smallCtx.drawImage(frame, 0, 0, SMALL_W, SMALL_H);
+        const got = smallCtx.getImageData(0, 0, SMALL_W, SMALL_H).data;
+        const measured = psnrAgainst(ref, got).psnr;
+        log('sample psnr=' + measured.toFixed(2) + ' ts=' + frame.timestamp);
+        psnrs.push(measured);
+        if (dumped < 1) {
+          dumped++;
+          const full = document.createElement('canvas');
+          full.width = W;
+          full.height = H;
+          const fctx = full.getContext('2d', { alpha: false });
+          fctx.drawImage(frame, 0, 0, W, H);
+          ipcRenderer.send('poc:dump', 'decoded-q' + quantizer + '.png', full.toDataURL('image/png'));
+        }
+      }
+      frame.close();
+    },
+    error: (error) => fail(error),
+  });
+  decoder.configure({ codec, width: W, height: H, hardwareAcceleration: 'no-preference', ...(avcDescription ? { description: avcDescription } : {}) });
+  for (const c of chunks) {
+    decoder.decode(new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }));
+    if (decoder.decodeQueueSize > 8) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  await decoder.flush();
+  decoder.close();
+  return {
+    codec,
+    quantizer,
+    frames,
+    perFrameMs: Number((totalMs / frames).toFixed(2)),
+    fps: Number((frames / (totalMs / 1000)).toFixed(1)),
+    avgBitrateMbps: Number(((encodedBytes * 8) / (frames / FPS) / 1e6).toFixed(2)),
+    decodedFrames,
+    decodedSize,
+    avgPsnr: psnrs.length ? Number((psnrs.reduce((a, b) => a + b, 0) / psnrs.length).toFixed(2)) : null,
+    minPsnr: psnrs.length ? Number(Math.min(...psnrs).toFixed(2)) : null,
+    extrapolate7988FramesSeconds: Number(((totalMs / frames) * 7988 / 1000).toFixed(1)),
+  };
+}
+
+async function benchStatic(frames, quantizer) {
+  // 静态帧序列（每帧内容相同）：排除运动/时序干扰，单看编码+解码链路本身的画质上限
+  await drawFrame(0);
+  const ref = referenceSample();
+  const psnrs = [];
+  const chunks = [];
+  let avcDescription = null;
+  let encodedBytes = 0;
+  const encoder = new VideoEncoder({
+    output: (chunk, metadata) => {
+      const d = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(d);
+      chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data: d });
+      encodedBytes += chunk.byteLength;
+      if (!avcDescription && metadata && metadata.decoderConfig && metadata.decoderConfig.description) avcDescription = metadata.decoderConfig.description;
+    },
+    error: (error) => fail(error),
+  });
+  encoder.configure({ codec: 'avc1.640033', width: W, height: H, framerate: FPS, bitrateMode: 'quantizer', hardwareAcceleration: 'prefer-hardware' });
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) {
+    const bitmap = await createImageBitmap(canvas);
+    const frame = new VideoFrame(bitmap, { timestamp: i * 40000, duration: 40000 });
+    encoder.encode(frame, { keyFrame: i === 0, quantizer });
+    frame.close();
+    bitmap.close();
+  }
+  await encoder.flush();
+  encoder.close();
+  const totalMs = performance.now() - start;
+  let decodedFrames = 0;
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      decodedFrames++;
+      if (decodedFrames === 1) {
+        smallCtx.drawImage(frame, 0, 0, SMALL_W, SMALL_H);
+        const got = smallCtx.getImageData(0, 0, SMALL_W, SMALL_H).data;
+        psnrs.push(psnrAgainst(ref, got).psnr);
+      }
+      frame.close();
+    },
+    error: (error) => fail(error),
+  });
+  decoder.configure({ codec: 'avc1.640033', width: W, height: H, hardwareAcceleration: 'no-preference', ...(avcDescription ? { description: avcDescription } : {}) });
+  for (const c of chunks) decoder.decode(new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }));
+  await decoder.flush();
+  decoder.close();
+  return { frames, quantizer, perFrameMs: Number((totalMs / frames).toFixed(2)), encodedBytes, avgPsnr: psnrs[0] ? Number(psnrs[0].toFixed(2)) : null, decodedFrames };
+}
+
+async function benchFlushEach(frames, quantizer) {
+  await drawFrame(0);
+  const refs2 = [];
+  const chunks = [];
+  let avcDescription = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, metadata) => {
+      const d = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(d);
+      chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data: d });
+      if (!avcDescription && metadata && metadata.decoderConfig && metadata.decoderConfig.description) avcDescription = metadata.decoderConfig.description;
+    },
+    error: (error) => fail(error),
+  });
+  encoder.configure({ codec: 'avc1.640033', width: W, height: H, framerate: FPS, bitrateMode: 'quantizer', hardwareAcceleration: 'prefer-hardware' });
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) {
+    await drawFrame(i);
+    if (i % 5 === 0) refs2.push({ index: i, data: referenceSample() });
+    const bitmap = await createImageBitmap(canvas);
+    const frame = new VideoFrame(bitmap, { timestamp: i * 40000, duration: 40000 });
+    encoder.encode(frame, { keyFrame: i === 0, quantizer });
+    frame.close();
+    bitmap.close();
+    await encoder.flush();   // 每帧强制完成，排除队列/懒读干扰
+  }
+  const totalMs = performance.now() - start;
+  let decodedFrames = 0;
+  const psnrs = [];
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      const index = decodedFrames++;
+      if (index % 5 === 0 && refs2[index / 5]) {
+        smallCtx.drawImage(frame, 0, 0, SMALL_W, SMALL_H);
+        const got = smallCtx.getImageData(0, 0, SMALL_W, SMALL_H).data;
+        const p = psnrAgainst(refs2[index / 5].data, got).psnr;
+        if (index < 15) log('flushEach psnr[' + index + ']=' + p.toFixed(2));
+        psnrs.push(p);
+      }
+      frame.close();
+    },
+    error: (error) => fail(error),
+  });
+  decoder.configure({ codec: 'avc1.640033', width: W, height: H, hardwareAcceleration: 'no-preference', ...(avcDescription ? { description: avcDescription } : {}) });
+  for (const c of chunks) decoder.decode(new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }));
+  await decoder.flush();
+  decoder.close();
+  return {
+    frames,
+    quantizer,
+    perFrameMs: Number((totalMs / frames).toFixed(2)),
+    avgPsnr: psnrs.length ? Number((psnrs.reduce((a, b) => a + b, 0) / psnrs.length).toFixed(2)) : null,
+    minPsnr: psnrs.length ? Number(Math.min(...psnrs).toFixed(2)) : null,
+  };
+}
+
+async function benchTransfer(frames, quantizer) {
+  // 用 OffscreenCanvas.transferToImageBitmap() 做“真正的快照”，再靠队列深度做背压
+  const oc = new OffscreenCanvas(W, H);
+  const octx = oc.getContext('2d', { alpha: false });
+  const refs3 = [];
+  const chunks = [];
+  let avcDescription = null;
+  let encodedBytes = 0;
+  let compositeMs = 0;
+  const waiters = [];
+  const encoder = new VideoEncoder({
+    output: (chunk, metadata) => {
+      const d = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(d);
+      chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data: d });
+      encodedBytes += chunk.byteLength;
+      if (!avcDescription && metadata && metadata.decoderConfig && metadata.decoderConfig.description) avcDescription = metadata.decoderConfig.description;
+      waiters.splice(0).forEach((w) => w());
+    },
+    error: (error) => fail(error),
+  });
+  encoder.configure({ codec: 'avc1.640033', width: W, height: H, framerate: FPS, bitrateMode: 'quantizer', hardwareAcceleration: 'prefer-hardware' });
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) {
+    const t0 = performance.now();
+    await drawFrame(i);
+    compositeMs += performance.now() - t0;
+    if (i % 5 === 0) refs3.push({ index: i, data: referenceSample() });
+    octx.drawImage(canvas, 0, 0);
+    const bitmap = oc.transferToImageBitmap();
+    const frame = new VideoFrame(bitmap, { timestamp: i * 40000, duration: 40000 });
+    encoder.encode(frame, { keyFrame: i === 0, quantizer });
+    frame.close();
+    bitmap.close();
+    if (encoder.encodeQueueSize > 8) await new Promise((resolve) => { waiters.push(resolve); });
+  }
+  await encoder.flush();
+  encoder.close();
+  const totalMs = performance.now() - start;
+  let decodedFrames = 0;
+  const psnrs = [];
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      const index = decodedFrames++;
+      if (index % 5 === 0 && refs3[index / 5]) {
+        smallCtx.drawImage(frame, 0, 0, SMALL_W, SMALL_H);
+        const got = smallCtx.getImageData(0, 0, SMALL_W, SMALL_H).data;
+        psnrs.push(psnrAgainst(refs3[index / 5].data, got).psnr);
+      }
+      frame.close();
+    },
+    error: (error) => fail(error),
+  });
+  decoder.configure({ codec: 'avc1.640033', width: W, height: H, hardwareAcceleration: 'no-preference', ...(avcDescription ? { description: avcDescription } : {}) });
+  for (const c of chunks) decoder.decode(new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }));
+  await decoder.flush();
+  decoder.close();
+  return {
+    frames,
+    quantizer,
+    perFrameMs: Number((totalMs / frames).toFixed(2)),
+    fps: Number((frames / (totalMs / 1000)).toFixed(1)),
+    compositeMs: Number(compositeMs.toFixed(1)),
+    avgBitrateMbps: Number(((encodedBytes * 8) / (frames / FPS) / 1e6).toFixed(2)),
+    decodedFrames,
+    avgPsnr: psnrs.length ? Number((psnrs.reduce((a, b) => a + b, 0) / psnrs.length).toFixed(2)) : null,
+    minPsnr: psnrs.length ? Number(Math.min(...psnrs).toFixed(2)) : null,
+    extrapolate7988FramesSeconds: Number(((totalMs / frames) * 7988 / 1000).toFixed(1)),
+  };
+}
+
+async function run() {
+  log('加载素材…');
+  const [bgImg, aImg, bImg] = await Promise.all([
+    loadImage(fileUrl('106  bg.png')),
+    loadImage(fileUrl('C106/C106 01.png')),
+    loadImage(fileUrl('GC_10_C106/GC_10_C106.0001.png')),
+  ]);
+  window.bg = bgImg; window.layerA = aImg; window.layerB = bImg;
+  log('素材: bg ' + bgImg.width + 'x' + bgImg.height + ', layerA ' + aImg.width + 'x' + aImg.height + ', layerB ' + bImg.width + 'x' + bImg.height);
+
+  const result = {
+    env: {
+      userAgent: navigator.userAgent,
+      hardwareConcurrency: navigator.hardwareConcurrency,
+      canvas: W + 'x' + H,
+      fps: FPS,
+      benchFrames: BENCH_FRAMES,
+    },
+  };
+
+  result.support = await checkSupport(W, H);
+  log('编码器支持: ' + result.support.filter((s) => s.supported).map((s) => s.label + '/' + s.hardwareAcceleration).join(', '));
+
+  log('合成基准…');
+  result.composite = await benchComposite(60);
+  log('合成: ' + result.composite.perFrameMs.toFixed(2) + ' ms/帧, ' + result.composite.fps.toFixed(1) + ' fps');
+
+  log('JPEG 参考（旧管线）…');
+  result.jpeg = await benchJpeg(JPEG_FRAMES);
+  log('JPEG: ' + result.jpeg.perFrameMs.toFixed(2) + ' ms/帧, 平均 ' + result.jpeg.avgJpegBytes + ' B');
+
+  log('WebCodecs 硬编（prefer-hardware, 40 Mbps）…');
+  result.encodeHardware = await benchEncode(BENCH_FRAMES, 'avc1.640033', 'prefer-hardware', 40_000_000);
+  log('硬编: ' + JSON.stringify(result.encodeHardware).slice(0, 300));
+
+  log('WebCodecs 硬编（prefer-hardware, 80 Mbps）…');
+  result.encodeHardware80 = await benchEncode(150, 'avc1.640033', 'prefer-hardware', 80_000_000);
+  log('硬编80: ' + JSON.stringify(result.encodeHardware80).slice(0, 300));
+
+  log('WebCodecs 软编（prefer-software, 40 Mbps）…');
+  result.encodeSoftware = await benchEncode(120, 'avc1.640033', 'prefer-software', 40_000_000);
+  log('软编: ' + JSON.stringify(result.encodeSoftware).slice(0, 300));
+
+  log('JPEG q0.92 画质参考…');
+  result.jpegRoundtrip = await benchJpegRoundtrip(10);
+  log('JPEG 画质上限: ' + JSON.stringify(result.jpegRoundtrip));
+
+  result.static18 = await benchStatic(10, 18);
+  log('静态帧上限: ' + JSON.stringify(result.static18));
+
+  result.flushEach = await benchFlushEach(20, 18);
+  log('每帧flush: ' + JSON.stringify(result.flushEach));
+
+  log('transferToImageBitmap + 队列背压…');
+  result.transfer18 = await benchTransfer(120, 18);
+  log('transfer: ' + JSON.stringify(result.transfer18));
+
+  log('WebCodecs 固定 QP（quantizer=18, 软件）…');
+  window.__pocHw = 'prefer-software';
+  result.quantizer18Sw = await benchEncodeQuantizer(120, 'avc1.640033', 18);
+  log('QP18软件: ' + JSON.stringify(result.quantizer18Sw));
+  log('WebCodecs 固定 QP（quantizer=18, 硬件）…');
+  window.__pocHw = 'prefer-hardware';
+  result.quantizer18 = await benchEncodeQuantizer(120, 'avc1.640033', 18);
+  log('QP18: ' + JSON.stringify(result.quantizer18));
+
+  log('WebCodecs 固定 QP（quantizer=23）…');
+  result.quantizer23 = await benchEncodeQuantizer(120, 'avc1.640033', 23);
+  log('QP23: ' + JSON.stringify(result.quantizer23));
+
+  result.finishedAt = new Date().toISOString();
+  ipcRenderer.send('poc:result', result);
+}
+
+window.addEventListener('error', (event) => fail(event.error || event.message));
+run().catch(fail);
+</script>
+</body>
+</html>
