@@ -18,6 +18,7 @@ import { setLocale } from './lib/i18n';
 import { useT } from './lib/i18n';
 import { translatePhrase } from './lib/i18n';
 import { canRedo, canUndo, selectedClip, useEditorStore } from './store/editorStore';
+import { useApplyPreset } from './lib/presets';
 import type { AppSettings, CropRect, FbxSource, ImageSource, KeyframeProperty, MayaBridgeStatus, MayaStatus, Project, ScanResult, Source } from './types';
 const tx = translatePhrase;
 import {
@@ -123,6 +124,14 @@ export default function App() {
     });
   };
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('load');
+  const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
+  useApplyPreset(appSettings, (values) => {
+    // 只应用「界面」相关且互斥的项；代理/导出等仍以设置页为准（阶段 2 再合并）。
+    setTimelineManual(values.timelineHeight === 'manual');
+    if (values.timelineHeight === 'manual') window.localStorage.setItem('p12.timelineManual', '1');
+    else window.localStorage.removeItem('p12.timelineManual');
+    setTrackHeight(values.trackHeight);
+  });
   const [busyText, setBusyText] = useState('');
   const [toast, setToast] = useState<{ text: string; type?: 'ok' | 'error' } | null>(null);
   const [recoverable, setRecoverable] = useState<{ savedAt: number; project: Project } | null>(null);
@@ -507,6 +516,7 @@ export default function App() {
   useEffect(() => {
     window.api?.getSettings().then((settings) => {
       const loaded = settings as AppSettings;
+      setAppSettings(loaded);
       if (loaded?.ui?.inspectorWidth) setInspectorWidth(clamp(loaded.ui.inspectorWidth, 240, 560));
       if (loaded?.ui?.scale) {
         const scale = clamp(loaded.ui.scale, 0.8, 1.5);
@@ -1310,6 +1320,7 @@ export default function App() {
           initialTab={settingsTab}
           onClose={() => setSettingsOpen(false)}
           onSaved={(settings) => {
+            setAppSettings(settings);
             if (settings.performance?.memoryCacheMB) compositor.setMemoryLimitMB(settings.performance.memoryCacheMB);
             setShowStats(!!settings.performance?.showStats);
             setProxyMode((settings.performance?.proxyMode as 'auto' | 'all' | 'off') || 'auto');

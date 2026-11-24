@@ -83,6 +83,7 @@ const DEFAULTS = {
     scale: 1,
     theme: 'dark',
     timeDisplay: 'frames',
+    preset: 'standard',
   },
 };
 

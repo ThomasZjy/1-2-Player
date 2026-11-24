@@ -3,6 +3,7 @@ import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus } from '../type
 import { setLocale, translatePhrase, useT } from '../lib/i18n';
 import { useEditorStore } from '../store/editorStore';
 import { DEFAULT_SHORTCUTS, SHORTCUT_DEFINITIONS, comboLabel, findShortcutConflict, listShortcutConflicts, normalizeCombo, type ShortcutAction } from '../lib/shortcuts';
+import { PRESET_OPTIONS, isPresetId } from '../lib/presets';
 const tx = translatePhrase;
 
 
@@ -510,6 +511,20 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     <option value="zh-CN">{tr('lang.zh')}</option>
                     <option value="en-US">{tr('lang.en')}</option>
                     <option value="ja-JP">{tr('lang.ja')}</option>
+                  </select>
+                </Row>
+                <Row label={tx('界面预设')} desc={tx('入门收起高级面板；专业开启四视口与手动时间线高度；自定义保留你手动改过的项。')}>
+                  <select
+                    value={isPresetId(settings.ui.preset) ? settings.ui.preset : 'standard'}
+                    onChange={(event) => {
+                      const preset = event.target.value;
+                      if (!isPresetId(preset)) return;
+                      patch('ui', { preset });
+                    }}
+                  >
+                    {PRESET_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>{option.name}</option>
+                    ))}
                   </select>
                 </Row>
                 <Row label={tr('settings.scale')} desc={tr('settings.scaleDesc')}>

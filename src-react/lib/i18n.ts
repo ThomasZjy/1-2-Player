@@ -758,6 +758,11 @@ const phrases: Record<string, { en: string; ja: string }> = {
   "默认全部属性；S 会按这里勾选的属性写入关键帧。": { en: "All properties by default; S keys only the checked ones.", ja: "既定は全プロパティ。S はここで選択した項目のみキーします。" },
   "撤销/重做与入出点暂未参与自定义。": { en: "Undo/redo and in/out points are not customizable yet.", ja: "元に戻す/やり直しとイン/アウト点は未カスタマイズ。" },
   "画面/时间线的鼠标操作不占用快捷键。": { en: "Mouse actions in the viewer/timeline do not consume shortcuts.", ja: "ビュー/タイムラインのマウス操作はショートカットを消費しません。" },
+  "界面预设": { en: "Interface preset", ja: "画面プリセット" },
+  "入门收起高级面板；专业开启四视口与手动时间线高度；自定义保留你手动改过的项。": {
+    en: "Basic hides advanced panels; Pro enables four viewports and manual timeline height; Custom keeps whatever you changed by hand.",
+    ja: "ベーシックは詳細パネルを隠し、プロは4ビューと手動タイムライン高さを有効にします。カスタムは手動変更を保持します。",
+  },
   "设置、会话、缓存和日志的根目录；权限不足时会自动退到可写目录。": { en: "Root for settings, sessions, cache and logs; falls back to a writable folder.", ja: "設定・セッション・キャッシュ・ログのルート。権限不足時は書き込み可能領域へ。" },
   "保存并测试连接": { en: "Save and test connection", ja: "保存して接続テスト" },
   "测试中…": { en: "Testing…", ja: "テスト中…" },
