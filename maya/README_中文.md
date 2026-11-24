@@ -8,7 +8,7 @@
 
 ```python
 import sys
-sys.path.append(r"D:\dsh-bin\playbacktool\maya")
+sys.path.append(r"<repo>\maya")
 import playbacktool_bridge
 playbacktool_bridge.start(17890)
 ```
@@ -56,7 +56,7 @@ commandPort 之外，播放器还会监听 JSON Lines 桥（默认 `127.0.0.1:17
 
 ```python
 import sys
-sys.path.append(r"D:\dsh-bin\playbacktool\maya")
+sys.path.append(r"<repo>\maya")
 import p12_bridge
 p12_bridge.start(port=17891)
 ```

@@ -5,7 +5,7 @@
 ## 运行
 
 ```bash
-cd D:/dsh-bin/playbacktool
+cd <repo>
 unset ELECTRON_RUN_AS_NODE          # DSH 注入的变量会让 electron 变成 node 模式
 # 临时把 runtime 的 app 指向本目录（弹窗/裸 exe 会优先加载 resources/app）
 powershell -NoProfile -Command "Rename-Item runtime\\resources\\app app.__bak; New-Item -ItemType Junction -Path runtime\\resources\\app -Target (Resolve-Path demo\\webcodecs-poc) | Out-Null"

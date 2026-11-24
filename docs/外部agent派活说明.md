@@ -8,7 +8,7 @@
 ## 一、通用前置（每条派活都粘这一段）
 
 ```
-你在 D:\dsh-bin\playbacktool 这个 Electron + React 项目里工作，只改我指定的文件。
+你在 <repo> 这个 Electron + React 项目里工作，只改我指定的文件。
 
 先读这两个文件，再动手：
 - docs/状态快照.md（当前版本、构建命令、热点文件、已知坑）
@@ -23,7 +23,7 @@
 6. 只改约定的文件，不顺手重构别的模块。
 
 本机环境：
-- Node 24 在 D:\tools\node，命令行里跑 pnpm 前要执行：
+- Node 24 在 <node-dir>，命令行里跑 pnpm 前要执行：
   export PATH="/d/tools/node:$PATH"
 - 校验三件套：
   pnpm typecheck   （必须 0 错）

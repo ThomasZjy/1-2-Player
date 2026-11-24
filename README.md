@@ -29,7 +29,7 @@
 
 ## 环境要求
 
-- Node.js 24 LTS 与 pnpm 11（本机：`D:\tools\node`，已加入用户 PATH，实测 node v24.22.3 / pnpm 11.28.5）。
+- Node.js 24 LTS 与 pnpm 11（本机：`<node-dir>`，已加入用户 PATH，实测 node v24.22.3 / pnpm 11.28.5）。
 - 依赖安装必须保留符号链接：不要用资源管理器/`robocopy` 复制 `node_modules`（会把 junction 解引用成实体拷贝，`vite build` 会报 `Cannot find package 'rolldown'`）。恢复工程后执行 `pnpm install --frozen-lockfile` 重建。
 
 ## 启动
@@ -131,7 +131,7 @@ Maya 端使用官方 `commandPort`，播放器只发送固定格式的 `set_fram
 
 ```python
 import sys
-sys.path.append(r"D:\dsh-bin\playbacktool\maya")
+sys.path.append(r"<repo>\maya")
 import playbacktool_bridge
 playbacktool_bridge.start(17890)
 ```
@@ -144,7 +144,7 @@ playbacktool_bridge.start(17890)
 
 ```python
 import sys
-sys.path.append(r"D:\dsh-bin\playbacktool\maya")
+sys.path.append(r"<repo>\maya")
 import p12_bridge
 p12_bridge.start(port=17891)
 ```

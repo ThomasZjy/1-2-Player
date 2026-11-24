@@ -1,7 +1,7 @@
 # 交接：换到 Win11 电脑继续 1-2-Player 工作
 
 > 生成时间：2026-11-21 18:25（Win10 机器）
-> 工作区：`D:\dsh-bin\playbacktool`（无 git 仓库）
+> 工作区：`<repo>`（无 git 仓库）
 > 当前成品：`dist\1-2-Player\1-2-Player.exe`，built_at 2026-11-21 17:56:27，renderer `index-Cw8NI2GS.js`，约 503 MB
 
 ## 1. 当前进度（已完成并打包）
@@ -46,7 +46,7 @@ robocopy D:\\dsh-bin\\playbacktool\\dist E:\\backup\\playbacktool\\dist /E
 
 ## 4. 新机恢复步骤（Win11）
 
-1. 把备份放回工作区，例如 `D:\dsh-bin\playbacktool`。
+1. 把备份放回工作区，例如 `<repo>`。
 2. 确认 Node/pnpm。DSH 运行时通常在：
    `C:\Users\<用户名>\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe`
    与 `...\pnpm\bin\pnpm.mjs`；不在 PATH 时用：
@@ -66,7 +66,7 @@ robocopy D:\\dsh-bin\\playbacktool\\dist E:\\backup\\playbacktool\\dist /E
    ```
 4. 打包（PowerShell 5.1 注意执行策略与 BOM）：
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'D:\dsh-bin\playbacktool\pack-1-2-Player.ps1'
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File '<repo>\pack-1-2-Player.ps1'
    ```
    `pack-1-2-Player.ps1` 必须是 UTF-8 **带 BOM**，否则 PS 5.1 按 ANSI 解析中文会报 `Unexpected token`。
 5. 启动成品：`dist\1-2-Player\1-2-Player.exe`。首次启动若日志出现 `[userData] not writable ...` 并回退 `.user-data`，说明 exe 完整性级别过低；打包脚本已对 exe/dll 设 Medium，正常复制不要递归设 Low 完整性标签（这是 Win10 那次的坑）。
@@ -97,10 +97,10 @@ robocopy D:\\dsh-bin\\playbacktool\\dist E:\\backup\\playbacktool\\dist /E
 - [ ] 先向用户复述“帧表勾选修法 + P1b 顺序”，确认后再改代码
 
 ## 追加：打包时的 Low 完整性限制（2026-11-21 新机实测）
-新机工作区 `D:\dsh-bin\playbacktool` 带 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)`，直接打包到 `dist\1-2-Player` 会让 exe 继承 Low，应用以 Low 运行后无法写 `%APPDATA%\1-2-Player`，会回退到 exe 旁 `.user-data`。当前账号没有 SeRelabelPrivilege，无法用 `icacls /setintegritylevel M` 提升。
+新机工作区 `<repo>` 带 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)`，直接打包到 `dist\1-2-Player` 会让 exe 继承 Low，应用以 Low 运行后无法写 `%APPDATA%\1-2-Player`，会回退到 exe 旁 `.user-data`。当前账号没有 SeRelabelPrivilege，无法用 `icacls /setintegritylevel M` 提升。
 
 绕过方式（已验证）：
-1. 打包到同盘、非 Low 的暂存目录：`powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\dsh-bin\playbacktool\pack-1-2-Player.ps1' -AbsTarget 'D:\p12-dist\1-2-Player'`；
+1. 打包到同盘、非 Low 的暂存目录：`powershell -NoProfile -ExecutionPolicy Bypass -File '<repo>\pack-1-2-Player.ps1' -AbsTarget 'D:\p12-dist\1-2-Player'`；
 2. 删除旧 `dist\1-2-Player`，同盘 `mv` 暂存目录到 `dist\1-2-Player`（同卷重命名保留 Medium 标签）；
 3. 用 `icacls ... | Select-String Mandatory` 确认 exe 无 Low 标签，再启动验证 `%APPDATA%\1-2-Player`。
 

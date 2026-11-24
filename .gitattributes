@@ -1,0 +1,23 @@
+# 换行：Windows 脚本保持 CRLF，shell 保持 LF
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sh  text eol=lf
+
+# 二进制（不要做换行/文本差异处理）
+*.exe binary
+*.dll binary
+*.7z binary
+*.zip binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.psd binary
+*.fbx binary
+*.mp4 binary
+*.mov binary
+*.wav binary
+*.mp3 binary
+*.ttc binary

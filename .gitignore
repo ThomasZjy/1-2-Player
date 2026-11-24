@@ -1,4 +1,5 @@
 node_modules/
+.user-data/
 dist/
 dist-react/
 runtime/
