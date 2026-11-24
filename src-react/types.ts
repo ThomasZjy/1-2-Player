@@ -499,6 +499,8 @@ export interface AppSettings {
     timeDisplay?: 'frames' | 'timecode';
     /** 界面预设（方案 4）：入门 / 标准 / 专业 / 自定义。 */
     preset?: 'basic' | 'standard' | 'pro' | 'custom';
+    timelineManual?: boolean;
+    trackHeight?: number;
   };
 }
 

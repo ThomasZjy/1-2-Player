@@ -116,6 +116,7 @@ interface EditorState {
   setSourceAlignment: (sourceId: string, alignment: AlignmentMode) => void;
   addClip: (sourceId: string, trackId?: string, start?: number, range?: { duration: number; inFrame: number }) => string | null;
   removeSource: (sourceId: string) => boolean;
+  cleanupUnusedSources: () => number;
   removeClip: (clipId: string) => void;
   selectClip: (clipId: string | null, options?: { additive?: boolean; toggle?: boolean }) => void;
   setSelectedClips: (clipIds: string[]) => void;
@@ -627,6 +628,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     setTrackHeight: (height) => {
       const next = Math.max(32, Math.min(110, Math.round(Number(height) || 56)));
       window.localStorage.setItem('p12.trackHeight', String(next));
+      void window.api?.updateSettings({ ui: { trackHeight: next } });
       set({ trackHeight: next });
     },
     resetTrackHeights: () => {
@@ -1126,6 +1128,15 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         selectedTrackId: targetId,
       });
       return clip.id;
+    },
+    cleanupUnusedSources: () => {
+      const project = get().project;
+      const used = new Set<string>();
+      for (const track of project.tracks) for (const clip of track.clips) used.add(clip.sourceId);
+      const unused = project.sources.filter((source) => !used.has(source.id));
+      if (!unused.length) return 0;
+      mutate(`清理未使用素材（${unused.length}）`, (current) => ({ ...current, sources: current.sources.filter((source) => used.has(source.id)) }));
+      return unused.length;
     },
     removeSource: (sourceId) => {
       const project = get().project;

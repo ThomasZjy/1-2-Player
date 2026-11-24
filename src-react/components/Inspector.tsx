@@ -113,6 +113,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const updateSource = useEditorStore((state) => state.updateSource);
   const addClip = useEditorStore((state) => state.addClip);
   const removeSource = useEditorStore((state) => state.removeSource);
+  const cleanupUnusedSources = useEditorStore((state) => state.cleanupUnusedSources);
   const setHolds = useEditorStore((state) => state.setHolds);
   const setHoldsBulk = useEditorStore((state) => state.setHoldsBulk);
   const setClipOpacity = useEditorStore((state) => state.setClipOpacity);
@@ -491,7 +492,21 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
       {tab === 'project' && (
         <>
       <section>
-        <h2>{tx('素材')}</h2>
+        <h2 className="section-head">
+          <span>{tx('素材')}</span>
+          {project.sources.some((item) => !usedSourceIds.has(item.id)) && (
+            <button
+              className="mini-btn"
+              title={tx('移除所有没有片段引用的素材（不影响磁盘上的文件）')}
+              onClick={() => {
+                const count = project.sources.filter((item) => !usedSourceIds.has(item.id)).length;
+                if (window.confirm(`${tx('确定从媒体池移除')} ${count} ${tx('个未入轨素材？')}`)) cleanupUnusedSources();
+              }}
+            >
+              {tx('清理未入轨')}
+            </button>
+          )}
+        </h2>
         {project.sources.length === 0 && <p className="muted small">{tx('还没有素材。使用顶部“导入”或直接拖入文件。')}</p>}
         <div className="source-list">
           {project.sources.map((item) => (

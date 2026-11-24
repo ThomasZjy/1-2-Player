@@ -577,6 +577,13 @@ export default function App() {
       compositor.setBackground(loaded?.export?.background);
       setLocale(loaded?.language);
       if (loaded?.shortcuts) setShortcuts({ ...DEFAULT_SHORTCUTS, ...loaded.shortcuts });
+      if (typeof loaded?.ui?.timelineHeight === 'number' && loaded.ui.timelineHeight > 0) {
+        setTimelineHeight(clamp(loaded.ui.timelineHeight, 160, 800));
+      }
+      if (loaded?.ui?.timelineManual) setTimelineManual(true);
+      if (typeof loaded?.ui?.trackHeight === 'number' && loaded.ui.trackHeight > 0) {
+        useEditorStore.getState().setTrackHeight(loaded.ui.trackHeight);
+      }
       if (loaded?.playback?.seekStepSeconds) setSeekStepSeconds(loaded.playback.seekStepSeconds);
       if (loaded?.playback?.doubleClickSeekSeconds) setDoubleClickSeekSeconds(loaded.playback.doubleClickSeekSeconds);
       if (loaded?.keyframes) {
@@ -1191,6 +1198,7 @@ export default function App() {
       window.removeEventListener('pointerup', up);
       window.localStorage.setItem('p12.timelineHeight', String(current));
       window.localStorage.setItem('p12.timelineManual', '1');
+      void window.api?.updateSettings({ ui: { timelineHeight: current, timelineManual: true } });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
