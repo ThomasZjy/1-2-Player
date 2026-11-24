@@ -208,6 +208,15 @@ pnpm build:react
 - 代理为播放优化（1920 长边 WebP）；导出始终读原图。
 - FFmpeg 为 GPL full build，包含 `libx264`；个人使用无碍，分发前请阅读 [resources/ffmpeg/README.txt](resources/ffmpeg/README.txt)。
 
+## 许可与源码
+
+本程序以 **GNU 通用公共许可证第 3 版（GPLv3）** 发布，完整文本见仓库根 `LICENSE`，
+版权与第三方组件声明见 `NOTICE` 与 `THIRD-PARTY.md`。
+
+- 随每个发布版本提供对应源码 tag（见 `CHANGELOG.md` 与发布说明），二进制与源码一一对应。
+- 内置 FFmpeg 为 GPLv3 构建（gyan.dev full build），以独立进程调用，源码获取方式见 `NOTICE`。
+- 若无法访问源码，可联系发布者索取，7 天内提供对应版本源码归档。
+
 ## 下一阶段
 
 - **P1b**：已完成（含音频波形/混音、翻译覆盖）。

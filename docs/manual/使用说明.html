@@ -193,21 +193,25 @@
   <li>内置 FFmpeg 未包含 AV1 硬编（受显卡代际限制）。</li>
 </ul>
 
-<h2>12. 免责声明与许可</h2>
+<h2>12. 许可与免责声明</h2>
 <div class="box warn">
-  <p><b>免责声明：</b>本软件为公司内部测试版本，按「现状」提供，可能存在缺陷、崩溃或结果偏差。使用者应在测试环境中使用，并自行保留原始素材与工程备份；因使用本软件造成的素材损坏、交付延误或其他损失，开发者不承担赔偿责任。禁止将本软件、说明文档或界面截图对外发布、转售、出租或用于商业交付。</p>
+  <p><b>许可：</b>本软件以 <b>GNU 通用公共许可证第 3 版（GPLv3）</b> 开源发布。你可以自由使用、修改、再分发本软件，但须保留许可与版权声明，且衍生作品同样以 GPLv3 发布。完整文本见程序目录下的 <span class="kbd">LICENSE</span>，版权与第三方声明见 <span class="kbd">NOTICE</span>、<span class="kbd">THIRD-PARTY.md</span>。</p>
+  <p><b>源码获取：</b>每个发布版本都对应同名源码 tag（见 <span class="kbd">CHANGELOG.md</span>），程序目录内附 <span class="kbd">源码获取.txt</span> 写明方式；若无法访问仓库，可联系发布者索取，7 天内提供对应版本源码归档。</p>
+  <p><b>免责声明：</b>本软件按「现状」提供，不附带任何明示或暗示的担保，可能存在缺陷、崩溃或结果偏差。请自行保留原始素材与工程备份；因使用本软件造成的素材损坏、交付延误或其他损失，作者不承担赔偿责任。</p>
+  <p><b>使用范围：</b>本构建面向公司内部测试，不要把它当作唯一交付手段，也不要对外转售或用于客户交付；正式对外分发以开源发布页的版本为准。</p>
 </div>
 <ul>
-  <li><b>Electron / Chromium</b>：MIT / BSD 类许可，允许内部使用与分发；随包保留 <span class="kbd">LICENSES.chromium.html</span>。</li>
-  <li><b>内置 FFmpeg 6.1.1</b>：GPLv3 构建（gyan.dev），本程序通过独立进程调用，未链接其代码。按 GPLv3 要求，随包提供许可文本与源码获取方式：<br />
+  <li><b>Electron / Chromium</b>：MIT / BSD 类许可；随包保留 <span class="kbd">LICENSE.electron.txt</span>、<span class="kbd">LICENSES.chromium.html</span>。</li>
+  <li><b>内置 FFmpeg 6.1.1</b>：GPLv3 构建（gyan.dev full build），通过独立进程调用，未链接进本程序代码；按 GPLv3 要求随包提供许可文本与源码获取方式：<br />
     <span class="kbd">https://www.gyan.dev/ffmpeg/builds/</span> ｜ <span class="kbd">https://ffmpeg.org/download.html</span></li>
+  <li><b>其他第三方库</b>：React、three.js、zustand、ag-psd、fast-png 等均为 MIT 许可，清单见 <span class="kbd">THIRD-PARTY.md</span>。</li>
   <li><b>数据</b>：软件不采集、不上传任何素材、画面或使用统计；所有处理均在本机完成。</li>
 </ul>
 
 <h2>13. 版本记录</h2>
-  <tr><td>1.2.3-beta.4</td><td>播放：串播顺序窗口（拖拽排序）、上一段/下一段快捷键、跨段音频预载</td></tr>
 <table>
   <tr><th style="width:18%">版本</th><th>内容</th></tr>
+  <tr><td>1.2.3-beta.4</td><td>播放：串播顺序窗口（拖拽排序）、上一段/下一段快捷键、跨段音频预载</td></tr>
   <tr><td>1.2.3-beta.2</td><td>说明补充：安装包指纹核对步骤、内测 QQ 群信息</td></tr>
   <tr><td>1.2.3-beta.1</td><td>内测首发：导出质量面板、WebCodecs 硬编管线、格式转换智能直通与图片格式互转、Maya 双向同步、FBX 预览、画笔标注可拖动、诊断包与使用说明</td></tr>
   <tr><td>1.2.2</td><td>流式导出、直通快路径、实时多画面、转码器</td></tr>

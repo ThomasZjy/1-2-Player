@@ -89,10 +89,11 @@ export function resolvePreset(settings: AppSettings | null): UiPreset {
  */
 export function useApplyPreset(
   settings: AppSettings | null,
-  apply: (values: PresetValues, surface: PresetSurface) => void,
+  apply: (values: PresetValues, surface: PresetSurface, previous?: PresetValues) => void,
 ) {
   const preset = useMemo(() => resolvePreset(settings), [settings?.ui?.preset]);
   const applied = useRef<PresetId | null>(null);
+  const lastValues = useRef<PresetValues | null>(null);
   useEffect(() => {
     if (!settings) return;
     if (preset.id === 'custom') {
@@ -102,11 +103,14 @@ export function useApplyPreset(
     // 首次载入不覆盖用户手动设置；只有真正「切档」时才应用。
     if (applied.current === null) {
       applied.current = preset.id;
+      lastValues.current = preset.values;
       return;
     }
     if (applied.current === preset.id) return;
     applied.current = preset.id;
-    apply(preset.values, preset.surface);
+    const previous = lastValues.current || undefined;
+    lastValues.current = preset.values;
+    apply(preset.values, preset.surface, previous);
   }, [preset.id, settings?.ui?.preset]);
   return preset;
 }

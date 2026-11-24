@@ -125,12 +125,28 @@ export default function App() {
   };
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('load');
   const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
-  useApplyPreset(appSettings, (values) => {
-    // 只应用「界面」相关且互斥的项；代理/导出等仍以设置页为准（阶段 2 再合并）。
+  useApplyPreset(appSettings, (values, _surface, previous) => {
+    // 界面项直接应用；与 main 设置耦合的三项只在「用户没改过」时覆盖
+    // （当前值等于上一档的值，视为沿用预设），避免冲掉用户显式选择。
     setTimelineManual(values.timelineHeight === 'manual');
     if (values.timelineHeight === 'manual') window.localStorage.setItem('p12.timelineManual', '1');
     else window.localStorage.removeItem('p12.timelineManual');
     setTrackHeight(values.trackHeight);
+    const untouched = (current: unknown, previousValue: unknown) =>
+      !current || (previousValue != null && current === previousValue);
+    const proxy = appSettings?.performance?.proxyMode;
+    if (untouched(proxy, previous?.proxyPolicy)) {
+      setProxyMode(values.proxyPolicy);
+      void window.api?.updateSettings({ performance: { proxyMode: values.proxyPolicy } }).catch(() => undefined);
+    }
+    const pipeline = appSettings?.export?.pipeline;
+    if (untouched(pipeline, previous?.exportPipeline)) {
+      void window.api?.updateSettings({ export: { pipeline: values.exportPipeline } }).catch(() => undefined);
+    }
+    const hold = appSettings?.import?.defaultHold;
+    if (untouched(hold, previous?.defaultHold)) {
+      void window.api?.updateSettings({ import: { defaultHold: values.defaultHold } }).catch(() => undefined);
+    }
   });
   const [busyText, setBusyText] = useState('');
   const [toast, setToast] = useState<{ text: string; type?: 'ok' | 'error' } | null>(null);

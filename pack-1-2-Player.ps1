@@ -148,6 +148,31 @@ if (Test-Path -LiteralPath $licenseTxt) { Copy-Item -LiteralPath $licenseTxt -De
 $changeLog = Join-Path $root "CHANGELOG.md"
 if (Test-Path -LiteralPath $changeLog) { Copy-Item -LiteralPath $changeLog -Destination (Join-Path $target "CHANGELOG.md") -Force }
 
+foreach ($doc in @("LICENSE", "NOTICE", "THIRD-PARTY.md")) {
+  $src = Join-Path $root $doc
+  if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $target $doc) -Force }
+}
+
+$pkgVersion = (Get-Content -LiteralPath (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version
+$headCommit = ""
+try { $headCommit = (git -C $root rev-parse --short HEAD) } catch { $headCommit = "" }
+$sourceLines = @(
+  "1-2-Player $pkgVersion 源码获取说明",
+  "",
+  "本程序以 GPLv3 发布，完整源码随每个发布版本提供。",
+  "",
+  "对应源码版本：tag v$pkgVersion" + $(if ($headCommit) { "（提交 $headCommit）" } else { "" }),
+  "获取方式一：向发布者索取开源源码仓库地址，检出同名 tag 即为本包源码。",
+  "获取方式二：若无法访问仓库，联系发布者，我们会在 7 天内提供该版本的源码归档。",
+  "",
+  "内置 FFmpeg 为 gyan.dev 的 ffmpeg 6.1.1 full build（GPLv3），源码见：",
+  "  https://ffmpeg.org/download.html",
+  "  https://www.gyan.dev/ffmpeg/builds/",
+  "",
+  "第三方组件清单见 THIRD-PARTY.md，许可文本见 LICENSE 与 NOTICE。"
+)
+[System.IO.File]::WriteAllLines((Join-Path $target "源码获取.txt"), $sourceLines, (New-Object System.Text.UTF8Encoding($false)))
+
 Write-Host "[8/8] 创建快捷方式与使用说明"
 $ws = New-Object -ComObject WScript.Shell
 $link = $ws.CreateShortcut((Join-Path $target "1-2-Player.lnk"))
