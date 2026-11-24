@@ -76,6 +76,8 @@ declare global {
       getAppInfo(): Promise<AppInfo>;
       openPath(path: string): Promise<boolean>;
       showItemInFolder(path: string): Promise<boolean>;
+      saveProject(project: unknown): Promise<{ canceled: boolean; filePath?: string }>;
+      openProject(): Promise<{ canceled: boolean; filePath?: string; project?: unknown; missing?: { name: string; path: string }[] }>;
       createDiagnostics(payload?: { projectSummary?: unknown; display?: unknown }): Promise<{ path: string; bytes: number }>;
       openUserGuide(): Promise<{ opened: string | null }>;
       chooseMovPath(defaultName: string): Promise<string | null>;

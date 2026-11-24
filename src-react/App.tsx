@@ -188,6 +188,35 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
+  const saveProjectFile = useCallback(async () => {
+    const state = useEditorStore.getState();
+    try {
+      const result = await window.api?.saveProject(state.project);
+      if (!result) return;
+      if (!result.canceled) notify(`${tx('工程已保存')}：${result.filePath || ''}`, 'ok');
+    } catch (error) {
+      notify(`${tx('保存工程失败')}：${error instanceof Error ? error.message : String(error)}`, 'error');
+    }
+  }, [notify, tx]);
+
+  const openProjectFile = useCallback(async () => {
+    try {
+      const result = await window.api?.openProject();
+      if (!result) return;
+      if (result.canceled || !result.project) return;
+      useEditorStore.getState().setProject(result.project as Project);
+      const missing = result.missing || [];
+      if (missing.length) {
+        const names = missing.slice(0, 3).map((item) => item.name).join('、');
+        notify(`${tx('工程已打开')}：${missing.length} 个素材未找到（${names}${missing.length > 3 ? ' 等' : ''}），可重新导入后替换`, 'error');
+      } else {
+        notify(`${tx('工程已打开')}：${result.filePath || ''}`, 'ok');
+      }
+    } catch (error) {
+      notify(`${tx('打开工程失败')}：${error instanceof Error ? error.message : String(error)}`, 'error');
+    }
+  }, [notify, tx]);
+
   const toggleTimeline = () => {
     setWorkspace('custom');
     window.localStorage.setItem('p12.workspace', 'custom');
@@ -1197,6 +1226,8 @@ export default function App() {
           {busyText && <span className="muted small">{tx(busyText)}</span>}
           <button className="mini-btn" title={tx("撤销 Ctrl+Z")} disabled={!undoable} onClick={undo}>↶</button>
           <button className="mini-btn" title={tx("重做 Ctrl+Shift+Z")} disabled={!redoable} onClick={redo}>↷</button>
+          <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>{tx('打开工程')}</button>
+          <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>{tx('保存工程')}</button>
           <button
             className={`maya-badge ${mayaConnected ? 'connected' : mayaStatus.state}`}
             title={tx(`Maya 同步设置 · commandPort ${mayaStatus.state === 'connected' ? '已连接' : '未连接'} · 双向桥 ${(mayaBridge.clients || 0) > 0 ? `${mayaBridge.clients} 个连接` : mayaBridge.state === 'listening' ? '监听中' : '未启用'}`)}

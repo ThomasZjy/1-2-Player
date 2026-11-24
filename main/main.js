@@ -18,6 +18,7 @@ const p1 = require('./p1');
 const transcoder = require('./transcoder');
 const logger = require('./logger');
 const diagnostics = require('./diagnostics');
+const projectStore = require('./project');
 const plugins = require('./plugins');
 const { MayaClient } = require('./maya');
 const { MayaBridge } = require('./mayaBridge');
@@ -1107,6 +1108,10 @@ function registerIpc() {
     }
     return info;
   });
+
+  ipcMain.handle('app:saveProject', async (_event, project) => projectStore.save(project));
+
+  ipcMain.handle('app:openProject', async () => projectStore.open());
 
   ipcMain.handle('app:createDiagnostics', async (_event, payload) => {
     const result = await diagnostics.create(payload || {});
