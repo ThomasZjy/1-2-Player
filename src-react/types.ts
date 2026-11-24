@@ -267,6 +267,9 @@ export interface Project {
   markers?: Marker[];
   /** 画面画笔标注：矢量坐标（0–1 归一化），按帧区间显示。 */
   annotations?: Annotation[];
+  /** 串播队列（片段 id 顺序）与开关：只影响播放，不写进导出。 */
+  playQueue?: string[];
+  queueEnabled?: boolean;
 }
 
 export interface PsdLayerInput {

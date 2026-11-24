@@ -1028,10 +1028,29 @@ export default function App() {
       }
       if (videos.length) {
         setBusyText('正在读取视频…');
-        for (const video of videos) {
-          const source = await window.api.p1.importVideo(video) as Source;
+        if (videos.length === 1) {
+          const source = await window.api.p1.importVideo(videos[0]) as Source;
           addSource(source);
           addClip(source.id);
+        } else {
+          // 方式 B：一次拖入多个视频时，按文件名排序后顺序追加到同一条视频轨，
+          // 而不是每个都落在播放头、各占一条轨。单个文件仍走原有规则。
+          const baseName = (path: string) => path.split(/[\\/]/).pop() || path;
+          const ordered = [...videos].sort((a, b) => baseName(a).localeCompare(baseName(b), 'zh-CN', { numeric: true }));
+          let trackId: string | undefined;
+          let cursor = 0;
+          for (const video of ordered) {
+            const source = await window.api.p1.importVideo(video) as Source;
+            addSource(source);
+            const clipId = addClip(source.id, trackId, cursor);
+            if (!clipId) continue;
+            const created = useEditorStore.getState().project.tracks
+              .flatMap((track) => track.clips.map((clip) => ({ track, clip })))
+              .find((item) => item.clip.id === clipId);
+            if (!created) continue;
+            trackId = created.track.id;
+            cursor = created.clip.start + created.clip.duration;
+          }
         }
         setShowTimeline(true);
         notify(`已导入 ${videos.length} 个视频`, 'ok');

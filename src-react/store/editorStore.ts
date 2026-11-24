@@ -187,6 +187,17 @@ function clampCrop(crop: CropRect): CropRect {
   return { left, top, right, bottom };
 }
 
+/** 从旧版本 localStorage 读取串播队列（工程里没有时兜底）。 */
+function storedQueue(): string[] {
+  try {
+    const raw = window.localStorage.getItem('p12.playQueue');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /** 兼容旧会话：补齐 clip.crop / transform / keyframes、source.alignment 等字段。 */
 export function normalizeProject(project: Project): Project {
   const crop = clampCrop(project.crop || zeroCrop());
@@ -529,7 +540,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   };
 
   const restore = (target: Project, selectedId: string | null) => {
-    const project = clampFrameFor(normalizeProject(target));
+    const current = get();
+    const project = clampFrameFor(normalizeProject({ ...target, playQueue: current.playQueue, queueEnabled: current.queueEnabled }));
     const exists = !!selectedId && project.tracks.some((track) => track.clips.some((clip) => clip.id === selectedId));
     const nextSelected = exists ? selectedId : null;
     set({ project, selectedClipId: nextSelected, selectedClipIds: nextSelected ? [nextSelected] : [], playing: false });
@@ -563,21 +575,16 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     clipboard: null,
     clipboardCut: false,
     loopPlayback: false,
-    playQueue: (() => {
-      try {
-        const raw = window.localStorage.getItem('p12.playQueue');
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
-      } catch {
-        return [];
-      }
-    })(),
+    playQueue: storedQueue(),
     queueEnabled: window.localStorage.getItem('p12.queueEnabled') === '1',
     history: emptyHistory(),
     setProject: (project) => {
       const normalized = clampFrameFor(normalizeProject(project));
+      const queue = Array.isArray(normalized.playQueue) ? normalized.playQueue : storedQueue();
       set({
-        project: normalized,
+        project: { ...normalized, playQueue: queue, queueEnabled: !!normalized.queueEnabled },
+        playQueue: queue,
+        queueEnabled: !!normalized.queueEnabled,
         selectedClipId: null,
         selectedTrackId: normalized.tracks.find((track) => track.type === 'video')?.id || 'video-1',
         playing: false,
@@ -906,12 +913,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     setPlayQueue: (clipIds) => {
       const next = clipIds.filter((id) => typeof id === 'string');
       window.localStorage.setItem('p12.playQueue', JSON.stringify(next));
-      set({ playQueue: next });
+      set((state) => ({ playQueue: next, project: { ...state.project, playQueue: next } }));
     },
     toggleQueueEnabled: () => set((state) => {
       const next = !state.queueEnabled;
       window.localStorage.setItem('p12.queueEnabled', next ? '1' : '0');
-      return { queueEnabled: next };
+      return { queueEnabled: next, project: { ...state.project, queueEnabled: next } };
     }),
     stepImage: (direction) => {
       const state = get();

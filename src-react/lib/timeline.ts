@@ -117,6 +117,8 @@ export function defaultProject(name = '未命名序列'): Project {
     viewports: [null, null, null, null],
     viewportTransforms: [0, 1, 2, 3].map(() => ({ zoom: 1, panX: 0, panY: 0 })),
     markers: [],
+    playQueue: [],
+    queueEnabled: false,
   };
 }
 
