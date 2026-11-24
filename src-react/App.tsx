@@ -5,6 +5,7 @@ import Inspector from './components/Inspector';
 import ImportDialog from './components/ImportDialog';
 import ExportDialog from './components/ExportDialog';
 import SettingsDialog from './components/SettingsDialog';
+import QueueDialog, { collectQueueItems, timelineOrder } from './components/QueueDialog';
 import { Compositor } from './lib/compositor';
 import { exportTimeline } from './lib/exporter';
 import { timelineDuration } from './lib/timeline';
@@ -58,6 +59,16 @@ function storedNumber(key: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
+/** 串播：按队列顺序把片段转成播放区间（只影响播放层，不改时间线数据）。 */
+function buildPlaySegments(project: Project, playQueue: string[]) {
+  const items = collectQueueItems(project);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const ids = playQueue.length ? playQueue : timelineOrder(items).map((item) => item.id);
+  return ids
+    .map((id) => byId.get(id))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .map((item) => ({ start: item.start, end: item.end }));
+}
 export default function App() {
   const tr = useT();
   const tx = translatePhrase;
@@ -98,6 +109,7 @@ export default function App() {
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [exporting, setExporting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
   const [singleImageHold, setSingleImageHold] = useState(48);
   const [annotationDuration, setAnnotationDuration] = useState(1);
   const importPsdRef = useRef<(filePath?: string) => void>(() => {});
@@ -272,20 +284,61 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [project, sessionLoaded, recoverable]);
 
-  // 项目帧率 × 播放速度时钟；正放/倒放共用。
+  // 项目帧率 × 播放速度时钟；正放/倒放共用。开启串播时按队列逐段接续（只改播放层，不动时间线）。
   useEffect(() => {
     if (!playing) return;
-    const startTime = performance.now();
-    const startFrame = useEditorStore.getState().project.currentFrame;
+    let anchorTime = performance.now();
+    let anchorFrame = useEditorStore.getState().project.currentFrame;
+    let segmentIndex: number | null = null;
     let raf = 0;
     let lastFrame = -1;
     const tick = (now: number) => {
       const state = useEditorStore.getState();
-      const duration = Math.max(1, timelineDuration(state.project.tracks));
-      const delta = (now - startTime) / 1000 * state.project.fpsValue * state.playbackRate;
       const reverse = state.playDirection === 'reverse';
-      let raw = reverse ? startFrame - delta : startFrame + delta;
-      if (state.loopPlayback) {
+      const duration = Math.max(1, timelineDuration(state.project.tracks));
+      const delta = (now - anchorTime) / 1000 * state.project.fpsValue * state.playbackRate;
+      const segments = state.queueEnabled ? buildPlaySegments(state.project, state.playQueue) : [];
+      let raw = reverse ? anchorFrame - delta : anchorFrame + delta;
+      const jumpTo = (frame: number) => {
+        anchorTime = now;
+        anchorFrame = frame;
+        raw = frame;
+      };
+
+      if (segments.length) {
+        if (segmentIndex === null || segmentIndex >= segments.length) {
+          const found = segments.findIndex((segment) => anchorFrame >= segment.start && anchorFrame < segment.end);
+          segmentIndex = found >= 0 ? found : 0;
+          const first = segments[segmentIndex];
+          if (anchorFrame < first.start || anchorFrame >= first.end) {
+            jumpTo(reverse ? Math.max(0, first.end - 1) : first.start);
+          }
+        }
+        let guard = 0;
+        while (guard++ < 64) {
+          const segment = segments[segmentIndex];
+          if (!reverse && raw < segment.end) break;
+          if (reverse && raw >= segment.start) break;
+          if (!reverse) {
+            const next = segments[segmentIndex + 1];
+            if (next) { segmentIndex += 1; jumpTo(next.start); continue; }
+            if (state.loopPlayback) { segmentIndex = 0; jumpTo(segments[0].start); continue; }
+            setCurrentFrame(Math.max(0, segment.end - 1));
+            setPlaying(false);
+            return;
+          }
+          const prev = segments[segmentIndex - 1];
+          if (prev) { segmentIndex -= 1; jumpTo(Math.max(0, prev.end - 1)); continue; }
+          if (state.loopPlayback) {
+            segmentIndex = segments.length - 1;
+            jumpTo(Math.max(0, segments[segmentIndex].end - 1));
+            continue;
+          }
+          setCurrentFrame(segments[0].start);
+          setPlaying(false);
+          return;
+        }
+      } else if (state.loopPlayback) {
         const range = state.project.exportRange;
         const from = range ? range.start : 0;
         const to = range ? range.end : duration;
@@ -297,6 +350,7 @@ export default function App() {
         setPlaying(false);
         return;
       }
+
       const frame = Math.floor(raw);
       if (frame !== lastFrame) {
         lastFrame = frame;
@@ -1120,6 +1174,7 @@ export default function App() {
           >
             {tr('app.inspector')}
           </button>
+          <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('串播：按自定义顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('串播')}</button>
           <div className="import-menu-wrap">
             <button className="mini-btn" onClick={() => setImportMenu((current) => !current)} disabled={!!busyText}>
               {tr('app.import')}
@@ -1207,6 +1262,7 @@ export default function App() {
       )}
 
       {scan && <ImportDialog scan={scan} onClose={() => setScan(null)} onImported={onImportedSource} />}
+      {queueOpen && <QueueDialog onClose={() => setQueueOpen(false)} />}
       {exporting && <ExportDialog project={project} compositor={compositor} onClose={() => setExporting(false)} />}
       {settingsOpen && (
         <SettingsDialog mayaBridge={mayaBridge}

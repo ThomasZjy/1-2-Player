@@ -103,6 +103,11 @@ interface EditorState {
   nestClips: (clipIds: string[], name?: string) => string | null;
   loopPlayback: boolean;
   toggleLoop: () => void;
+  /** 串播队列：按播放顺序排列的片段 id；为空时按时间线位置自动排列。 */
+  playQueue: string[];
+  queueEnabled: boolean;
+  setPlayQueue: (clipIds: string[]) => void;
+  toggleQueueEnabled: () => void;
   stepImage: (direction: number) => void;
   setFps: (fps: string) => void;
   addSource: (source: Source) => void;
@@ -558,6 +563,16 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     clipboard: null,
     clipboardCut: false,
     loopPlayback: false,
+    playQueue: (() => {
+      try {
+        const raw = window.localStorage.getItem('p12.playQueue');
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+      } catch {
+        return [];
+      }
+    })(),
+    queueEnabled: window.localStorage.getItem('p12.queueEnabled') === '1',
     history: emptyHistory(),
     setProject: (project) => {
       const normalized = clampFrameFor(normalizeProject(project));
@@ -888,6 +903,16 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       return sequenceClipId;
     },
     toggleLoop: () => set((state) => ({ loopPlayback: !state.loopPlayback })),
+    setPlayQueue: (clipIds) => {
+      const next = clipIds.filter((id) => typeof id === 'string');
+      window.localStorage.setItem('p12.playQueue', JSON.stringify(next));
+      set({ playQueue: next });
+    },
+    toggleQueueEnabled: () => set((state) => {
+      const next = !state.queueEnabled;
+      window.localStorage.setItem('p12.queueEnabled', next ? '1' : '0');
+      return { queueEnabled: next };
+    }),
     stepImage: (direction) => {
       const state = get();
       const frame = state.project.currentFrame;

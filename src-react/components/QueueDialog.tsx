@@ -1,0 +1,165 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { Project } from '../types';
+import { useEditorStore } from '../store/editorStore';
+import { useT } from '../lib/i18n';
+
+export type QueueItem = {
+  id: string;
+  name: string;
+  trackName: string;
+  start: number;
+  end: number;
+  trackIndex: number;
+};
+
+/** 把工程里所有可用片段摊平成串播候选（保持轨道顺序，用于「按时间线重排」）。 */
+export function collectQueueItems(project: Project): QueueItem[] {
+  const items: QueueItem[] = [];
+  project.tracks.forEach((track, trackIndex) => {
+    track.clips.forEach((clip) => {
+      if (clip.disabled) return;
+      items.push({
+        id: clip.id,
+        name: clip.name,
+        trackName: track.name,
+        start: clip.start,
+        end: clip.start + clip.duration,
+        trackIndex,
+      });
+    });
+  });
+  return items;
+}
+
+/** 时间线顺序：先按起点，再按轨道顺序。 */
+export function timelineOrder(items: QueueItem[]): QueueItem[] {
+  return [...items].sort((a, b) => a.start - b.start || a.trackIndex - b.trackIndex);
+}
+
+type Props = { onClose: () => void };
+
+export default function QueueDialog({ onClose }: Props) {
+  const t = useT();
+  const project = useEditorStore((state) => state.project);
+  const playQueue = useEditorStore((state) => state.playQueue);
+  const queueEnabled = useEditorStore((state) => state.queueEnabled);
+  const setPlayQueue = useEditorStore((state) => state.setPlayQueue);
+  const toggleQueueEnabled = useEditorStore((state) => state.toggleQueueEnabled);
+  const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
+  const setCurrentFrame = useEditorStore((state) => state.setCurrentFrame);
+  const setPlaying = useEditorStore((state) => state.setPlaying);
+
+  const allItems = useMemo(() => collectQueueItems(project), [project]);
+  const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
+  const [tick, setTick] = useState(0);
+
+  // 队列里只保留仍然存在的片段；为空时用时间线顺序兜底展示。
+  const ordered = useMemo(() => {
+    const kept = playQueue.map((id) => byId.get(id)).filter((item): item is QueueItem => Boolean(item));
+    return kept.length ? kept : timelineOrder(allItems);
+  }, [playQueue, byId, allItems, tick]);
+
+  const missing = allItems.filter((item) => !playQueue.includes(item.id));
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const apply = (items: QueueItem[]) => {
+    setPlayQueue(items.map((item) => item.id));
+    setTick((value) => value + 1);
+  };
+
+  const move = (index: number, offset: number) => {
+    const next = [...ordered];
+    const target = index + offset;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    apply(next);
+  };
+
+  const remove = (index: number) => {
+    apply(ordered.filter((_, i) => i !== index));
+  };
+
+  const resetTimeline = () => apply(timelineOrder(allItems));
+
+  const appendSelected = () => {
+    const picked = allItems.filter((item) => selectedClipIds.includes(item.id));
+    if (!picked.length) return;
+    const next = [...ordered];
+    picked.forEach((item) => {
+      if (!next.some((exist) => exist.id === item.id)) next.push(item);
+    });
+    apply(next);
+  };
+
+  const appendMissing = () => apply([...ordered, ...missing]);
+
+  const play = () => {
+    const first = ordered[0];
+    if (!first) return;
+    setCurrentFrame(first.start);
+    setPlaying(true);
+    onClose();
+  };
+
+  const fps = project.fpsValue || 24;
+
+  return (
+    <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="modal queue-modal" role="dialog" aria-label={t('串播顺序')}>
+        <header className="modal-header">
+          <span>{t('串播')}</span>
+          <button className="mini-btn" onClick={onClose} title={t('关闭')}>×</button>
+        </header>
+        <div className="modal-body queue-body">
+          <label className="queue-toggle">
+            <input type="checkbox" checked={queueEnabled} onChange={() => toggleQueueEnabled()} />
+            <span>{t('启用串播（按下面的顺序逐段播放，不改动时间线）')}</span>
+          </label>
+          <p className="queue-hint">
+            {t('只影响播放顺序：播完一段自动跳到下一段；关闭后按时间线正常播放。')}
+          </p>
+          {ordered.length === 0 ? (
+            <p className="queue-empty">{t('工程里还没有片段，先在时间线放几段再回来。')}</p>
+          ) : (
+            <ol className="queue-list">
+              {ordered.map((item, index) => (
+                <li key={item.id} className="queue-item">
+                  <span className="queue-index">{index + 1}</span>
+                  <span className="queue-name" title={item.name}>{item.name}</span>
+                  <span className="queue-meta">
+                    {item.trackName} · {(item.start + 1)}–{item.end} 帧 · {(item.end - item.start) / fps}s
+                  </span>
+                  <span className="queue-actions">
+                    <button className="mini-btn" title={t('上移')} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
+                    <button className="mini-btn" title={t('下移')} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}>↓</button>
+                    <button className="mini-btn" title={t('移出队列')} onClick={() => remove(index)}>✕</button>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {missing.length > 0 && (
+            <p className="queue-hint">
+              {t(`还有 ${missing.length} 个片段不在队列里`)}
+              <button className="link-btn" onClick={appendMissing}>{t('全部追加到末尾')}</button>
+            </p>
+          )}
+        </div>
+        <footer className="modal-footer queue-footer">
+          <button className="ghost-btn" onClick={appendSelected} disabled={!selectedClipIds.length}>{t('加入选中片段')}</button>
+          <button className="ghost-btn" onClick={resetTimeline}>{t('按时间线重排')}</button>
+          <span className="spacer" />
+          <button className="ghost-btn" onClick={onClose}>{t('关闭')}</button>
+          <button className="primary-btn" onClick={play} disabled={!ordered.length}>{t('从第一段播放')}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
