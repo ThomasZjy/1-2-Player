@@ -1226,8 +1226,8 @@ export default function App() {
           {busyText && <span className="muted small">{tx(busyText)}</span>}
           <button className="mini-btn" title={tx("撤销 Ctrl+Z")} disabled={!undoable} onClick={undo}>↶</button>
           <button className="mini-btn" title={tx("重做 Ctrl+Shift+Z")} disabled={!redoable} onClick={redo}>↷</button>
-          <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>{tx('打开工程')}</button>
-          <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>{tx('保存工程')}</button>
+          <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>{tx('打开')}</button>
+          <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>{tx('保存')}</button>
           <button
             className={`maya-badge ${mayaConnected ? 'connected' : mayaStatus.state}`}
             title={tx(`Maya 同步设置 · commandPort ${mayaStatus.state === 'connected' ? '已连接' : '未连接'} · 双向桥 ${(mayaBridge.clients || 0) > 0 ? `${mayaBridge.clients} 个连接` : mayaBridge.state === 'listening' ? '监听中' : '未启用'}`)}
