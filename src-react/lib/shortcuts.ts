@@ -16,30 +16,39 @@ export type ShortcutAction =
   | 'segmentPrev'
   | 'segmentNext';
 
+export type ShortcutScope = 'playback' | 'edit' | 'segment';
+
+export const SHORTCUT_SCOPES: { id: ShortcutScope; label: string; desc: string }[] = [
+  { id: 'playback', label: '播放控制', desc: '任何时候可用，输入框里不触发。' },
+  { id: 'edit', label: '剪辑操作', desc: '需要时间线有选中片段时生效。' },
+  { id: 'segment', label: '串播跳段', desc: '仅在「串播」开启时生效。' },
+];
+
 export interface ShortcutDefinition {
   id: ShortcutAction;
   label: string;
   defaultKey: string;
   hint: string;
+  scope: ShortcutScope;
 }
 
 export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
-  { id: 'playPause', label: '播放 / 暂停', defaultKey: 'Space', hint: 'K 也可暂停' },
-  { id: 'framePrev', label: '上一帧', defaultKey: 'ArrowLeft', hint: '长按连续步进' },
-  { id: 'frameNext', label: '下一帧', defaultKey: 'ArrowRight', hint: '长按连续步进' },
-  { id: 'secondPrev', label: '后退 1 秒', defaultKey: 'Shift+ArrowLeft', hint: '步长可在设置调整' },
-  { id: 'secondNext', label: '前进 1 秒', defaultKey: 'Shift+ArrowRight', hint: '步长可在设置调整' },
-  { id: 'jumpStart', label: '跳到序列头', defaultKey: 'Home', hint: '配合 End 到序列尾' },
-  { id: 'jumpEnd', label: '跳到序列尾', defaultKey: 'End', hint: '' },
-  { id: 'reverse', label: '倒放 / 倒放加速', defaultKey: 'J', hint: '图片序列完整支持；视频逐帧降级' },
-  { id: 'forward', label: '正放 / 正放加速', defaultKey: 'L', hint: '连续按可 1× / 2× / 4×' },
-  { id: 'pause', label: '暂停', defaultKey: 'K', hint: 'J/K/L 中的 K' },
-  { id: 'mute', label: '静音切换', defaultKey: 'M', hint: '与音量滑杆联动' },
-  { id: 'keyframe', label: 'K 关键帧', defaultKey: 'S', hint: '按设置中的 K 帧属性写入' },
-  { id: 'split', label: '分割片段', defaultKey: 'Ctrl+B', hint: '原 S 改为 K 帧' },
-  { id: 'deleteClip', label: '删除片段', defaultKey: 'Delete', hint: '' },
-  { id: 'segmentPrev', label: '上一段（串播）', defaultKey: 'Alt+ArrowLeft', hint: '跳到上一段的起点' },
-  { id: 'segmentNext', label: '下一段（串播）', defaultKey: 'Alt+ArrowRight', hint: '跳到下一段的起点' },
+  { id: 'playPause', label: '播放 / 暂停', defaultKey: 'Space', hint: 'K 也可暂停', scope: 'playback' },
+  { id: 'framePrev', label: '上一帧', defaultKey: 'ArrowLeft', hint: '长按连续步进', scope: 'playback' },
+  { id: 'frameNext', label: '下一帧', defaultKey: 'ArrowRight', hint: '长按连续步进', scope: 'playback' },
+  { id: 'secondPrev', label: '后退 1 秒', defaultKey: 'Shift+ArrowLeft', hint: '步长可在设置调整', scope: 'playback' },
+  { id: 'secondNext', label: '前进 1 秒', defaultKey: 'Shift+ArrowRight', hint: '步长可在设置调整', scope: 'playback' },
+  { id: 'jumpStart', label: '跳到序列头', defaultKey: 'Home', hint: '配合 End 到序列尾', scope: 'playback' },
+  { id: 'jumpEnd', label: '跳到序列尾', defaultKey: 'End', hint: '', scope: 'playback' },
+  { id: 'reverse', label: '倒放 / 倒放加速', defaultKey: 'J', hint: '图片序列完整支持；视频逐帧降级', scope: 'playback' },
+  { id: 'forward', label: '正放 / 正放加速', defaultKey: 'L', hint: '连续按可 1× / 2× / 4×', scope: 'playback' },
+  { id: 'pause', label: '暂停', defaultKey: 'K', hint: 'J/K/L 中的 K', scope: 'playback' },
+  { id: 'mute', label: '静音切换', defaultKey: 'M', hint: '与音量滑杆联动', scope: 'playback' },
+  { id: 'keyframe', label: 'K 关键帧', defaultKey: 'S', hint: '按设置中的 K 帧属性写入', scope: 'edit' },
+  { id: 'split', label: '分割片段', defaultKey: 'Ctrl+B', hint: '原 S 改为 K 帧', scope: 'edit' },
+  { id: 'deleteClip', label: '删除片段', defaultKey: 'Delete', hint: '', scope: 'edit' },
+  { id: 'segmentPrev', label: '上一段（串播）', defaultKey: 'Alt+ArrowLeft', hint: '跳到上一段的起点', scope: 'segment' },
+  { id: 'segmentNext', label: '下一段（串播）', defaultKey: 'Alt+ArrowRight', hint: '跳到下一段的起点', scope: 'segment' },
 ];
 
 export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = SHORTCUT_DEFINITIONS.reduce(
@@ -112,4 +121,11 @@ export function listShortcutConflicts(shortcuts: Partial<Record<ShortcutAction, 
   return [...map.entries()]
     .filter(([, actions]) => actions.length > 1)
     .map(([combo, actions]) => ({ combo, actions }));
+}
+
+/** 按作用域分组，供设置页归类展示。 */
+export function shortcutsByScope(): Record<ShortcutScope, ShortcutDefinition[]> {
+  const grouped: Record<ShortcutScope, ShortcutDefinition[]> = { playback: [], edit: [], segment: [] };
+  for (const definition of SHORTCUT_DEFINITIONS) grouped[definition.scope].push(definition);
+  return grouped;
 }

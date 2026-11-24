@@ -112,6 +112,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const addSource = useEditorStore((state) => state.addSource);
   const updateSource = useEditorStore((state) => state.updateSource);
   const addClip = useEditorStore((state) => state.addClip);
+  const removeSource = useEditorStore((state) => state.removeSource);
   const setHolds = useEditorStore((state) => state.setHolds);
   const setHoldsBulk = useEditorStore((state) => state.setHoldsBulk);
   const setClipOpacity = useEditorStore((state) => state.setClipOpacity);
@@ -177,6 +178,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   }, [tab]);
   const [diagnostic, setDiagnostic] = useState<{ message: string; code?: string | null; stderr?: string; args?: string[] | null; logPath?: string; log?: string } | null>(null);
   const source = selected ? project.sources.find((item) => item.id === selected.sourceId) : undefined;
+  const usedSourceIds = new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceId)));
   const fbxSource = selected?.type === 'fbx' && source?.type === 'fbx' ? source : null;
   const crop = cropSize(project);
   const montageDef = project.montage ? MONTAGE_PRESETS.find((item) => item.value === project.montage?.preset) : null;
@@ -532,13 +534,24 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
                   </div>
                 )}
               </div>
-              <button
-                className="mini-btn"
-                title={tx("自动找到空轨并加入，必要时新增轨道")}
-                onClick={() => addClip(item.id)}
-              >
-                +
-              </button>
+              <div className="source-buttons">
+                <button
+                  className="mini-btn"
+                  title={tx("自动找到空轨并加入，必要时新增轨道")}
+                  onClick={() => addClip(item.id)}
+                >
+                  +
+                </button>
+                <button
+                  className="mini-btn"
+                  disabled={usedSourceIds.has(item.id)}
+                  title={usedSourceIds.has(item.id) ? tx("该素材仍被片段引用，先从时间线移除片段再移除素材") : tx("从媒体池移除（不影响已导出的文件）")}
+                  onClick={() => removeSource(item.id)}
+                >
+                  ✕
+                </button>
+                {!usedSourceIds.has(item.id) && <span className="muted small">{tx("未入轨")}</span>}
+              </div>
             </div>
           ))}
         </div>

@@ -115,6 +115,7 @@ interface EditorState {
   updateSource: (sourceId: string, patch: Partial<Source>) => void;
   setSourceAlignment: (sourceId: string, alignment: AlignmentMode) => void;
   addClip: (sourceId: string, trackId?: string, start?: number, range?: { duration: number; inFrame: number }) => string | null;
+  removeSource: (sourceId: string) => boolean;
   removeClip: (clipId: string) => void;
   selectClip: (clipId: string | null, options?: { additive?: boolean; toggle?: boolean }) => void;
   setSelectedClips: (clipIds: string[]) => void;
@@ -350,16 +351,15 @@ function updateTracks(project: Project, updater: (tracks: Track[]) => Track[]): 
   return { ...project, tracks: updater(project.tracks) };
 }
 
-/** 删除片段/轨道后级联清理：没有片段引用的素材、指向已删除片段的视口槽位。 */
+/** 删除片段/轨道后清理指向已删除片段的视口槽位。
+ *  素材（媒体池）刻意保留：没有片段引用也留着，方便之后重新拖回时间线。 */
 function cleanupOrphans(project: Project): Project {
-  const used = new Set<string>();
   const clipIds = new Set<string>();
   for (const track of project.tracks) {
-    for (const clip of track.clips) { used.add(clip.sourceId); clipIds.add(clip.id); }
+    for (const clip of track.clips) { clipIds.add(clip.id); }
   }
   return {
     ...project,
-    sources: project.sources.filter((source) => used.has(source.id)),
     viewports: [0, 1, 2, 3].map((index) => {
       const id = project.viewports?.[index] || null;
       return id && clipIds.has(id) ? id : null;
@@ -1126,6 +1126,13 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         selectedTrackId: targetId,
       });
       return clip.id;
+    },
+    removeSource: (sourceId) => {
+      const project = get().project;
+      const used = project.tracks.some((track) => track.clips.some((clip) => clip.sourceId === sourceId));
+      if (used) return false;
+      mutate('移除素材', (current) => ({ ...current, sources: current.sources.filter((source) => source.id !== sourceId) }));
+      return true;
     },
     removeClip: (clipId) => {
       if (!findClip(get().project, clipId)) return;

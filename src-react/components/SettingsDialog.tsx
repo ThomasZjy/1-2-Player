@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus } from '../types';
 import { setLocale, translatePhrase, useT } from '../lib/i18n';
 import { useEditorStore } from '../store/editorStore';
-import { DEFAULT_SHORTCUTS, SHORTCUT_DEFINITIONS, comboLabel, findShortcutConflict, listShortcutConflicts, normalizeCombo, type ShortcutAction } from '../lib/shortcuts';
+import { DEFAULT_SHORTCUTS, SHORTCUT_DEFINITIONS, SHORTCUT_SCOPES, comboLabel, findShortcutConflict, listShortcutConflicts, normalizeCombo, shortcutsByScope, type ShortcutAction } from '../lib/shortcuts';
 import { PRESET_OPTIONS, isPresetId } from '../lib/presets';
 const tx = translatePhrase;
 
@@ -448,7 +448,10 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                   ) : null;
                 })()}
                 {shortcutWarning && <p className="shortcut-warning">{shortcutWarning}</p>}
-                {SHORTCUT_DEFINITIONS.map((definition) => (
+                {SHORTCUT_SCOPES.map((scope) => (
+                  <div key={scope.id} className="shortcut-group">
+                    <p className="section-desc">{tx(scope.label)} · {tx(scope.desc)}</p>
+                {shortcutsByScope()[scope.id].map((definition) => (
                   <Row key={definition.id} label={tx(definition.label)} desc={tx(definition.hint)}>
                     <button
                       className={`shortcut-capture${capturing === definition.id ? ' capturing' : ''}`}
@@ -479,6 +482,8 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                       {capturing === definition.id ? tx('按下新快捷键…') : tx(comboLabel(settings.shortcuts?.[definition.id] || ''))}
                     </button>
                   </Row>
+                ))}
+                  </div>
                 ))}
                 <Row label={tx("S 键 K 帧属性")} desc={tx("默认全部属性；S 会按这里勾选的属性写入关键帧。")}>
                   <label className="check-row"><input type="checkbox" checked={settings.keyframes?.opacity !== false} onChange={(event) => patch('keyframes', { opacity: event.target.checked })} /><span>{tx("不透明度")}</span></label>

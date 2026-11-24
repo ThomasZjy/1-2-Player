@@ -772,6 +772,7 @@ export default function App() {
           break;
         }
         case 'segmentPrev': {
+          if (!state.queueEnabled) break;
           event.preventDefault();
           const prevSegments = buildPlaySegments(state.project, state.playQueue);
           if (prevSegments.length) {
@@ -783,6 +784,7 @@ export default function App() {
           break;
         }
         case 'segmentNext': {
+          if (!state.queueEnabled) break;
           event.preventDefault();
           const nextSegments = buildPlaySegments(state.project, state.playQueue);
           if (nextSegments.length) {
