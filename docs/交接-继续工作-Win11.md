@@ -37,9 +37,9 @@
 推荐命令（在 Win10 上执行，目标换成移动硬盘/网络盘）：
 
 ```powershell
-robocopy D:\\dsh-bin\\playbacktool E:\\backup\\playbacktool /E /XD node_modules dist dist-react tmp .git /XF pack-last.log /R:1 /W:1
+robocopy <repo> <backup-dir> /E /XD node_modules dist dist-react tmp .git /XF pack-last.log /R:1 /W:1
 # 想把成品一起带走：
-robocopy D:\\dsh-bin\\playbacktool\\dist E:\\backup\\playbacktool\\dist /E
+robocopy <repo>\\dist <backup-dir>\\dist /E
 ```
 
 如果只走网络、想压小：至少保留 `main shared src-react renderer dist-react package.json pnpm-lock.yaml vite.config.mts tsconfig.json assets resources runtime testdata demo tests docs README.md 需求文档.md pack-1-2-Player.ps1`。
