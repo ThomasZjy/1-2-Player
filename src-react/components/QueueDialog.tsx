@@ -52,6 +52,7 @@ export default function QueueDialog({ onClose }: Props) {
   const allItems = useMemo(() => collectQueueItems(project), [project]);
   const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   const [tick, setTick] = useState(0);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   // 队列里只保留仍然存在的片段；为空时用时间线顺序兜底展示。
   const ordered = useMemo(() => {
@@ -130,7 +131,22 @@ export default function QueueDialog({ onClose }: Props) {
           ) : (
             <ol className="queue-list">
               {ordered.map((item, index) => (
-                <li key={item.id} className="queue-item">
+                <li
+                  key={item.id}
+                  className={`queue-item${dragIndex === index ? ' dragging' : ''}`}
+                  draggable
+                  onDragStart={() => setDragIndex(index)}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={() => {
+                    if (dragIndex === null || dragIndex === index) return;
+                    const next = [...ordered];
+                    const [moved] = next.splice(dragIndex, 1);
+                    next.splice(index, 0, moved);
+                    setDragIndex(null);
+                    apply(next);
+                  }}
+                  onDragEnd={() => setDragIndex(null)}
+                >
                   <span className="queue-index">{index + 1}</span>
                   <span className="queue-name" title={item.name}>{item.name}</span>
                   <span className="queue-meta">

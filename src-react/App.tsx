@@ -716,6 +716,28 @@ export default function App() {
           if (clip) splitClip(clip.id, state.project.currentFrame);
           break;
         }
+        case 'segmentPrev': {
+          event.preventDefault();
+          const prevSegments = buildPlaySegments(state.project, state.playQueue);
+          if (prevSegments.length) {
+            const frame = state.project.currentFrame;
+            const target = [...prevSegments].reverse().find((segment) => segment.start < frame) || prevSegments[0];
+            state.setPlaying(false);
+            state.setCurrentFrame(target.start);
+          }
+          break;
+        }
+        case 'segmentNext': {
+          event.preventDefault();
+          const nextSegments = buildPlaySegments(state.project, state.playQueue);
+          if (nextSegments.length) {
+            const frame = state.project.currentFrame;
+            const target = nextSegments.find((segment) => segment.start > frame) || nextSegments[nextSegments.length - 1];
+            state.setPlaying(false);
+            state.setCurrentFrame(target.start);
+          }
+          break;
+        }
         case 'deleteClip':
           event.preventDefault();
           {

@@ -988,3 +988,5 @@ input:focus, select:focus { border-color: var(--accent); }
 .ghost-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .ghost-btn:disabled { opacity: .45; }
 .link-btn { margin-left: 8px; border: 0; background: transparent; color: var(--accent); font-size: 11px; text-decoration: underline; }
+.queue-item { cursor: grab; }
+.queue-item.dragging { opacity: .5; border-color: var(--accent); }

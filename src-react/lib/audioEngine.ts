@@ -137,6 +137,20 @@ export class AudioEngine {
         }
       }
     }
+    // 串播/跳转时提前把「即将开始」的音频片段挂上 preload，避免切段瞬间的空档。
+    if (playing) {
+      const fps = Math.max(1, project.fpsValue || 24);
+      const lookahead = frame + Math.round(fps * 1.5);
+      for (const track of project.tracks) {
+        if (track.type !== 'audio' || track.muted) continue;
+        for (const clip of track.clips) {
+          if (clip.type !== 'audio' || clip.disabled) continue;
+          if (clip.start <= frame || clip.start > lookahead) continue;
+          const source = project.sources.find((item) => item.id === clip.sourceId);
+          if (source && source.type === 'audio') this.ensure(clip, source);
+        }
+      }
+    }
     for (const [clipId, entry] of this.entries) {
       if (!active.has(clipId)) {
         if (!entry.element.paused) entry.element.pause();
