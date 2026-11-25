@@ -1029,3 +1029,30 @@ input:focus, select:focus { border-color: var(--accent); }
 .link-btn { margin-left: var(--sp-3); border: 0; background: transparent; color: var(--accent); font-size: var(--fs-xs); text-decoration: underline; }
 .queue-item { cursor: grab; }
 .queue-item.dragging { opacity: .5; border-color: var(--accent); }
+
+/* ---- 对话框统一：圆角/留白/标题层级（设置、导出、格式转换） ---- */
+.settings-modal, .export-modal, .queue-modal, .transcoder-card {
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.settings-modal .modal-head, .export-modal .modal-head, .queue-modal .modal-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.settings-modal .modal-body, .export-modal .modal-body, .queue-modal .modal-body {
+  padding: 14px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.settings-modal .modal-foot, .export-modal .modal-foot, .queue-modal .modal-foot {
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--line-soft);
+}
+.settings-modal label, .export-modal label { font-size: var(--fs-sm); color: var(--text-2); }
+.settings-modal input, .settings-modal select, .export-modal input, .export-modal select {
+  border-radius: 6px;
+}
