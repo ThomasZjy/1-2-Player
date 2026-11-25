@@ -581,7 +581,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     history: emptyHistory(),
     setProject: (project) => {
       const normalized = clampFrameFor(normalizeProject(project));
-      const queue = Array.isArray(normalized.playQueue) ? normalized.playQueue : storedQueue();
+      const liveClipIds = new Set(normalized.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+      const queue = (Array.isArray(normalized.playQueue) ? normalized.playQueue : storedQueue()).filter((id) => liveClipIds.has(id));
       set({
         project: { ...normalized, playQueue: queue, queueEnabled: !!normalized.queueEnabled },
         playQueue: queue,

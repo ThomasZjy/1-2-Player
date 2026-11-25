@@ -205,6 +205,8 @@ input:focus, select:focus { border-color: var(--accent); }
 .viewer-icon { font-size: 48px; color: var(--accent); opacity: .8; }
 .viewer-empty h1 { font-size: 21px; margin: 8px 0; }
 .viewer-empty p { color: var(--muted); margin: 4px 0; }
+.queue-hud { color: var(--accent); font-variant-numeric: tabular-nums; }
+
 .viewer-hud {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between;
   gap: 12px; padding: 8px 14px; background: linear-gradient(transparent, rgba(0, 0, 0, .75));

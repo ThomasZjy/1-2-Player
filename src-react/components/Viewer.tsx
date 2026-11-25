@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Compositor } from '../lib/compositor';
 import { AudioEngine } from '../lib/audioEngine';
@@ -233,6 +233,26 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const viewRef = useRef({ zoom: 1, panX: 0, panY: 0 });
   const panRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
+  const playQueue = useEditorStore((state) => state.playQueue);
+  const queueEnabled = useEditorStore((state) => state.queueEnabled);
+  const queueInfo = useMemo(() => {
+    if (!queueEnabled) return null;
+    const clips = project.tracks.flatMap((track) =>
+      track.clips.filter((clip) => !clip.disabled).map((clip) => ({ id: clip.id, name: clip.name, start: clip.start, end: clip.start + clip.duration })),
+    );
+    if (!clips.length) return null;
+    const byId = new Map(clips.map((clip) => [clip.id, clip]));
+    const queued = playQueue.filter((id) => byId.has(id));
+    const ids = queued.length ? queued : [...clips].sort((a, b) => a.start - b.start).map((clip) => clip.id);
+    if (!ids.length) return null;
+    const frame = project.currentFrame;
+    const index = ids.findIndex((id) => {
+      const clip = byId.get(id);
+      return Boolean(clip) && frame >= clip!.start && frame < clip!.end;
+    });
+    const current = index >= 0 ? byId.get(ids[index]) : undefined;
+    return { index: index + 1, total: ids.length, name: current?.name || '' };
+  }, [project, playQueue, queueEnabled]);
   const rangeStart = project.exportRange ? project.exportRange.start + 1 : 0;
   const rangeEnd = project.exportRange ? project.exportRange.end : 0;
   const crop = cropSize(project);
@@ -894,6 +914,12 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         {clipCropEditing && <div className="crop-hint clip">{tr('viewer.clipCropHint')}</div>}
 
         <div className="viewer-hud">
+          {queueInfo && (
+            <span className="queue-hud" data-queue-segment={`${queueInfo.index}/${queueInfo.total}`}>
+              {tx('串播')} {queueInfo.index > 0 ? `${queueInfo.index}/${queueInfo.total}` : `–/${queueInfo.total}`}
+              {queueInfo.name ? ` · ${queueInfo.name}` : ''}
+            </span>
+          )}
           <span>{tx(`第 ${project.currentFrame + 1} / ${total} 帧`)} · {formatTimecode(project.currentFrame, project.fpsValue)} / {formatTimecode(total, project.fpsValue)}</span>
           <span>{project.width}×{project.height} · {project.fps} fps · {tx(`${project.tracks.filter((track) => track.clips.length).length} 条轨`)}{crop.width !== project.width || crop.height !== project.height ? ` · ${tx(`输出 ${crop.width}×${crop.height}`)}` : ''}</span>
           <span className="speed-hud">{tx(playDirection === 'reverse' && playing ? '倒放' : playing ? '播放' : '暂停')} · {playbackRate.toFixed(2)}×</span>

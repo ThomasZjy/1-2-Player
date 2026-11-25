@@ -64,11 +64,13 @@ function storedNumber(key: string, fallback: number): number {
 function buildPlaySegments(project: Project, playQueue: string[]) {
   const items = collectQueueItems(project);
   const byId = new Map(items.map((item) => [item.id, item]));
-  const ids = playQueue.length ? playQueue : timelineOrder(items).map((item) => item.id);
+  // 队列里可能残留上一个工程的片段 id：只保留仍然存在的，全部失效时退回时间线顺序。
+  const queued = playQueue.filter((id) => byId.has(id));
+  const ids = queued.length ? queued : timelineOrder(items).map((item) => item.id);
   return ids
     .map((id) => byId.get(id))
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
-    .map((item) => ({ start: item.start, end: item.end }));
+    .map((item) => ({ id: item.id, name: item.name, start: item.start, end: item.end }));
 }
 export default function App() {
   const tr = useT();
