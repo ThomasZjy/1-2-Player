@@ -82,6 +82,9 @@ declare global {
       showItemInFolder(path: string): Promise<boolean>;
       saveProject(project: unknown): Promise<{ canceled: boolean; filePath?: string }>;
       openProject(): Promise<{ canceled: boolean; filePath?: string; project?: unknown; missing?: { name: string; path: string }[] }>;
+  seqOpen(payload: { source: string; startSec: number; count: number; fps: number; quality?: number; width?: number; height?: number }): Promise<{ id: string } | null>;
+  seqNext(id: string): Promise<ArrayBuffer | null>;
+  seqClose(id: string): Promise<boolean>;
       createDiagnostics(payload?: { projectSummary?: unknown; display?: unknown }): Promise<{ path: string; bytes: number }>;
       openUserGuide(): Promise<{ opened: string | null }>;
       chooseMovPath(defaultName: string): Promise<string | null>;

@@ -18,6 +18,7 @@ const p1 = require('./p1');
 const transcoder = require('./transcoder');
 const logger = require('./logger');
 const diagnostics = require('./diagnostics');
+const { SequentialFrameSource } = require('./seqFrames');
 const projectStore = require('./project');
 const plugins = require('./plugins');
 const { MayaClient } = require('./maya');
@@ -1147,7 +1148,42 @@ function registerIpc() {
 
   ipcMain.handle('app:openProject', async () => projectStore.open());
 
-  ipcMain.handle('app:createDiagnostics', async (_event, payload) => {
+  const seqSources = new Map();
+let seqSourceSeq = 0;
+
+ipcMain.handle('p1:seqOpen', async (_event, payload) => {
+  const id = `seq-${++seqSourceSeq}`;
+  const ffmpegPath = ffmpeg.ffmpegPath();
+  const source = new SequentialFrameSource({
+    ffmpeg: ffmpegPath,
+    source: payload?.source,
+    startSec: payload?.startSec,
+    count: payload?.count,
+    fps: payload?.fps,
+    quality: payload?.quality ?? 3,
+    width: payload?.width,
+    height: payload?.height,
+  }).start();
+  seqSources.set(id, source);
+  logger.info('export.seq.open', { id, startSec: payload?.startSec, count: payload?.count, fps: payload?.fps });
+  return { id };
+});
+
+ipcMain.handle('p1:seqNext', async (_event, id) => {
+  const source = seqSources.get(id);
+  if (!source) return null;
+  const jpeg = await source.next();
+  if (!jpeg) { seqSources.delete(id); source.close(); return null; }
+  return jpeg;
+});
+
+ipcMain.handle('p1:seqClose', async (_event, id) => {
+  const source = seqSources.get(id);
+  if (source) { source.close(); seqSources.delete(id); }
+  return true;
+});
+
+ipcMain.handle('app:createDiagnostics', async (_event, payload) => {
     const result = await diagnostics.create(payload || {});
     logger.info('app.diagnostics', { bytes: result.bytes });
     return result;
