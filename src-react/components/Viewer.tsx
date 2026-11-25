@@ -179,9 +179,12 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     const palette = paletteRef.current?.getBoundingClientRect();
     const width = palette?.width || 360;
     const height = palette?.height || 140;
-    const maxLeft = Math.max(4, window.innerWidth - width - 4);
-    const maxTop = Math.max(4, window.innerHeight - height - 4);
-    return { left: Math.max(4, Math.min(Math.round(left), maxLeft)), top: Math.max(4, Math.min(Math.round(top), maxTop)) };
+    // 允许拖出窗口边界（用户希望当独立小窗用），只保留一部分在屏幕内
+    const minLeft = 4 - width + 48;
+    const minTop = 4 - height + 32;
+    const maxLeft = window.innerWidth - 48;
+    const maxTop = window.innerHeight - 32;
+    return { left: Math.max(minLeft, Math.min(Math.round(left), maxLeft)), top: Math.max(minTop, Math.min(Math.round(top), maxTop)) };
   };
 
   const startPaintDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
