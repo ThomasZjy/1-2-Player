@@ -19,6 +19,8 @@
   --warn: #d08a3c;
   --danger: #c95d5d;
   --overlay: rgba(0, 0, 0, .55);
+  --chip-bg: rgba(20, 23, 28, .78);
+  --chip-line: rgba(48, 54, 65, .8);
 
   /* 语义色 */
   --viewer-bg: #0b0c0f;
@@ -61,7 +63,9 @@
   --clip-video-text: #c6e5f4;
   --clip-audio: #1d3b32;
   --clip-audio-text: #c9f0dc;
-  --overlay: rgba(9, 24, 33, .62);
+  --overlay: rgba(9, 24, 33, .62);
+  --chip-bg: rgba(14, 32, 43, .82);
+  --chip-line: rgba(61, 85, 102, .9);
   --scroll-thumb: #476274;
 }
 :root[data-theme="light"] {
@@ -87,7 +91,9 @@
   --clip-video-text: #27424f;
   --clip-audio: #dff0e7;
   --clip-audio-text: #22513c;
-  --overlay: rgba(255, 255, 255, .72);
+  --overlay: rgba(255, 255, 255, .72);
+  --chip-bg: rgba(255, 255, 255, .88);
+  --chip-line: rgba(199, 209, 221, 1);
   --scroll-thumb: #aeb9c6;
 }
 * { box-sizing: border-box; }
@@ -196,7 +202,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .viewer-wrap { position: relative; flex: 1; min-height: 0; background: var(--viewer-bg); overflow: hidden; }
 .viewer-wrap.pannable { cursor: grab; }
 .viewer-wrap.pannable:active { cursor: grabbing; }
-.view-controls { position: absolute; top: 10px; right: 12px; z-index: 8; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid rgba(48, 54, 65, .8); border-radius: var(--r-md); background: rgba(20, 23, 28, .78); }
+.view-controls { position: absolute; top: 10px; right: 12px; z-index: 8; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--chip-line); border-radius: var(--r-md); background: var(--chip-bg); }
 .view-zoom { min-width: 42px; text-align: center; color: var(--accent); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .crop-overlay { position: absolute; z-index: 7; border: 1px solid var(--accent); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55); cursor: move; background-image:
   linear-gradient(to right, transparent calc(33.33% - 1px), rgba(227, 164, 74, .22) calc(33.33% - 1px), rgba(227, 164, 74, .22) calc(33.33% + 1px), transparent calc(33.33% + 1px)),
@@ -329,7 +335,7 @@ input:focus, select:focus { border-color: var(--accent); }
 /* timeline */
 .timeline-pane { min-height: 0; border-top: 1px solid var(--line); background: var(--timeline-bg); display: flex; flex-direction: column; overflow: hidden; }
 .timeline-collapsed { height: 34px; flex: 0 0 34px; display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); border-top: 1px solid var(--line); background: var(--timeline-bg); }
-.timeline-tools { min-height: 34px; flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding: 3px var(--sp-4); border-bottom: 1px solid var(--line-soft); }
+.timeline-tools { min-height: 34px; flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding: 3px var(--sp-4); border-bottom: 1px solid var(--line-soft); background: var(--panel); }
 .timeline-title { font-size: var(--fs-xs); color: var(--text); letter-spacing: .06em; }
 .tool-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
 .zoom-label { width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: var(--accent); font-size: var(--fs-xs); }
@@ -466,7 +472,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .viewport-grid { position: absolute; inset: 0; display: grid; gap: 1px; background: var(--viewer-bg); }
 .viewport-cell { position: relative; overflow: hidden; background: var(--viewer-bg); min-width: 0; min-height: 0; }
 .viewport-cell canvas { display: block; width: 100%; height: 100%; }
-.viewport-label { position: absolute; left: 7px; top: 6px; z-index: 3; padding: 1px var(--sp-1); border-radius: var(--r-sm); background: var(--overlay); color: var(--text-2); font-size: var(--fs-xs); pointer-events: none; }
+.viewport-label { position: absolute; left: 7px; top: 6px; z-index: 3; padding: 1px var(--sp-1); border-radius: var(--r-sm); background: var(--chip-bg); color: var(--text-2); font-size: var(--fs-xs); pointer-events: none; }
 .viewport-cell.extra .viewport-label { color: var(--accent); }
 .viewport-select { position: absolute; left: 7px; bottom: 30px; z-index: 5; max-width: 62%; background: rgba(12,14,18,.88); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-xs); padding: 2px var(--sp-1); }
 .viewport-tools { position: absolute; right: 6px; bottom: 6px; z-index: 5; display: flex; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-1); border-radius: var(--r-md); background: rgba(12,14,18,.82); color: var(--text-2); font-size: var(--fs-xs); }
