@@ -1239,7 +1239,7 @@ export default function App() {
   const mayaConnected = mayaStatus.state === 'connected' || (mayaBridge.clients || 0) > 0;
   const mayaBridgeOn = Boolean(appSettings?.maya?.enabled);
   const toggleMayaBridge = async () => {
-    const next = !mayaBridgeOn;
+    const next = mayaBridge.state !== 'listening'; // 以桥的真实状态为准，避免状态滞后导致点两次才生效
     await window.api?.updateSettings({ maya: { enabled: next } });
     notify(next ? 'Maya 双向桥已开启' : 'Maya 双向桥已关闭', 'ok');
   };
