@@ -1280,9 +1280,9 @@ app.whenReady().then(async () => {
         event.preventDefault();
         if (!mainWindow || mainWindow.isDestroyed()) return;
         mainWindow.setFullScreen(!mainWindow.isFullScreen());
-      } else if (input.key === 'Escape' && mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) {
-        mainWindow.setFullScreen(false);
       }
+      // Esc 交给渲染层处理（沉浸全屏由渲染层统一退出），主进程不再抢，
+      // 否则会和渲染层各 toggle 一次，导致退出全屏后窗口卡在最大化。
     });
 
     if (settings.ui && settings.ui.alwaysOnTop) mainWindow.setAlwaysOnTop(true, 'floating');
