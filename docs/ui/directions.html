@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>1-2-Player 界面方向</title>
+<style>
+  :root{
+    --bg:#14161a; --panel:#191c21; --panel-2:#1f232a; --line:#2a2f37; --line-soft:#22262d;
+    --text:#e8eaee; --text-2:#a8aeb8; --muted:#6f7783; --accent:#e3a44a; --accent-ink:#1a1305;
+    --ok:#5fa87a; --warn:#d08a3c; --radius:4px; --bar:44px; --row:34px; --gap:8px; --fs:12px;
+    --fs-sm:11px; --fs-lg:13px; --shadow:0 8px 24px rgba(0,0,0,.35);
+  }
+  html[data-dir="B"]{
+    --bg:#101215; --panel:#16191e; --panel-2:#1b1f25; --line:#262b33; --line-soft:#1e232a;
+    --text:#e9edf2; --text-2:#9aa3ae; --muted:#666f7a; --accent:#4ea7c9; --accent-ink:#04141a;
+    --radius:2px; --gap:8px; --fs:12px;
+  }
+  html[data-dir="C"]{
+    --bg:#0f1114; --panel:#1d2128; --panel-2:#242a33; --line:#333a45; --line-soft:#282e37;
+    --text:#f2f4f7; --text-2:#b6bdc8; --muted:#7d8590; --accent:#e3a44a; --accent-ink:#1a1305;
+    --radius:6px; --gap:10px; --fs:13px; --fs-sm:12px; --fs-lg:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:var(--fs)/1.45 "Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+       display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  /* top bar */
+  .top{display:flex;align-items:center;height:var(--bar);gap:var(--gap);padding:0 10px;
+       background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto}
+  .brand{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.2px}
+  .dot{width:16px;height:16px;border-radius:var(--radius);background:var(--accent);opacity:.9;position:relative}
+  .dot:after{content:"";position:absolute;inset:4px 4px 4px 4px;background:var(--accent-ink);opacity:.55;border-radius:1px}
+  .proj{color:var(--text-2);font-size:var(--fs);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sep{width:1px;height:20px;background:var(--line);margin:0 2px}
+  .frame{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums;color:var(--text-2);
+         background:var(--panel-2);border:1px solid var(--line-soft);border-radius:var(--radius);padding:3px 8px}
+  .frame b{color:var(--text);font-weight:600}
+  .grow{flex:1}
+  .tools{display:flex;align-items:center;gap:4px}
+  .btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--text-2);
+       font:inherit;padding:5px 9px;border-radius:var(--radius);cursor:default;white-space:nowrap}
+  .btn:hover{background:var(--panel-2);color:var(--text)}
+  .btn.on{background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent)}
+  .btn.ghost{border-color:var(--line)}
+  .btn.primary{background:var(--accent);color:var(--accent-ink);font-weight:600;padding:5px 14px}
+  .status{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:var(--fs-sm);padding:0 6px}
+  .led{width:6px;height:6px;border-radius:99px;background:var(--muted)}
+  .led.ok{background:var(--ok)}
+  /* banner */
+  .banner{display:flex;align-items:center;gap:10px;height:28px;padding:0 12px;background:var(--panel-2);
+          border-bottom:1px solid var(--line-soft);color:var(--text-2);font-size:var(--fs-sm);flex:0 0 auto}
+  .banner .link{color:var(--accent);text-decoration:none}
+  /* main */
+  .main{display:flex;flex:1;min-height:0}
+  .stage{flex:1;display:flex;flex-direction:column;min-width:0;background:
+     radial-gradient(1200px 500px at 50% 0%, rgba(255,255,255,.035), transparent 60%),var(--bg)}
+  .stagebar{display:flex;align-items:center;gap:var(--gap);padding:6px 10px;color:var(--text-2);font-size:var(--fs-sm)}
+  .chip{border:1px solid var(--line-soft);border-radius:var(--radius);padding:2px 7px;background:var(--panel)}
+  .view{flex:1;display:flex;align-items:center;justify-content:center;position:relative;min-height:0;overflow:hidden;padding:8px 12px}
+  .canvas{width:auto;height:100%;max-height:100%;aspect-ratio:16/9;max-width:100%;border:1px solid var(--line);border-radius:var(--radius);
+          background:linear-gradient(160deg,#3b4657,#252b34 60%,#1b1f26);position:relative;box-shadow:var(--shadow)}
+  .canvas .tag{position:absolute;left:10px;bottom:8px;font-size:var(--fs-sm);color:var(--text-2)}
+  .vp{position:absolute;right:10px;top:8px;display:flex;gap:4px}
+  /* transport */
+  .transport{display:flex;align-items:center;gap:var(--gap);height:42px;padding:0 12px;
+             background:var(--panel);border-top:1px solid var(--line);flex:0 0 auto;font-size:var(--fs-sm)}
+  .tbtn{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--line-soft);
+        border-radius:var(--radius);background:var(--panel-2);color:var(--text-2)}
+  .tbtn.play{width:34px;height:34px;background:var(--accent);color:var(--accent-ink);border-color:transparent}
+  .field{display:flex;align-items:center;gap:6px;color:var(--text-2)}
+  .field input{width:56px;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);
+               color:var(--text);font:inherit;padding:3px 6px}
+  .time{font-variant-numeric:tabular-nums;color:var(--text-2)}
+  .time b{color:var(--text)}
+  /* inspector */
+  .side{width:268px;flex:0 0 auto;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}
+  .side .tabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--line-soft)}
+  .side .body{padding:10px;display:flex;flex-direction:column;gap:10px;color:var(--text-2);font-size:var(--fs-sm)}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .row span:last-child{color:var(--text)}
+  .slider{height:3px;background:var(--line);border-radius:99px;position:relative}
+  .slider i{position:absolute;left:0;top:0;bottom:0;width:62%;background:var(--accent);border-radius:99px}
+  .card{background:var(--panel-2);border:1px solid var(--line-soft);border-radius:var(--radius);padding:8px}
+  /* timeline */
+  .tl{height:214px;flex:0 0 auto;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column}
+  .tlhead{display:flex;align-items:center;gap:4px;height:34px;padding:0 10px;border-bottom:1px solid var(--line-soft)}
+  .tlbody{flex:1;display:flex;min-height:0}
+  .tracks{width:150px;flex:0 0 auto;border-right:1px solid var(--line-soft);background:var(--panel-2)}
+  .trk{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;color:var(--text-2);border-bottom:1px solid var(--line-soft)}
+  .lane{flex:1;position:relative;background:
+     repeating-linear-gradient(90deg,var(--line-soft) 0 1px,transparent 1px 80px),var(--panel)}
+  .ruler{height:22px;border-bottom:1px solid var(--line-soft);color:var(--muted);font-size:10px;display:flex;align-items:center;padding-left:80px;gap:80px}
+  .clip{position:absolute;left:80px;top:26px;height:34px;border-radius:var(--radius);
+        background:color-mix(in srgb,var(--accent) 18%,var(--panel-2));
+        border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);
+        color:var(--text);font-size:var(--fs-sm);padding:6px 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .clip.alt{top:70px;left:300px;width:340px;background:var(--panel-2);border-color:var(--line);color:var(--text-2)}
+  .playhead{position:absolute;left:240px;top:0;bottom:0;width:1px;background:var(--accent)}
+  .playhead:before{content:"";position:absolute;top:-1px;left:-4px;border:4px solid transparent;border-top-color:var(--accent)}
+  .legend{position:fixed;left:12px;bottom:12px;display:none}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><div class="dot"></div>1-2-Player</div>
+  <div class="sep"></div>
+  <div class="proj">镜头集.mp4 · 未命名序列</div>
+  <div class="frame"><b id="cf">261</b><span>/ 7988 帧</span></div>
+  <div class="sep"></div>
+  <div class="tools">
+    <button class="btn ghost">打开</button>
+    <button class="btn ghost">保存</button>
+  </div>
+  <div class="grow"></div>
+  <div class="status"><i class="led ok"></i>Maya 已连接</div>
+  <div class="sep"></div>
+  <div class="tools">
+    <button class="btn on">审片</button>
+    <button class="btn">剪辑</button>
+    <button class="btn">串播</button>
+    <button class="btn">导入</button>
+  </div>
+  <div class="sep"></div>
+  <div class="tools">
+    <button class="btn">设置</button>
+    <button class="btn">检查器</button>
+    <button class="btn primary">导出</button>
+  </div>
+</div>
+<div class="banner"><span>上次异常退出，已恢复临时工程 · 2026/11/25 10:52</span><a href="#" class="link">保留</a><a href="#" class="link">丢弃</a></div>
+<div class="main">
+  <div class="stage">
+    <div class="stagebar">
+      <span class="chip">主合成（全部轨道）</span>
+      <span>第 261 帧 · 00:00:10:10 / 00:05:19:13</span>
+      <div class="grow"></div>
+      <span class="chip">1920×1080 · 25 fps</span>
+    </div>
+    <div class="view">
+      <div class="canvas">
+        <div class="tag">镜头集.mp4</div>
+        <div class="vp"><button class="btn ghost">1 2 4</button><button class="btn ghost">适配</button><button class="btn ghost">画笔</button></div>
+      </div>
+    </div>
+    <div class="transport">
+      <button class="tbtn">⏮</button><button class="tbtn">◀</button><button class="tbtn play">▶</button><button class="tbtn">▶</button><button class="tbtn">⏭</button>
+      <div class="sep"></div>
+      <div class="field">帧 <input value="261"> / 7988</div>
+      <div class="sep"></div>
+      <div class="field"><b class="time">00:00:10:10</b></div>
+      <div class="grow"></div>
+      <div class="field">速度 <input value="1×"></div>
+      <div class="field">音量 <div class="slider" style="width:88px"><i style="width:70%"></i></div></div>
+    </div>
+  </div>
+  <aside class="side">
+    <div class="tabs"><button class="btn on">片段</button><button class="btn">工程</button><button class="btn">标注</button></div>
+    <div class="body">
+      <div class="card">
+        <div class="row"><span>名称</span><span>镜头集.mp4</span></div>
+        <div class="row"><span>开始 / 持续</span><span>1 / 7988 帧</span></div>
+        <div class="row"><span>帧率</span><span>25 fps</span></div>
+      </div>
+      <div class="row"><span>不透明度</span><span>100%</span></div>
+      <div class="slider"><i></i></div>
+      <div class="row"><span>缩放</span><span>100%</span></div>
+      <div class="row"><span>位置</span><span>0 / 0</span></div>
+    </div>
+  </aside>
+</div>
+<div class="tl">
+  <div class="tlhead">
+    <button class="btn">撤销</button><button class="btn">重做</button>
+    <div class="sep"></div>
+    <button class="btn">+ 视频轨</button><button class="btn">+ 音频轨</button>
+    <div class="grow"></div>
+    <button class="btn ghost">磁吸</button><button class="btn ghost">分割</button>
+    <button class="btn ghost">删除</button>
+  </div>
+  <div class="tlbody">
+    <div class="tracks">
+      <div class="trk">V1 视频</div>
+      <div class="trk">V2 视频</div>
+      <div class="trk">A1 音频</div>
+    </div>
+    <div class="lane">
+      <div class="ruler"><span>0s</span><span>4s</span><span>8s</span><span>12s</span></div>
+      <div class="clip">镜头集.mp4</div>
+      <div class="clip alt">C106.mp4 · 序列</div>
+      <div class="playhead"></div>
+    </div>
+  </div>
+</div>
+<script>
+  const dir = new URLSearchParams(location.search).get('d') || 'A';
+  document.documentElement.dataset.dir = dir;
+  const names = {A:'A · 深灰琥珀（精修版）',B:'B · 冷灰单强调（工具感）',C:'C · 高对比（影院感）'};
+  document.title = names[dir] || 'directions';
+</script>
+</body>
+</html>
