@@ -279,10 +279,10 @@ function testWindowPlacement() {
 function createWindow() {
   const testPlacement = testWindowPlacement();
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1100,
-    minHeight: 680,
+    width: 1280,
+    height: 760,
+    minWidth: 1000,
+    minHeight: 640,
     ...(testPlacement || {}),
     backgroundColor: '#15171b',
     show: false,

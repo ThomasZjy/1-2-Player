@@ -1238,6 +1238,12 @@ export default function App() {
     .find((clip) => project.currentFrame >= clip.start && project.currentFrame < clip.start + clip.duration);
 
   const mayaConnected = mayaStatus.state === 'connected' || (mayaBridge.clients || 0) > 0;
+  const mayaBridgeOn = Boolean(appSettings?.maya?.enabled);
+  const toggleMayaBridge = async () => {
+    const next = !mayaBridgeOn;
+    await window.api?.updateSettings({ maya: { enabled: next } });
+    notify(next ? 'Maya 双向桥已开启' : 'Maya 双向桥已关闭', 'ok');
+  };
   const mayaLabel = mayaConnected ? 'Maya 已连接' : mayaStatus.state === 'connecting' ? '连接中' : 'Maya 未连接';
 
   return (
@@ -1263,9 +1269,10 @@ export default function App() {
           <button
             className={`maya-badge ${mayaConnected ? 'connected' : mayaStatus.state}`}
             title={tx(`Maya 同步设置 · commandPort ${mayaStatus.state === 'connected' ? '已连接' : '未连接'} · 双向桥 ${(mayaBridge.clients || 0) > 0 ? `${mayaBridge.clients} 个连接` : mayaBridge.state === 'listening' ? '监听中' : '未启用'}`)}
-            onClick={() => { setSettingsTab('maya'); setSettingsOpen(true); }}
+            onClick={() => { void toggleMayaBridge(); }}
+            onContextMenu={(event) => { event.preventDefault(); setSettingsTab('maya'); setSettingsOpen(true); }}
           >
-            <i className="dot" />{tx(mayaLabel)}
+            <i className="dot" />{mayaConnected ? tx('Maya') : ''}
           </button>
           <span className="top-sep" />
           <select
@@ -1292,17 +1299,21 @@ export default function App() {
             <button className={`mini-btn${moreMenu ? ' active' : ''}`} title={tx('更多：设置 / 性能 / 时间线 / 检查器 / 置顶 / 全屏')} onClick={() => setMoreMenu((current) => !current)}>⋯</button>
             {moreMenu && (
               <div className="import-menu top-menu" onMouseLeave={() => setMoreMenu(false)}>
-                <button onClick={() => { setMoreMenu(false); setSettingsTab('load'); setSettingsOpen(true); }}>{tr('app.settings')}</button>
                 <button onClick={() => { setMoreMenu(false); toggleStats(!showStats); }}>{tx('性能')}{showStats ? '  ✓' : ''}</button>
                 <button onClick={() => { setMoreMenu(false); toggleTimeline(); }}>{tr('app.timeline')}{showTimeline ? '  ✓' : ''}</button>
                 <button onClick={() => { setMoreMenu(false); toggleInspector(); }}>{tr('app.inspector')}{showInspector ? '  ✓' : ''}</button>
-                <button onClick={() => { setMoreMenu(false); void toggleAlwaysOnTop(); }}>{tx('置顶')}{winState.alwaysOnTop ? '  ✓' : ''}</button>
                 <button onClick={() => { setMoreMenu(false); void toggleFullscreenWindow(); }}>{tx('全屏')}{winState.fullscreen ? '  ✓' : ''}</button>
                 <button onClick={() => { setMoreMenu(false); saveCustomWorkspace(); }}>{tr('workspace.save')}</button>
                 <button disabled>{tx(`界面缩放 ${Math.round(uiScale * 100)}%（设置里调）`)}</button>
               </div>
             )}
           </div>
+          <button className="mini-btn" title={tr('app.settings')} onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>⚙</button>
+          <button
+            className={`mini-btn${winState.alwaysOnTop ? ' active' : ''}`}
+            title={tx('窗口置顶：始终显示在最前面')}
+            onClick={() => void toggleAlwaysOnTop()}
+          >📌</button>
           <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('串播：按自定义顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('串播')}</button>
           <div className="import-menu-wrap">
             <button className="mini-btn" onClick={() => setImportMenu((current) => !current)} disabled={!!busyText}>
@@ -1325,6 +1336,7 @@ export default function App() {
           <button className="mini-btn" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
         </div>
         <div className="win-controls">
+          <button onClick={() => void toggleFullscreenWindow()} title={tx('全屏播放（F11）')}>{winState.fullscreen ? '⛗' : '⛶'}</button>
           <button onClick={() => window.api?.windowControl('minimize')}>—</button>
           <button onClick={() => window.api?.windowControl('maximize')}>□</button>
           <button className="close" onClick={() => window.api?.windowControl('close')}>×</button>
@@ -1356,6 +1368,7 @@ export default function App() {
           shortcuts={shortcuts}
           doubleClickSeekSeconds={doubleClickSeekSeconds}
           showStats={showStats}
+          onToggleStats={() => toggleStats(!showStats)}
           onHideStats={() => toggleStats(false)}
         />
         {showInspector && (

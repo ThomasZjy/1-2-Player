@@ -22,6 +22,7 @@ interface Props {
   shortcuts: Record<string, string>;
   doubleClickSeekSeconds: number;
   showStats?: boolean;
+  onToggleStats?: () => void;
   onHideStats?: () => void;
   annotationDuration?: number;
 }
@@ -110,7 +111,7 @@ function constrainCornerCrop(
   };
 }
 
-export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, annotationDuration = 1 }: Props) {
+export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1 }: Props) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -225,7 +226,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const togglePaintPanelCollapsed = () => {
     const box = wrapRef.current?.getBoundingClientRect();
     const fallback = clampPaintPanel(12, Math.max(8, (box?.height || 600) - 140));
-    setPaintPanel((prev) => (prev ? { ...prev, collapsed: !prev.collapsed } : { ...fallback, collapsed: true }));
+    setPaintPanel((prev) => (prev ? { ...prev, collapsed: !prev.collapsed } : { ...fallback, collapsed: false }));
   };
 
   const addAnnotation = useEditorStore((state) => state.addAnnotation);
@@ -861,6 +862,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           <span className="view-zoom">{Math.round(viewZoom * 100)}%</span>
           <button className="mini-btn" onClick={resetView} title={tx("恢复 100% 并居中")}>{tr('viewer.fit')}</button>
           <span className="tool-sep" />
+          <button
+            className={`mini-btn${showStats ? ' active' : ''}`}
+            onClick={onToggleStats}
+            title={tx("显示/隐藏性能信息")}
+          >{tx('性能')}</button>
           <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
             {tx('画笔')}
           </button>
