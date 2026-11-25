@@ -61,7 +61,7 @@
   --clip-video-text: #c6e5f4;
   --clip-audio: #1d3b32;
   --clip-audio-text: #c9f0dc;
-  --overlay: rgba(2, 8, 12, .58);
+  --overlay: rgba(9, 24, 33, .62);
   --scroll-thumb: #476274;
 }
 :root[data-theme="light"] {
@@ -87,7 +87,7 @@
   --clip-video-text: #27424f;
   --clip-audio: #dff0e7;
   --clip-audio-text: #22513c;
-  --overlay: rgba(30, 40, 52, .35);
+  --overlay: rgba(255, 255, 255, .72);
   --scroll-thumb: #aeb9c6;
 }
 * { box-sizing: border-box; }
@@ -466,7 +466,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .viewport-grid { position: absolute; inset: 0; display: grid; gap: 1px; background: var(--viewer-bg); }
 .viewport-cell { position: relative; overflow: hidden; background: var(--viewer-bg); min-width: 0; min-height: 0; }
 .viewport-cell canvas { display: block; width: 100%; height: 100%; }
-.viewport-label { position: absolute; left: 7px; top: 6px; z-index: 3; padding: 1px var(--sp-1); border-radius: var(--r-sm); background: rgba(0,0,0,.55); color: var(--text-2); font-size: var(--fs-xs); pointer-events: none; }
+.viewport-label { position: absolute; left: 7px; top: 6px; z-index: 3; padding: 1px var(--sp-1); border-radius: var(--r-sm); background: var(--overlay); color: var(--text-2); font-size: var(--fs-xs); pointer-events: none; }
 .viewport-cell.extra .viewport-label { color: var(--accent); }
 .viewport-select { position: absolute; left: 7px; bottom: 30px; z-index: 5; max-width: 62%; background: rgba(12,14,18,.88); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-xs); padding: 2px var(--sp-1); }
 .viewport-tools { position: absolute; right: 6px; bottom: 6px; z-index: 5; display: flex; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-1); border-radius: var(--r-md); background: rgba(12,14,18,.82); color: var(--text-2); font-size: var(--fs-xs); }
@@ -1056,3 +1056,12 @@ input:focus, select:focus { border-color: var(--accent); }
 .settings-modal input, .settings-modal select, .export-modal input, .export-modal select {
   border-radius: 6px;
 }
+
+/* 浅色主题下浮层小色块跟随面板色，避免出现深色块 */
+:root[data-theme="light"] .viewport-label,
+:root[data-theme="light"] .viewer-hud,
+:root[data-theme="light"] .main-badge,
+:root[data-theme="light"] .timeline-head,
+:root[data-theme="light"] .lane-head { background: var(--panel-2); color: var(--text); }
+:root[data-theme="light"] .viewer-tools { background: var(--panel-2); border-color: var(--line); }
+:root[data-theme="maya"] .viewport-label { background: rgba(8, 20, 28, .55); }
