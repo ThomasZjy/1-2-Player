@@ -586,25 +586,22 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     }}
                   />
                   <input
+                    key={Math.round((settings.ui.scale || 1) * 100)}
                     className="zoom-input"
                     type="number"
                     min={80}
                     max={150}
                     step={1}
-                    value={Math.round((settings.ui.scale || 1) * 100)}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (!Number.isFinite(value)) return;
-                      const clamped = Math.max(80, Math.min(150, value));
-                      pendingZoom.current = clamped / 100;
-                      patch('ui', { scale: clamped / 100 });
-                    }}
-                    onBlur={() => {
-                      const target = pendingZoom.current;
-                      if (target) void window.api?.setZoom(target).catch(() => undefined);
-                    }}
+                    defaultValue={Math.round((settings.ui.scale || 1) * 100)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
+                    }}
+                    onBlur={(event) => {
+                      const raw = Number(event.currentTarget.value);
+                      const clamped = Math.max(80, Math.min(150, Number.isFinite(raw) ? Math.round(raw) : 100));
+                      event.currentTarget.value = String(clamped);
+                      patch('ui', { scale: clamped / 100 });
+                      void window.api?.setZoom(clamped / 100).catch(() => undefined);
                     }}
                   />
                   <b>%</b>

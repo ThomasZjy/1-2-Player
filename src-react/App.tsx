@@ -181,7 +181,20 @@ export default function App() {
   const [timelineHeight, setTimelineHeight] = useState(() => clamp(storedNumber('p12.timelineHeight', 400), 160, 800));
   const [timelineManual, setTimelineManual] = useState(() => window.localStorage.getItem('p12.timelineManual') === '1');
   const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
-  const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
+  const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
+
+  // 沉浸模式：Esc 始终可退出（独立监听，避免闭包拿到旧状态）
+  useEffect(() => {
+    if (!immersive) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setImmersive(false);
+      if (winState.fullscreen) void toggleFullscreenWindow();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [immersive, winState.fullscreen]);
   const [showInspector, setShowInspector] = useState(() => {
     const stored = window.localStorage.getItem('p12.showInspector');
     return stored === '1';
