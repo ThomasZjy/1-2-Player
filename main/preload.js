@@ -64,6 +64,11 @@ contextBridge.exposeInMainWorld('api', {
   toggleFullscreen: () => invoke('window:toggleFullscreen'),
   setAlwaysOnTop: (value) => invoke('window:setAlwaysOnTop', value),
   getWindowState: () => invoke('window:windowState'),
+  onToggleFullscreenShortcut: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('window:toggleFullscreenShortcut', listener);
+    return () => ipcRenderer.removeListener('window:toggleFullscreenShortcut', listener);
+  },
   disconnectMayaBridge: () => invoke('maya:disconnectBridge'),
   getAppInfo: () => invoke('app:info'),
   openPath: (target) => invoke('shell:openPath', target),

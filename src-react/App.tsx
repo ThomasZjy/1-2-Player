@@ -183,6 +183,16 @@ export default function App() {
   const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
   const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
 
+  // F11：由主进程转发到渲染层，和其他入口走同一套开关
+  useEffect(() => {
+    const off = window.api?.onToggleFullscreenShortcut?.(() => {
+      const next = !(immersive || winState.fullscreen);
+      setImmersive(next);
+      if (next !== winState.fullscreen) void toggleFullscreenWindow();
+    });
+    return () => off?.();
+  }, [immersive, winState.fullscreen]);
+
   // 窗口状态同步：F11 / 系统全屏由主进程切换，这里轮询保持状态一致
   useEffect(() => {
     const tick = () => {

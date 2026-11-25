@@ -1279,7 +1279,8 @@ app.whenReady().then(async () => {
       if (input.key === 'F11') {
         event.preventDefault();
         if (!mainWindow || mainWindow.isDestroyed()) return;
-        mainWindow.setFullScreen(!mainWindow.isFullScreen());
+        // 统一由渲染层处理（沉浸 + 系统全屏一起切），避免两处状态不一致
+        mainWindow.webContents.send('window:toggleFullscreenShortcut');
       }
       // Esc 交给渲染层处理（沉浸全屏由渲染层统一退出），主进程不再抢，
       // 否则会和渲染层各 toggle 一次，导致退出全屏后窗口卡在最大化。

@@ -75,6 +75,7 @@ declare global {
       toggleFullscreen(): Promise<WindowStateInfo>;
       setAlwaysOnTop(value: boolean): Promise<WindowStateInfo>;
       getWindowState(): Promise<WindowStateInfo>;
+      onToggleFullscreenShortcut?(callback: () => void): () => void;
       getSettings(): Promise<AppSettings>;
       updateSettings(patch: unknown): Promise<AppSettings>;
       getAppInfo(): Promise<AppInfo>;
