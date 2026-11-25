@@ -214,6 +214,8 @@ export class Compositor {
   private playbackRate = 1;
   /** 导出时 seek 未到位（浏览器把 seeked 派发给上一次请求等）的次数，用于诊断画面冻结。 */
   exportSeekMisses = 0;
+  /** 导出加速：顺序帧提供者（返回 null 时回退到逐帧 seek）。 */
+  exportFrameProvider: ((clip: Clip, frame: number) => Promise<ImageBitmap | null>) | null = null;
   exportStaleFrames = 0;
   private transA: HTMLCanvasElement;
   private transB: HTMLCanvasElement;
@@ -593,6 +595,16 @@ export class Compositor {
     video.muted = this.muted || !!source.audioDetached || reversing || frozen;
     video.volume = gain;
     if (playing) video.playbackRate = this.playbackRate;
+    if (forExport && this.exportFrameProvider) {
+      const bitmap = await this.exportFrameProvider(clip, frame);
+      if (bitmap) {
+        const sampled = sampleClip(clip, frame - clip.start);
+        this.drawContain(target, bitmap as unknown as HTMLCanvasElement, bitmap.width, bitmap.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box);
+        bitmap.close();
+        entry.lastUsedAt = performance.now();
+        return;
+      }
+    }
     if (forExport || reversing || frozen) {
       video.pause();
       const reached = await this.seekVideo(video, time, forExport ? 0.5 / (project.fpsValue || 24) : 0.02);

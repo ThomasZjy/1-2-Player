@@ -2,8 +2,11 @@ import type { Project } from '../types';
 import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
 import { Compositor, type PngExportOptions } from './compositor';
 import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
+import { SequentialFrameProvider } from './seqProvider';
 
 interface ExportOptions {
+  /** 导出加速：用顺序帧源替代逐帧 seek（默认开启，失败自动回退）。 */
+  sequential?: boolean;
   /** 主音量 0–100 与预览静音；导出混音与预览一致。 */
   masterVolume?: number;
   muted?: boolean;
@@ -294,6 +297,8 @@ async function exportWithWebCodecs(
       },
     });
     await encoder.start();
+    const sequential = options.sequential !== false ? new SequentialFrameProvider(project) : null;
+    if (sequential) compositor.exportFrameProvider = (clip, frame) => sequential.frameAt(clip, frame);
     for (let i = 0; i < total; i++) {
       if (signal.cancelled) throw new Error('已取消导出');
       const frame = startFrame + i;
@@ -306,6 +311,10 @@ async function exportWithWebCodecs(
         options.includeAnnotations !== false,
       );
       await encoder.pushFrame(canvas);
+    }
+    if (sequential) {
+      compositor.exportFrameProvider = null;
+      await sequential.close();
     }
     const stats = await encoder.finish();
     onProgress(total, total, '正在封装并混音…');
