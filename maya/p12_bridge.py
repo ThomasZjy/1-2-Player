@@ -19,7 +19,9 @@ Maya 2018（Python 2.7）到 2024（Python 3）均可用。
 from __future__ import print_function
 
 import json
+import os
 import socket
+import tempfile
 import threading
 import time
 
@@ -36,6 +38,29 @@ except Exception:
 
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_PORT = 17891
+# 播放器启动时把实际监听端口写在这里：17891 被占用时会自动顺延到 17900+。
+PORT_FILE = os.path.join(tempfile.gettempdir(), 'playbacktool_bridgeport.txt')
+
+
+def resolve_port(port=None):
+    """显式传入优先；否则读播放器写的端口文件；最后回退 17891。"""
+    try:
+        if port:
+            return int(port)
+    except Exception:
+        pass
+    try:
+        handle = open(PORT_FILE, 'r')
+        try:
+            text = handle.read().strip()
+        finally:
+            handle.close()
+        value = int(text)
+        if 1 <= value <= 65535:
+            return value
+    except Exception:
+        pass
+    return DEFAULT_PORT
 
 _state = {
     'thread': None,
@@ -170,31 +195,58 @@ def _reader(sock):
     _state['sock'] = None
 
 
+def _heartbeat(sock, stop):
+    """每 5 秒发一次 ping；写失败说明对端已断，主动退出。"""
+    while not stop.is_set():
+        stop.wait(5.0)
+        if stop.is_set():
+            return
+        try:
+            sock.sendall(b'{"type":"ping"}\n')
+        except Exception:
+            return
+
+
 def _connect_loop(host, port):
     stop = _state['stop']
+    last_reason = None
     while not stop.is_set():
+        # 每次重连都重新解析端口文件：播放器重启后端口可能变了。
+        target = resolve_port(port)
         try:
-            sock = socket.create_connection((host, port), 2.0)
-        except Exception:
+            sock = socket.create_connection((host, target), 2.0)
+        except Exception as exc:
+            reason = getattr(exc, 'errno', None) or repr(exc)
+            if reason != last_reason:
+                _log('connect %s:%s failed (%s); retrying every 2s' % (host, target, reason))
+                last_reason = reason
             stop.wait(2.0)
             continue
+        last_reason = None
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         _state['sock'] = sock
         _send({'type': 'hello', 'app': 'maya', 'version': 1})
         _send({'type': 'frame', 'frame': _current_frame()})
-        _log('connected to %s:%d' % (host, port))
+        _log('connected to %s:%d' % (host, target))
+        beat = threading.Thread(target=_heartbeat, args=(sock, stop))
+        beat.setDaemon(True)
+        beat.start()
         _reader(sock)
-        _log('disconnected')
+        _log('disconnected from %s:%d, reconnecting...' % (host, target))
         stop.wait(1.0)
 
 
-def start(host=DEFAULT_HOST, port=DEFAULT_PORT):
-    """启动双向桥；重复调用会先停止旧连接。"""
+def start(host=DEFAULT_HOST, port=None):
+    """启动双向桥；重复调用会先停止旧连接。
+
+    不传 port 时自动读取播放器写入的端口文件（%TEMP%\\playbacktool_bridgeport.txt），
+    所以播放器换端口后无需改脚本，重新 start() 即可。
+    """
     if cmds is None:
         raise RuntimeError('p12_bridge 只能在 Maya 内运行')
     stop()
     _state['host'] = host or DEFAULT_HOST
-    _state['port'] = int(port or DEFAULT_PORT)
+    _state['port'] = resolve_port(port)
     _state['stop'] = threading.Event()
     thread = threading.Thread(target=_connect_loop, args=(_state['host'], _state['port']))
     thread.daemon = True
@@ -202,7 +254,7 @@ def start(host=DEFAULT_HOST, port=DEFAULT_PORT):
     _state['thread'] = thread
     mode = _register_time_events()
     _log('time events: %s' % (mode or 'none'))
-    _log('bridge starting -> %s:%d' % (_state['host'], _state['port']))
+    _log('bridge starting -> %s:%d (port file: %s)' % (_state['host'], _state['port'], PORT_FILE))
     return True
 
 

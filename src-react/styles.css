@@ -111,7 +111,9 @@ input:focus, select:focus { border-color: var(--accent); }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
 .brand span { color: var(--accent); }
 .brand small { color: var(--muted); font-weight: 400; margin-left: 2px; }
-.top-center { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.top-center { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+.top-center .project-name { flex: 0 1 200px; min-width: 80px; max-width: 200px; }
+.top-center .muted { flex: 0 0 auto; white-space: nowrap; }
 .project-name { width: 180px; height: 26px; background: transparent; border-color: transparent; text-align: center; font-weight: 600; }
 .project-name:hover, .project-name:focus { border-color: var(--line); background: var(--bg); }
 .top-actions { display: flex; align-items: center; gap: 6px; }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus } from '../types';
 import { setLocale, translatePhrase, useT } from '../lib/i18n';
 import { useEditorStore } from '../store/editorStore';
@@ -47,6 +47,11 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
   const [capturing, setCapturing] = useState<ShortcutAction | null>(null);
   const [shortcutWarning, setShortcutWarning] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<{ ok: boolean; port: number; detail: string } | null>(null);
+  const pendingZoom = useRef<number>(0);
+  const zoomTimer = useRef<number>(0);
+  const toast = (message: string) => { if (onNotify) onNotify(message); else setError(message); };
 
   useEffect(() => {
     Promise.all([window.api?.getSettings(), window.api?.getAppInfo(), window.api?.getMayaStatus()])
@@ -358,6 +363,29 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     onChange={(event) => patch('maya', { bridgePort: clampNumber(event.target.value, 1024, 65535, 17891) })}
                   />
                 </Row>
+                <Row label={tx("端口自检")} desc={tx("从播放器内部连一次双向端口，用来区分「端口没开」和「Maya 没连上」。")}>
+                  <button
+                    className="mini-btn"
+                    disabled={probing}
+                    onClick={() => {
+                      setProbing(true);
+                      void window.api?.probeMayaBridge?.(settings.maya.bridgePort ?? 17891)
+                        .then((result) => {
+                          setProbeResult(result);
+                          toast(result?.ok
+                            ? `端口 ${result.port} 正常监听，Maya 端脚本可以连接`
+                            : `端口 ${result?.port ?? ''} ${result?.detail === 'timeout' ? '连接超时' : '拒绝连接（ECONNREFUSED），说明播放器没在监听'}`);
+                        })
+                        .catch(() => toast('自检失败：主进程无响应'))
+                        .finally(() => setProbing(false));
+                    }}
+                  >{probing ? tx('检测中…') : tx('自检')}</button>
+                  {probeResult && (
+                    <span className={`badge ${probeResult.ok ? 'connected' : 'disconnected'}`}>
+                      <i className="dot" />{probeResult.ok ? `${probeResult.port} OK` : `失败：${probeResult.detail}`}
+                    </span>
+                  )}
+                </Row>
                 <Row label={tx("双向桥状态")} desc={tx("显示监听端口与已连接的 Maya 数量。")}>
                   <span className={`badge ${mayaBridge?.state === 'listening' ? 'connected' : 'disconnected'}`}>
                     <i className="dot" />
@@ -542,7 +570,19 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     onChange={(event) => {
                       const scale = Number(event.target.value) / 100;
                       patch('ui', { scale });
-                      void window.api?.setZoom(scale).catch(() => undefined);
+                      // 拖动时每像素都调 setZoomFactor 会让 Chromium 反复重排/重栅格化，表现为闪屏。
+                      // 这里只记下目标值，停手 180ms 后再真正应用。
+                      pendingZoom.current = scale;
+                      if (zoomTimer.current) window.clearTimeout(zoomTimer.current);
+                      zoomTimer.current = window.setTimeout(() => {
+                        const target = pendingZoom.current;
+                        if (target) void window.api?.setZoom(target).catch(() => undefined);
+                      }, 180);
+                    }}
+                    onPointerUp={() => {
+                      const target = pendingZoom.current;
+                      if (zoomTimer.current) window.clearTimeout(zoomTimer.current);
+                      if (target) void window.api?.setZoom(target).catch(() => undefined);
                     }}
                   />
                   <b>{Math.round((settings.ui.scale || 1) * 100)}%</b>

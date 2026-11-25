@@ -1,6 +1,20 @@
 'use strict';
 
 const net = require('node:net');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+// Maya 端 p12_bridge.py 会先读这个文件拿实际端口，避免用户手填/端口冲突。
+const PORT_FILE = path.join(os.tmpdir(), 'playbacktool_bridgeport.txt');
+// 17890-17899 留给 Maya commandPort（单向），双向桥默认 17891，冲突时顺延到 17900+。
+const BRIDGE_FALLBACKS = [17900, 17901, 17902, 17903, 17904, 17905, 17906, 17907, 17908, 17909, 17910];
+
+function writePortFile(port) {
+  try {
+    fs.writeFileSync(PORT_FILE, String(port), 'utf8');
+  } catch {}
+}
 
 /**
  * Maya 双向桥接：播放器监听本机端口，Maya 端脚本主动连入。
@@ -25,6 +39,8 @@ class MayaBridge {
     this.state = 'stopped';
     this.message = '双向桥未启用';
     this.error = '';
+    this.lastMessageAt = 0;
+    this.watchdog = null;
   }
 
   status() {
@@ -62,32 +78,78 @@ class MayaBridge {
 
   start() {
     if (this.server) return;
+    this.tryListen(0);
+  }
+
+  tryListen(index) {
+    const requested = this.port;
+    const candidates = [requested].concat(BRIDGE_FALLBACKS);
+    if (index >= candidates.length) {
+      this.error = 'EADDRINUSE';
+      this.emit('error', '双向桥监听失败：' + requested + ' 到 ' + candidates[candidates.length - 1] + ' 都被占用，请关闭其它播放器实例');
+      return;
+    }
+    const port = candidates[index];
     this.state = 'starting';
     this.message = '正在监听 Maya 双向端口…';
     const server = net.createServer((socket) => this.accept(socket));
-    this.server = server;
     server.on('error', (err) => {
       this.error = err.code || err.message;
+      if (err.code === 'EADDRINUSE' && index + 1 < candidates.length) {
+        try { server.close(); } catch {}
+        this.tryListen(index + 1);
+        return;
+      }
+      this.server = null;
       this.emit('error', '双向桥监听失败：' + this.error);
     });
     server.on('close', () => {
-      this.server = null;
+      if (this.server === server) this.server = null;
       if (this.state !== 'disabled') this.emit('stopped', '双向桥已停止');
     });
-    server.listen(this.port, '127.0.0.1', () => {
+    server.listen(port, '127.0.0.1', () => {
+      this.server = server;
+      this.port = port;
       this.error = '';
-      this.emit('listening', '双向桥监听 127.0.0.1:' + this.port);
+      writePortFile(port);
+      this.emit('listening', (port === requested ? '双向桥监听 127.0.0.1:' : '端口 ' + requested + ' 被占用，双向桥改用 127.0.0.1:') + port);
+      this.startWatchdog();
     });
+  }
+
+  startWatchdog() {
+    this.stopWatchdog();
+    // 半开连接（Maya 强杀/切场景）不会立刻触发 close，静默 20s 就主动断开，让 Maya 重连。
+    this.watchdog = setInterval(() => {
+      const idle = Date.now() - this.lastMessageAt;
+      for (const socket of this.clients) {
+        if (socket.destroyed) continue;
+        if (idle > 20000) {
+          try { socket.destroy(); } catch {}
+        }
+      }
+    }, 5000);
+    if (this.watchdog.unref) this.watchdog.unref();
+  }
+
+  stopWatchdog() {
+    if (this.watchdog) {
+      clearInterval(this.watchdog);
+      this.watchdog = null;
+    }
   }
 
   accept(socket) {
     socket.setNoDelay(true);
+    this.lastMessageAt = Date.now();
     socket.setEncoding('utf8');
+    socket.__openedAt = Date.now();
     this.clients.add(socket);
     this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（' + this.clients.size + ' 个 Maya 连接）');
     socket.write(JSON.stringify({ type: 'welcome', app: '1-2-Player', port: this.port }) + '\n');
     let buffer = '';
     socket.on('data', (chunk) => {
+      this.lastMessageAt = Date.now();
       buffer += chunk;
       if (buffer.length > 65536) {
         buffer = '';
@@ -105,8 +167,15 @@ class MayaBridge {
       this.clients.delete(socket);
       this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（' + this.clients.size + ' 个 Maya 连接）');
     };
-    socket.on('close', drop);
-    socket.on('error', drop);
+    socket.on('close', () => {
+      const idle = Math.round((Date.now() - (socket.__openedAt || Date.now())) / 1000);
+      drop();
+      if (this.clients.size === 0) this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（等待 Maya 连接，上一个连接持续 ' + idle + 's）');
+    });
+    socket.on('error', (err) => {
+      this.error = err.code || err.message;
+      drop();
+    });
     socket.on('timeout', () => socket.destroy());
   }
 
@@ -147,6 +216,7 @@ class MayaBridge {
   }
 
   stop() {
+    this.stopWatchdog();
     for (const socket of this.clients) {
       try { socket.destroy(); } catch {}
     }
@@ -160,10 +230,25 @@ class MayaBridge {
     this.emit('stopped', '双向桥已停止');
   }
 
+  probe(port) {
+    return new Promise((resolve) => {
+      const target = Number(port) || this.port;
+      const socket = net.connect({ host: '127.0.0.1', port: target });
+      const done = (ok, detail) => {
+        try { socket.destroy(); } catch {}
+        resolve({ ok, port: target, detail });
+      };
+      socket.setTimeout(1500);
+      socket.once('connect', () => done(true, 'listening'));
+      socket.once('timeout', () => done(false, 'timeout'));
+      socket.once('error', (err) => done(false, err.code || err.message));
+    });
+  }
+
   dispose() {
     this.enabled = false;
     this.stop();
   }
 }
 
-module.exports = { MayaBridge };
+module.exports = { MayaBridge, PORT_FILE };

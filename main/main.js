@@ -1066,6 +1066,36 @@ function registerIpc() {
   });
   ipcMain.handle('maya:bridgeStatus', async () => (mayaBridge ? mayaBridge.status() : null));
 
+  // 端口自检：从主进程主动连一次双向桥，把「ECONNREFUSED / timeout」这类原因直接告诉用户。
+  ipcMain.handle('maya:probeBridge', async (_event, port) => {
+    if (!mayaBridge) return { ok: false, port: Number(port) || 0, detail: 'disabled' };
+    const result = await mayaBridge.probe(port);
+    logger.info('maya.probeBridge', result);
+    return result;
+  });
+
+  ipcMain.handle('window:toggleFullscreen', async (event) => {
+    const win = windowFor(event) || mainWindow;
+    if (!win || win.isDestroyed()) return { fullscreen: false, alwaysOnTop: false };
+    win.setFullScreen(!win.isFullScreen());
+    return { fullscreen: win.isFullScreen(), alwaysOnTop: win.isAlwaysOnTop() };
+  });
+
+  ipcMain.handle('window:setAlwaysOnTop', async (event, value) => {
+    const win = windowFor(event) || mainWindow;
+    if (!win || win.isDestroyed()) return { fullscreen: false, alwaysOnTop: false };
+    const next = Boolean(value);
+    win.setAlwaysOnTop(next, 'floating');
+    settingsStore.update({ ui: { alwaysOnTop: next } });
+    return { fullscreen: win.isFullScreen(), alwaysOnTop: win.isAlwaysOnTop() };
+  });
+
+  ipcMain.handle('window:windowState', async (event) => {
+    const win = windowFor(event) || mainWindow;
+    if (!win || win.isDestroyed()) return { fullscreen: false, alwaysOnTop: false };
+    return { fullscreen: win.isFullScreen(), alwaysOnTop: win.isAlwaysOnTop() };
+  });
+
   ipcMain.handle('maya:disconnectBridge', async () => {
     if (mayaBridge) mayaBridge.stop();
     return mayaBridge ? mayaBridge.status() : null;
@@ -1203,6 +1233,19 @@ app.whenReady().then(async () => {
     mayaBridge.configure(settings.maya);
 
     mainWindow = createWindow();
+
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      if (input.key === 'F11') {
+        event.preventDefault();
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        mainWindow.setFullScreen(!mainWindow.isFullScreen());
+      } else if (input.key === 'Escape' && mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) {
+        mainWindow.setFullScreen(false);
+      }
+    });
+
+    if (settings.ui && settings.ui.alwaysOnTop) mainWindow.setAlwaysOnTop(true, 'floating');
 
     mainWindow.webContents.once('did-finish-load', () => {
       send('app:ready', { settings });

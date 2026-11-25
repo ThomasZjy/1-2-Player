@@ -111,11 +111,25 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [winState, setWinState] = useState({ fullscreen: false, alwaysOnTop: false });
   const [singleImageHold, setSingleImageHold] = useState(48);
   const [annotationDuration, setAnnotationDuration] = useState(1);
   const importPsdRef = useRef<(filePath?: string) => void>(() => {});
   const [showStats, setShowStats] = useState(false);
   const [proxyMode, setProxyMode] = useState<'auto' | 'all' | 'off'>('auto');
+  const toggleFullscreenWindow = () => {
+    void window.api?.toggleFullscreen?.().then((next) => { if (next) setWinState(next); }).catch(() => undefined);
+  };
+  const toggleAlwaysOnTop = () => {
+    void window.api?.setAlwaysOnTop?.(!winState.alwaysOnTop).then((next) => { if (next) setWinState(next); }).catch(() => undefined);
+  };
+
+  useEffect(() => {
+    let alive = true;
+    void window.api?.getWindowState?.().then((next) => { if (alive && next) setWinState(next); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
   const toggleStats = (next: boolean) => {
     setShowStats(next);
     void window.api?.getSettings().then((current) => {
@@ -1229,8 +1243,7 @@ export default function App() {
         <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
         <div className="top-center">
           <input className="project-name" value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
-          <span className="muted small">{tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}</span>
-          {currentClip && <span className="muted small">· {currentClip.name}</span>}
+          <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>
         </div>
         <div className="top-actions">
           {busyText && <span className="muted small">{tx(busyText)}</span>}
@@ -1301,6 +1314,16 @@ export default function App() {
               </div>
             )}
           </div>
+          <button
+            className={`mini-btn${winState.alwaysOnTop ? ' active' : ''}`}
+            title={tx('窗口置顶：始终显示在最前面')}
+            onClick={toggleAlwaysOnTop}
+          >{tx('置顶')}</button>
+          <button
+            className={`mini-btn${winState.fullscreen ? ' active' : ''}`}
+            title={tx('全屏播放（F11 切换，Esc 退出）')}
+            onClick={toggleFullscreenWindow}
+          >{tx('全屏')}</button>
           <button className="mini-btn" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
         </div>
         <div className="win-controls">

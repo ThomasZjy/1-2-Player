@@ -79,6 +79,7 @@ const DEFAULTS = {
     bridgePort: 17891,
   },
   ui: {
+    alwaysOnTop: false,
     lastImportDir: '',
     scale: 1,
     theme: 'dark',

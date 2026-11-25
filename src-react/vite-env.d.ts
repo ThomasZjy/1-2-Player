@@ -71,6 +71,10 @@ declare global {
       getMayaStatus(): Promise<MayaStatus | null>;
       getMayaBridgeStatus(): Promise<MayaBridgeStatus | null>;
       disconnectMayaBridge(): Promise<MayaBridgeStatus | null>;
+      probeMayaBridge(port?: number): Promise<{ ok: boolean; port: number; detail: string }>;
+      toggleFullscreen(): Promise<WindowStateInfo>;
+      setAlwaysOnTop(value: boolean): Promise<WindowStateInfo>;
+      getWindowState(): Promise<WindowStateInfo>;
       getSettings(): Promise<AppSettings>;
       updateSettings(patch: unknown): Promise<AppSettings>;
       getAppInfo(): Promise<AppInfo>;

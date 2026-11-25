@@ -91,7 +91,11 @@ def start(port=DEFAULT_PORT):
     if _state.get('port'):
         print('[PlaybackTool] commandPort 已在监听 127.0.0.1:%d（无需重复启动）' % _state['port'])
         return True
-    candidates = [requested] + [value for value in range(17890, 17900) if value != requested]
+    # 17891 是双向桥（p12_bridge）的默认端口，commandPort 必须避开它，否则两边互相抢端口。
+    reserved = set([17891])
+    if requested in reserved:
+        requested = DEFAULT_PORT
+    candidates = [requested] + [value for value in range(17890, 17900) if value != requested and value not in reserved]
     for value in candidates:
         if _open_port(value):
             _state['port'] = value
@@ -101,7 +105,7 @@ def start(port=DEFAULT_PORT):
                 print('[PlaybackTool] 端口 %d 已被占用，已自动改用 %d（播放器会自动跟随）' % (requested, value))
             print('[PlaybackTool] 在播放器中启用 Maya 同步即可，端口无需手动填写')
             return True
-    raise RuntimeError('17890-17899 都没有可用端口；请先在 Maya 里关闭旧的 commandPort 后重试')
+    raise RuntimeError('17890-17899（17891 保留给双向桥）都没有可用端口；请先在 Maya 里关闭旧的 commandPort 后重试')
 
 
 def stop(port=DEFAULT_PORT):
