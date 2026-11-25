@@ -890,7 +890,7 @@ input:focus, select:focus { border-color: var(--accent); }
 
 /* 窄窗口：工作区按钮收进下拉，避免顶部拥挤 */
 @media (max-width: 1320px) {
-  .workspace-switch { display: none; }
+  .workspace-switch { display: none; }  /* 兼容旧布局 */
   .workspace-select { display: inline-flex; align-items: center; }
 }
 @media (max-width: 1180px) {

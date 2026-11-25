@@ -1315,10 +1315,7 @@ export default function App() {
             <i className="dot" />{tx('Maya')}
           </button>
           <span className="top-sep" />
-          <div className="workspace-switch" title={tx('显示/隐藏时间线与检查器')}>
-            <button className={`mini-btn${showTimeline ? ' active' : ''}`} onClick={toggleTimeline} title={tx('显示/隐藏时间线')}>{tr('app.timeline')}</button>
-            <button className={`mini-btn${showInspector ? ' active' : ''}`} onClick={toggleInspector} title={tx('显示/隐藏检查器')}>{tr('app.inspector')}</button>
-          </div>
+
           <span className="top-sep" />
           <div className="import-menu-wrap">
             <button className={`mini-btn${moreMenu ? ' active' : ''}`} title={tx('更多：设置 / 性能 / 时间线 / 检查器 / 置顶 / 全屏')} onClick={() => setMoreMenu((current) => !current)}>⋯</button>
@@ -1357,6 +1354,16 @@ export default function App() {
               </div>
             )}
           </div>
+          <button
+            className={`mini-btn icon-btn${showTimeline ? ' active' : ''}`}
+            title={tx('显示/隐藏时间线')}
+            onClick={toggleTimeline}
+          >时</button>
+          <button
+            className={`mini-btn icon-btn${showInspector ? ' active' : ''}`}
+            title={tx('显示/隐藏检查器')}
+            onClick={toggleInspector}
+          >查</button>
           <button className="mini-btn" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
         </div>
         <div className="win-controls">
