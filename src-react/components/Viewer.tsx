@@ -990,30 +990,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           />
           <span className="muted">/ {total}</span>
         </div>
-        <div className="range-group">
-          <span className="muted">{tx('范围')}</span>
-          <button
-            className="mini-btn"
-            onClick={() => setExportRange({ start: project.currentFrame, end: Math.max(project.currentFrame + 1, rangeEnd || total) })}
-          >
-            {tx('入点')}
-          </button>
-          <span className="range-label">{project.exportRange ? `${rangeStart}–${rangeEnd}` : tx('全部')}</span>
-          <button
-            className="mini-btn"
-            onClick={() => setExportRange({ start: rangeStart ? rangeStart - 1 : 0, end: project.currentFrame + 1 })}
-          >
-            {tx('出点')}
-          </button>
-          <button className="mini-btn" onClick={() => setExportRange(null)}>{tx('清除')}</button>
-          <button
-            className={`mini-btn${loopPlayback ? ' active' : ''}`}
-            title={project.exportRange ? '循环播放当前导出范围' : '循环播放整个时间线'}
-            onClick={toggleLoop}
-          >
-            {tx('循环')}
-          </button>
-        </div>
+        <button
+          className={`mini-btn${loopPlayback ? ' active' : ''}`}
+          title={tx(project.exportRange ? '循环播放当前导出范围' : '循环播放整个时间线')}
+          onClick={toggleLoop}
+        >🔁</button>
         <div className="speed-group" onWheel={(event) => {
           const current = useEditorStore.getState().playbackRate;
           setPlaybackRate(nextSpeed(current, event.deltaY < 0 ? 1 : -1));

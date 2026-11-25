@@ -69,6 +69,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
   const currentFrame = useEditorStore((state) => state.project.currentFrame);
+  const setExportRange = useEditorStore((state) => state.setExportRange);
+  const rangeStart = project.exportRange ? project.exportRange.start + 1 : 0;
+  const rangeEnd = project.exportRange ? project.exportRange.end : 0;
   const playing = useEditorStore((state) => state.playing);
   const selectedClipId = useEditorStore((state) => state.selectedClipId);
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
@@ -783,6 +786,20 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           {tx('删除轨道')}
         </button>
         <span className="tool-sep" />
+        <span className="muted small">{tx('导出范围')}</span>
+        <button
+          className="mini-btn"
+          title={tx('把当前帧设为入点')}
+          onClick={() => setExportRange({ start: currentFrame, end: Math.max(currentFrame + 1, rangeEnd || total) })}
+        >{tx('入点')}</button>
+        <span className="zoom-label">{project.exportRange ? `${rangeStart}–${rangeEnd}` : tx('全部')}</span>
+        <button
+          className="mini-btn"
+          title={tx('把当前帧设为出点')}
+          onClick={() => setExportRange({ start: rangeStart ? rangeStart - 1 : 0, end: currentFrame + 1 })}
+        >{tx('出点')}</button>
+        <button className="mini-btn" disabled={!project.exportRange} onClick={() => setExportRange(null)}>{tx('清除')}</button>
+        <span className="tool-sep" />
         <span className="zoom-label" title={tx("滚轮 + Ctrl 缩放")}>{tx(`缩放 ${zoom.toFixed(1)}×`)}</span>
         <span className="tool-sep" />
         <span className="muted small">{tx('轨高')}</span>
@@ -802,6 +819,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         >
           {tx('磁吸')}
         </button>
+        <span className="tool-sep" />
         <button
           className="mini-btn"
           disabled={!selectedClipId}

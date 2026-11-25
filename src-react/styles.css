@@ -329,7 +329,7 @@ input:focus, select:focus { border-color: var(--accent); }
 /* timeline */
 .timeline-pane { min-height: 0; border-top: 1px solid var(--line); background: var(--timeline-bg); display: flex; flex-direction: column; overflow: hidden; }
 .timeline-collapsed { height: 34px; flex: 0 0 34px; display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); border-top: 1px solid var(--line); background: var(--timeline-bg); }
-.timeline-tools { height: 34px; flex: 0 0 34px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4); border-bottom: 1px solid var(--line-soft); }
+.timeline-tools { min-height: 34px; flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding: 3px var(--sp-4); border-bottom: 1px solid var(--line-soft); }
 .timeline-title { font-size: var(--fs-xs); color: var(--text); letter-spacing: .06em; }
 .tool-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
 .zoom-label { width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: var(--accent); font-size: var(--fs-xs); }

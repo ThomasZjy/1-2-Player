@@ -259,7 +259,9 @@ export default function App() {
     setWorkspace(mode);
     window.localStorage.setItem('p12.workspace', mode);
     const timelineOpen = mode === 'edit';
-    const inspectorOpen = mode === 'edit';
+    // 检查器改为常驻（审片也保留），只有窄窗口才自动收起，避免挤压画面
+    const wideEnough = window.innerWidth >= 1280;
+    const inspectorOpen = mode === 'edit' || wideEnough;
     setShowTimeline(timelineOpen);
     setShowInspector(inspectorOpen);
     window.localStorage.setItem('p12.showTimeline', timelineOpen ? '1' : '0');
