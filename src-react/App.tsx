@@ -181,7 +181,11 @@ export default function App() {
   const [timelineHeight, setTimelineHeight] = useState(() => clamp(storedNumber('p12.timelineHeight', 400), 160, 800));
   const [timelineManual, setTimelineManual] = useState(() => window.localStorage.getItem('p12.timelineManual') === '1');
   const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
-  const [showInspector, setShowInspector] = useState(() => window.localStorage.getItem('p12.showInspector') === '1');
+  const [showInspector, setShowInspector] = useState(() => {
+    const stored = window.localStorage.getItem('p12.showInspector');
+    if (stored !== null) return stored === '1';
+    return window.innerWidth >= 1280; // 宽屏默认显示检查器（对齐 A 稿布局）
+  });
   const [workspace, setWorkspace] = useState<WorkspaceMode>(() => {
     const stored = window.localStorage.getItem('p12.workspace');
     return stored === 'review' || stored === 'edit' ? stored : 'custom';
