@@ -183,13 +183,23 @@ export default function App() {
   const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
   const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
 
+  // 窗口状态同步：F11 / 系统全屏由主进程切换，这里轮询保持状态一致
+  useEffect(() => {
+    const tick = () => {
+      void window.api?.getWindowState?.().then((next) => setWinState(next)).catch(() => undefined);
+    };
+    const timer = window.setInterval(tick, 800);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // 沉浸模式：Esc 始终可退出（独立监听，避免闭包拿到旧状态）
   useEffect(() => {
-    if (!immersive) return undefined;
+    if (!immersive && !winState.fullscreen) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       setImmersive(false);
+      // F11 进的全屏也要能 Esc 退出：以主进程的真实状态为准
       if (winState.fullscreen) void toggleFullscreenWindow();
     };
     window.addEventListener('keydown', onKey);
