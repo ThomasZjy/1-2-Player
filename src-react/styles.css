@@ -1071,3 +1071,13 @@ input:focus, select:focus { border-color: var(--accent); }
 :root[data-theme="light"] .lane-head { background: var(--panel-2); color: var(--text); }
 :root[data-theme="light"] .viewer-tools { background: var(--panel-2); border-color: var(--line); }
 :root[data-theme="maya"] .viewport-label { background: rgba(8, 20, 28, .55); }
+
+/* 非暗黑主题的 select 跟随主题令牌（原生控件不会自动跟随 --panel） */
+:root[data-theme="light"] select,
+:root[data-theme="maya"] select {
+  background: var(--panel-2);
+  color: var(--text);
+  border-color: var(--line);
+}
+:root[data-theme="light"] select option,
+:root[data-theme="maya"] select option { background: var(--panel); color: var(--text); }
