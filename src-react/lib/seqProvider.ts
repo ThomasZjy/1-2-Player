@@ -34,6 +34,7 @@ export class SequentialFrameProvider {
 
   /** 自动判定：长区间或高分辨率才走顺序帧，其余交给逐帧 seek（成本更低）。 */
   private shouldUseSequential(clip: Clip, source: VideoSource): boolean {
+    if ((window as unknown as { __PT_SEQ_OFF?: boolean }).__PT_SEQ_OFF) return false;
     if (this.runLength(clip) >= MIN_RUN_FRAMES) return true;
     return source.width * source.height >= HIGH_RES_PIXELS;
   }
