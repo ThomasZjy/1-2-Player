@@ -188,6 +188,7 @@ export default function App() {
   });
   const [uiScale, setUiScale] = useState(1);
   const [importMenu, setImportMenu] = useState(false);
+  const [moreMenu, setMoreMenu] = useState(false);
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const total = Math.max(1, timelineDuration(project.tracks));
   const toastTimer = useRef<number | null>(null);
@@ -1285,22 +1286,19 @@ export default function App() {
             <span className="muted small">{Math.round(uiScale * 100)}%</span>
           </div>
           <span className="top-sep" />
-          <button className="mini-btn" onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>{tr('app.settings')}</button>
-          <button className={`mini-btn${showStats ? ' active' : ''}`} title={tx("显示/隐藏性能信息")} onClick={() => toggleStats(!showStats)}>{tx("性能")}</button>
-          <button
-            className={`mini-btn${showTimeline ? ' active' : ''}`}
-            title={tx(showTimeline ? '收起时间线' : '展开时间线')}
-            onClick={toggleTimeline}
-          >
-            {tr('app.timeline')}
-          </button>
-          <button
-            className={`mini-btn${showInspector ? ' active' : ''}`}
-            title={tx(showInspector ? '收起检查器' : '展开检查器')}
-            onClick={toggleInspector}
-          >
-            {tr('app.inspector')}
-          </button>
+          <div className="import-menu-wrap">
+            <button className={`mini-btn${moreMenu ? ' active' : ''}`} title={tx('更多：设置 / 性能 / 时间线 / 检查器 / 置顶 / 全屏')} onClick={() => setMoreMenu((current) => !current)}>⋯</button>
+            {moreMenu && (
+              <div className="import-menu top-menu" onMouseLeave={() => setMoreMenu(false)}>
+                <button onClick={() => { setMoreMenu(false); setSettingsTab('load'); setSettingsOpen(true); }}>{tr('app.settings')}</button>
+                <button onClick={() => { setMoreMenu(false); toggleStats(!showStats); }}>{tx('性能')}{showStats ? '  ✓' : ''}</button>
+                <button onClick={() => { setMoreMenu(false); toggleTimeline(); }}>{tr('app.timeline')}{showTimeline ? '  ✓' : ''}</button>
+                <button onClick={() => { setMoreMenu(false); toggleInspector(); }}>{tr('app.inspector')}{showInspector ? '  ✓' : ''}</button>
+                <button onClick={() => { setMoreMenu(false); void toggleAlwaysOnTop(); }}>{tx('置顶')}{winState.alwaysOnTop ? '  ✓' : ''}</button>
+                <button onClick={() => { setMoreMenu(false); void toggleFullscreenWindow(); }}>{tx('全屏')}{winState.fullscreen ? '  ✓' : ''}</button>
+              </div>
+            )}
+          </div>
           <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('串播：按自定义顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('串播')}</button>
           <div className="import-menu-wrap">
             <button className="mini-btn" onClick={() => setImportMenu((current) => !current)} disabled={!!busyText}>
@@ -1320,16 +1318,6 @@ export default function App() {
               </div>
             )}
           </div>
-          <button
-            className={`mini-btn${winState.alwaysOnTop ? ' active' : ''}`}
-            title={tx('窗口置顶：始终显示在最前面')}
-            onClick={toggleAlwaysOnTop}
-          >{tx('置顶')}</button>
-          <button
-            className={`mini-btn${winState.fullscreen ? ' active' : ''}`}
-            title={tx('全屏播放（F11 切换，Esc 退出）')}
-            onClick={toggleFullscreenWindow}
-          >{tx('全屏')}</button>
           <button className="mini-btn" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
         </div>
         <div className="win-controls">
