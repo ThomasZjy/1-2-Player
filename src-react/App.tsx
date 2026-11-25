@@ -183,8 +183,7 @@ export default function App() {
   const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
   const [showInspector, setShowInspector] = useState(() => {
     const stored = window.localStorage.getItem('p12.showInspector');
-    if (stored !== null) return stored === '1';
-    return window.innerWidth >= 1280; // 宽屏默认显示检查器（对齐 A 稿布局）
+    return stored === '1';
   });
   const [workspace, setWorkspace] = useState<WorkspaceMode>(() => {
     const stored = window.localStorage.getItem('p12.workspace');
@@ -1275,24 +1274,9 @@ export default function App() {
             <i className="dot" />{tx('Maya')}
           </button>
           <span className="top-sep" />
-          <select
-            className="workspace-select"
-            value={workspace}
-            title={tx("工作区：审片隐藏时间线/检查器；剪辑打开两者")}
-            onChange={(event) => {
-              const next = event.target.value as 'review' | 'edit' | 'custom';
-              if (next === 'custom') applyCustomWorkspace();
-              else applyWorkspace(next);
-            }}
-          >
-            <option value="review">{tr('workspace.review')}</option>
-            <option value="edit">{tr('workspace.edit')}</option>
-            <option value="custom">{tr('workspace.custom')}</option>
-          </select>
-          <div className="workspace-switch" title={tx("工作区：审片隐藏时间线/检查器；剪辑打开两者")}>
-            <button className={`mini-btn${workspace === 'review' ? ' active' : ''}`} onClick={() => applyWorkspace('review')}>{tr('workspace.review')}</button>
-            <button className={`mini-btn${workspace === 'edit' ? ' active' : ''}`} onClick={() => applyWorkspace('edit')}>{tr('workspace.edit')}</button>
-            <button className={`mini-btn${workspace === 'custom' ? ' active' : ''}`} onClick={applyCustomWorkspace}>{tr('workspace.custom')}</button>
+          <div className="workspace-switch" title={tx('显示/隐藏时间线与检查器')}>
+            <button className={`mini-btn${showTimeline ? ' active' : ''}`} onClick={toggleTimeline} title={tx('显示/隐藏时间线')}>{tr('app.timeline')}</button>
+            <button className={`mini-btn${showInspector ? ' active' : ''}`} onClick={toggleInspector} title={tx('显示/隐藏检查器')}>{tr('app.inspector')}</button>
           </div>
           <span className="top-sep" />
           <div className="import-menu-wrap">
@@ -1300,9 +1284,8 @@ export default function App() {
             {moreMenu && (
               <div className="import-menu top-menu" onMouseLeave={() => setMoreMenu(false)}>
                 <button onClick={() => { setMoreMenu(false); toggleStats(!showStats); }}>{tx('性能')}{showStats ? '  ✓' : ''}</button>
-                <button onClick={() => { setMoreMenu(false); toggleTimeline(); }}>{tr('app.timeline')}{showTimeline ? '  ✓' : ''}</button>
-                <button onClick={() => { setMoreMenu(false); toggleInspector(); }}>{tr('app.inspector')}{showInspector ? '  ✓' : ''}</button>
-                <button onClick={() => { setMoreMenu(false); void toggleFullscreenWindow(); }}>{tx('全屏')}{winState.fullscreen ? '  ✓' : ''}</button>
+                <button onClick={() => { setMoreMenu(false); applyWorkspace('review'); }}>{tr('workspace.review')}</button>
+                <button onClick={() => { setMoreMenu(false); applyWorkspace('edit'); }}>{tr('workspace.edit')}</button>
                 <button onClick={() => { setMoreMenu(false); saveCustomWorkspace(); }}>{tr('workspace.save')}</button>
                 <button disabled>{tx(`界面缩放 ${Math.round(uiScale * 100)}%（设置里调）`)}</button>
               </div>
