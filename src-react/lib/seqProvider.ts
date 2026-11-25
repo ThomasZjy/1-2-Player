@@ -10,13 +10,33 @@ type Stream = {
 };
 
 const MAX_SKIP = 30;
+/** 顺序帧源只在「长连续区间」或「高分辨率」时才划算：短区间下 JPEG 解码的固定成本 > seek 成本。 */
+const MIN_RUN_FRAMES = 240;
+const HIGH_RES_PIXELS = 2048 * 1080;
 
 export class SequentialFrameProvider {
   private streams = new Map<string, Stream>();
   private opening = new Set<string>();
   private failed = false;
 
-  constructor(private readonly project: Project) {}
+  constructor(
+    private readonly project: Project,
+    private readonly startFrame = 0,
+    private readonly endFrame = Number.POSITIVE_INFINITY,
+  ) {}
+
+  /** 该片段在本次导出里的连续区间长度（帧）。 */
+  private runLength(clip: Clip): number {
+    const from = Math.max(clip.start, this.startFrame);
+    const to = Math.min(clip.start + clip.duration, this.endFrame);
+    return Math.max(0, to - from);
+  }
+
+  /** 自动判定：长区间或高分辨率才走顺序帧，其余交给逐帧 seek（成本更低）。 */
+  private shouldUseSequential(clip: Clip, source: VideoSource): boolean {
+    if (this.runLength(clip) >= MIN_RUN_FRAMES) return true;
+    return source.width * source.height >= HIGH_RES_PIXELS;
+  }
 
   private sourceOf(clip: Clip): VideoSource | null {
     const source = this.project.sources.find((item) => item.id === clip.sourceId);
@@ -51,6 +71,7 @@ export class SequentialFrameProvider {
   async frameAt(clip: Clip, frame: number): Promise<ImageBitmap | null> {
     const source = this.sourceOf(clip);
     if (!source) return null;
+    if (!this.shouldUseSequential(clip, source)) return null;
     let stream = this.streams.get(clip.id);
     if (!stream) {
       if (this.opening.has(clip.id)) return null;

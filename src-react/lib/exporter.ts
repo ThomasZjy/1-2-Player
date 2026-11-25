@@ -297,7 +297,7 @@ async function exportWithWebCodecs(
       },
     });
     await encoder.start();
-    const sequential = options.sequential !== false ? new SequentialFrameProvider(project) : null;
+    const sequential = options.sequential !== false ? new SequentialFrameProvider(project, startFrame, startFrame + total) : null;
     if (sequential) compositor.exportFrameProvider = (clip, frame) => sequential.frameAt(clip, frame);
     for (let i = 0; i < total; i++) {
       if (signal.cancelled) throw new Error('已取消导出');
