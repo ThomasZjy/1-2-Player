@@ -155,6 +155,8 @@ try {
   console.error('[crashReporter]', error);
 }
 
+const BOOT_T0 = Date.now();
+
 try {
   logger.info('main.boot', {
     pid: process.pid,
@@ -299,6 +301,7 @@ function createWindow() {
   });
   win.once('ready-to-show', () => {
     win.show();
+    logger.info('main.readyToShow', { ms: Date.now() - BOOT_T0 });
     if (process.env.PT_DEBUG) {
       console.log('[window]', JSON.stringify({ bounds: win.getBounds(), content: win.getContentBounds() }));
     }
@@ -318,6 +321,7 @@ function createWindow() {
   }
 
   win.webContents.once('did-finish-load', async () => {
+    logger.info('main.didFinishLoad', { ms: Date.now() - BOOT_T0 });
     try {
       const psdArg = process.argv.slice(1).find((arg) => /\.psd$/i.test(String(arg)) && fs.existsSync(String(arg)));
       if (psdArg) {

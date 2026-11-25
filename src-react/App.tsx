@@ -1272,7 +1272,7 @@ export default function App() {
             onClick={() => { void toggleMayaBridge(); }}
             onContextMenu={(event) => { event.preventDefault(); setSettingsTab('maya'); setSettingsOpen(true); }}
           >
-            <i className="dot" />{mayaConnected ? tx('Maya') : ''}
+            <i className="dot" />{tx('Maya')}
           </button>
           <span className="top-sep" />
           <select

@@ -176,12 +176,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   }, [paintPanel]);
 
   const clampPaintPanel = (left: number, top: number) => {
-    const box = wrapRef.current?.getBoundingClientRect();
     const palette = paletteRef.current?.getBoundingClientRect();
     const width = palette?.width || 360;
     const height = palette?.height || 140;
-    const maxLeft = Math.max(4, (box?.width || 800) - width - 4);
-    const maxTop = Math.max(4, (box?.height || 600) - height - 4);
+    const maxLeft = Math.max(4, window.innerWidth - width - 4);
+    const maxTop = Math.max(4, window.innerHeight - height - 4);
     return { left: Math.max(4, Math.min(Math.round(left), maxLeft)), top: Math.max(4, Math.min(Math.round(top), maxTop)) };
   };
 
@@ -189,9 +188,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const box = wrapRef.current?.getBoundingClientRect();
-    const palette = paletteRef.current?.getBoundingClientRect();
-    const fallback = { left: 12, top: Math.max(8, (box?.height || 600) - (palette?.height || 140) - 52) };
+    const rect = paletteRef.current?.getBoundingClientRect();
+    const fallback = {
+      left: rect ? Math.round(rect.left) : 12,
+      top: rect ? Math.round(rect.top) : Math.max(8, window.innerHeight - 220),
+    };
     paintDragRef.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -224,8 +225,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   };
 
   const togglePaintPanelCollapsed = () => {
-    const box = wrapRef.current?.getBoundingClientRect();
-    const fallback = clampPaintPanel(12, Math.max(8, (box?.height || 600) - 140));
+    const fallback = clampPaintPanel(12, Math.max(8, window.innerHeight - 200));
     setPaintPanel((prev) => (prev ? { ...prev, collapsed: !prev.collapsed } : { ...fallback, collapsed: false }));
   };
 
