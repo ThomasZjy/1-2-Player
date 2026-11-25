@@ -1256,8 +1256,6 @@ export default function App() {
         </div>
         <div className="top-actions">
           {busyText && <span className="muted small">{tx(busyText)}</span>}
-          <button className="mini-btn" title={tx("撤销 Ctrl+Z")} disabled={!undoable} onClick={undo}>↶</button>
-          <button className="mini-btn" title={tx("重做 Ctrl+Shift+Z")} disabled={!redoable} onClick={redo}>↷</button>
           <span className="top-sep" />
           <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>{tx('打开')}</button>
           <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>{tx('保存')}</button>
@@ -1288,8 +1286,6 @@ export default function App() {
             <button className={`mini-btn${workspace === 'review' ? ' active' : ''}`} onClick={() => applyWorkspace('review')}>{tr('workspace.review')}</button>
             <button className={`mini-btn${workspace === 'edit' ? ' active' : ''}`} onClick={() => applyWorkspace('edit')}>{tr('workspace.edit')}</button>
             <button className={`mini-btn${workspace === 'custom' ? ' active' : ''}`} onClick={applyCustomWorkspace}>{tr('workspace.custom')}</button>
-            <button className="mini-btn" title={tr('workspace.save')} onClick={saveCustomWorkspace}>💾</button>
-            <span className="muted small">{Math.round(uiScale * 100)}%</span>
           </div>
           <span className="top-sep" />
           <div className="import-menu-wrap">
@@ -1302,6 +1298,8 @@ export default function App() {
                 <button onClick={() => { setMoreMenu(false); toggleInspector(); }}>{tr('app.inspector')}{showInspector ? '  ✓' : ''}</button>
                 <button onClick={() => { setMoreMenu(false); void toggleAlwaysOnTop(); }}>{tx('置顶')}{winState.alwaysOnTop ? '  ✓' : ''}</button>
                 <button onClick={() => { setMoreMenu(false); void toggleFullscreenWindow(); }}>{tx('全屏')}{winState.fullscreen ? '  ✓' : ''}</button>
+                <button onClick={() => { setMoreMenu(false); saveCustomWorkspace(); }}>{tr('workspace.save')}</button>
+                <button disabled>{tx(`界面缩放 ${Math.round(uiScale * 100)}%（设置里调）`)}</button>
               </div>
             )}
           </div>

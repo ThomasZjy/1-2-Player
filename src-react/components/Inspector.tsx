@@ -487,7 +487,6 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
         <button className={tab === 'project' ? 'active' : ''} onClick={() => setTab('project')}>{tr('inspector.project')}</button>
         <button className={tab === 'audio' ? 'active' : ''} onClick={() => setTab('audio')}>{tr('inspector.audio')}</button>
         <button className={tab === 'markers' ? 'active' : ''} onClick={() => setTab('markers')}>{tr('inspector.markers')}</button>
-        <button className={tab === 'annotations' ? 'active' : ''} onClick={() => setTab('annotations')}>{tx('画笔标注')}</button>
       </div>
       {tab === 'project' && (
         <>
@@ -1284,7 +1283,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
         </>
       )}
 
-      {tab === 'annotations' && (
+      {tab === 'markers' && (
         <section>
           <div className="section-head">
             <h2>{tx('画笔标注')}</h2>
