@@ -177,64 +177,78 @@ export default function App() {
   const [doubleClickSeekSeconds, setDoubleClickSeekSeconds] = useState(5);
   const [keyframeProperties, setKeyframeProperties] = useState<KeyframeProperty[]>(['opacity', 'scale', 'x', 'y', 'rotation']);
   const [dragging, setDragging] = useState(false);
-  const [inspectorWidth, setInspectorWidth] = useState(() => clamp(storedNumber('p12.inspectorWidth', 360), 240, 560));
+  const [inspectorWidth, setInspectorWidth] = useState(() => {
+    const ratio = storedNumber('p12.inspectorRatio', 0);
+    if (ratio >= 0.15 && ratio <= 0.45) return clamp(Math.round(window.innerWidth * ratio), 240, 560);
+    return clamp(storedNumber('p12.inspectorWidth', 360), 240, 560);
+  });
   const [timelineHeight, setTimelineHeight] = useState(() => clamp(storedNumber('p12.timelineHeight', 400), 160, 800));
   const [timelineManual, setTimelineManual] = useState(() => window.localStorage.getItem('p12.timelineManual') === '1');
-  const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
-  const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
-  const [peek, setPeek] = useState<'none' | 'top' | 'bottom'>('none'); // 沉浸模式鼠标贴边唤出
-
-  // 沉浸模式：鼠标移到屏幕顶部/底部时浮出顶栏与传输条，移开淡出
-  useEffect(() => {
-    if (!immersive) { setPeek('none'); return undefined; }
-    let timer = 0;
-    const onMove = (event: MouseEvent) => {
-      const y = event.clientY;
-      if (y <= 6) setPeek('top');
-      else if (y >= window.innerHeight - 44) setPeek('bottom');
-      else {
-        if (timer) window.clearTimeout(timer);
-        timer = window.setTimeout(() => setPeek('none'), 700);
-        return;
-      }
-      if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(() => setPeek('none'), 1600);
-    };
-    window.addEventListener('mousemove', onMove);
-    return () => { window.removeEventListener('mousemove', onMove); if (timer) window.clearTimeout(timer); };
-  }, [immersive]);
-
-  // F11：由主进程转发到渲染层，和其他入口走同一套开关
-  useEffect(() => {
-    const off = window.api?.onToggleFullscreenShortcut?.(() => {
-      const next = !(immersive || winState.fullscreen);
-      setImmersive(next);
-      if (next !== winState.fullscreen) void toggleFullscreenWindow();
-    });
-    return () => off?.();
-  }, [immersive, winState.fullscreen]);
-
-  // 窗口状态同步：F11 / 系统全屏由主进程切换，这里轮询保持状态一致
-  useEffect(() => {
-    const tick = () => {
-      void window.api?.getWindowState?.().then((next) => setWinState(next)).catch(() => undefined);
-    };
-    const timer = window.setInterval(tick, 800);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // 沉浸模式：Esc 始终可退出（独立监听，避免闭包拿到旧状态）
-  useEffect(() => {
-    if (!immersive && !winState.fullscreen) return undefined;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      setImmersive(false);
-      // F11 进的全屏也要能 Esc 退出：以主进程的真实状态为准
-      if (winState.fullscreen) void toggleFullscreenWindow();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+  const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
+  const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
+  const [peek, setPeek] = useState<'none' | 'top' | 'bottom'>('none'); // 沉浸模式鼠标贴边唤出
+
+  // 沉浸模式：鼠标移到屏幕顶部/底部时浮出顶栏与传输条，移开淡出
+  useEffect(() => {
+    if (!immersive) { setPeek('none'); return undefined; }
+    let timer = 0;
+    const onMove = (event: MouseEvent) => {
+      const y = event.clientY;
+      if (y <= 6) setPeek('top');
+      else if (y >= window.innerHeight - 44) setPeek('bottom');
+      else {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => setPeek('none'), 700);
+        return;
+      }
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setPeek('none'), 1600);
+    };
+    window.addEventListener('mousemove', onMove);
+    return () => { window.removeEventListener('mousemove', onMove); if (timer) window.clearTimeout(timer); };
+  }, [immersive]);
+
+  // 检查器宽度按窗口比例记忆：窗口放大/缩小时保持相近的屏占比
+  useEffect(() => {
+    const onResize = () => {
+      const ratio = storedNumber('p12.inspectorRatio', 0);
+      if (ratio >= 0.15 && ratio <= 0.45) setInspectorWidth(clamp(Math.round(window.innerWidth * ratio), 240, 560));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // F11：由主进程转发到渲染层，和其他入口走同一套开关
+  useEffect(() => {
+    const off = window.api?.onToggleFullscreenShortcut?.(() => {
+      const next = !(immersive || winState.fullscreen);
+      setImmersive(next);
+      if (next !== winState.fullscreen) void toggleFullscreenWindow();
+    });
+    return () => off?.();
+  }, [immersive, winState.fullscreen]);
+
+  // 窗口状态同步：F11 / 系统全屏由主进程切换，这里轮询保持状态一致
+  useEffect(() => {
+    const tick = () => {
+      void window.api?.getWindowState?.().then((next) => setWinState(next)).catch(() => undefined);
+    };
+    const timer = window.setInterval(tick, 800);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // 沉浸模式：Esc 始终可退出（独立监听，避免闭包拿到旧状态）
+  useEffect(() => {
+    if (!immersive && !winState.fullscreen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setImmersive(false);
+      // F11 进的全屏也要能 Esc 退出：以主进程的真实状态为准
+      if (winState.fullscreen) void toggleFullscreenWindow();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [immersive, winState.fullscreen]);
   const [showInspector, setShowInspector] = useState(() => {
     const stored = window.localStorage.getItem('p12.showInspector');
@@ -700,11 +714,11 @@ export default function App() {
   // 可配置快捷键：播放、逐帧、首尾、倒放/正放、静音、K 帧、分割、删除。
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && immersive) {
-        setImmersive(false);
-        if (winState.fullscreen) void toggleFullscreenWindow();
-        return;
-      }
+      if (event.key === 'Escape' && immersive) {
+        setImmersive(false);
+        if (winState.fullscreen) void toggleFullscreenWindow();
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const inField = target && typeof target.closest === 'function' && !!target.closest('input, select, textarea');
       if (inField) {
@@ -725,6 +739,24 @@ export default function App() {
         if (key === 'y') {
           event.preventDefault();
           redo();
+          return;
+        }
+        if (key === 'd' && event.shiftKey) {
+          event.preventDefault();
+          const project = useEditorStore.getState().project;
+          const clips = project.tracks.flatMap((track) => track.clips);
+          const projectSummary = {
+            fps: project.fpsValue,
+            size: `${project.width}×${project.height}`,
+            duration: clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0),
+            tracks: project.tracks.map((track) => ({ type: track.type, clips: track.clips.length })),
+            clips: clips.slice(0, 200).map((clip) => ({ type: clip.type, sourceId: clip.sourceId, start: clip.start, duration: clip.duration, inFrame: clip.inFrame })),
+            sources: project.sources.map((source) => ({ type: source.type, name: source.name })).slice(0, 200),
+          };
+          void window.api
+            ?.createDiagnostics({ projectSummary, display: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio } })
+            .then((result) => notify(`诊断包已生成：${result?.path || ''}`, 'ok'))
+            .catch((error) => notify(String(error?.message || error), 'error'));
           return;
         }
       }
@@ -910,7 +942,7 @@ export default function App() {
       window.removeEventListener('blur', stopRepeat);
       stopRepeat();
     };
-  }, [redo, removeClip, selectedClipId, selectedClipIds, setCropEditing, setCurrentFrame, setPlaying, splitClip, toggleKeyframe, keyframeProperties, seekStepSeconds, shortcuts, stopRepeat, undo]);
+  }, [redo, removeClip, selectedClipId, selectedClipIds, setCropEditing, setCurrentFrame, setPlaying, splitClip, toggleKeyframe, keyframeProperties, seekStepSeconds, shortcuts, stopRepeat, undo, notify]);
 
   useEffect(() => {
     // 本地开发/截图测试入口，不参与正常交互。
@@ -957,7 +989,7 @@ export default function App() {
       setBusyText('正在扫描序列…');
       const result = await window.api.p1.scanImages([folder]);
       setScan(result);
-      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -977,7 +1009,7 @@ export default function App() {
       setBusyText('正在扫描序列…');
       const result = await window.api.p1.scanImages(files);
       setScan(result);
-      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -994,7 +1026,7 @@ export default function App() {
       const source = await window.api.p1.importVideo(file) as Source;
       addSource(source);
       addClip(source.id);
-      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
       notify('已导入视频：' + source.name, 'ok');
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
@@ -1009,7 +1041,7 @@ export default function App() {
       setBusyText('正在读取音频…');
       const source = await pickAndImportAudio();
       if (!source) return;
-      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
       notify('已导入音频：' + source.name, 'ok');
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
@@ -1046,7 +1078,7 @@ export default function App() {
       };
       addSource(source);
       addClip(source.id);
-      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
       const created = useEditorStore.getState().project.tracks
         .flatMap((track) => track.clips)
         .find((clip) => clip.type === 'fbx' && clip.sourceId === source.id);
@@ -1082,7 +1114,7 @@ export default function App() {
       })));
       const projectName = String(raw.name || 'PSD').replace(/\.psd$/i, '');
       importPsdLayers(stored, projectName);
-      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
       const skip = parsed.skipped.length ? `，跳过 ${parsed.skipped.length} 层（${parsed.skipped.slice(0, 3).join('、')}${parsed.skipped.length > 3 ? '…' : ''}）` : '';
       notify(`已导入 PSD：${parsed.layers.length} 个图层${skip}`, 'ok');
     } catch (err) {
@@ -1128,7 +1160,7 @@ export default function App() {
       const source = await window.api.p1.importSingleImage(file) as Source;
       addSource(source);
       addClip(source.id);
-      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+      // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
       notify('已导入单张图片：' + source.name, 'ok');
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), 'error');
@@ -1172,7 +1204,7 @@ export default function App() {
           const source = await importAudioFromPath(audio);
           notify('已导入音频：' + source.name, 'ok');
         }
-        // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+        // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
       }
       if (videos.length) {
         setBusyText('正在读取视频…');
@@ -1200,7 +1232,7 @@ export default function App() {
             cursor = created.clip.start + created.clip.duration;
           }
         }
-        // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+        // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
         notify(`已导入 ${videos.length} 个视频`, 'ok');
       }
       if (images.length) {
@@ -1210,7 +1242,7 @@ export default function App() {
           setBusyText('正在扫描序列…');
           const result = await window.api.p1.scanImages(images);
           setScan(result);
-          // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
+          // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
         }
       }
     } catch (err) {
@@ -1262,6 +1294,7 @@ export default function App() {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.localStorage.setItem('p12.inspectorWidth', String(current));
+      window.localStorage.setItem('p12.inspectorRatio', String(Math.round((current / Math.max(1, window.innerWidth)) * 10000) / 10000));
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -1375,26 +1408,26 @@ export default function App() {
               </div>
             )}
           </div>
-          <button
-            className={`mini-btn icon-btn${showTimeline ? ' active' : ''}`}
-            title={tx('显示/隐藏时间线')}
-            onClick={toggleTimeline}
-          >时</button>
-          <button
-            className={`mini-btn icon-btn${showInspector ? ' active' : ''}`}
-            title={tx('显示/隐藏检查器')}
-            onClick={toggleInspector}
-          >查</button>
+          <button
+            className={`mini-btn icon-btn${showTimeline ? ' active' : ''}`}
+            title={tx('显示/隐藏时间线')}
+            onClick={toggleTimeline}
+          >时</button>
+          <button
+            className={`mini-btn icon-btn${showInspector ? ' active' : ''}`}
+            title={tx('显示/隐藏检查器')}
+            onClick={toggleInspector}
+          >查</button>
           <button className="mini-btn" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
         </div>
         <div className="win-controls">
-          <button
-            onClick={() => {
-              const next = !(immersive || winState.fullscreen);
-              setImmersive(next);
-              if (next !== winState.fullscreen) void toggleFullscreenWindow();
-            }}
-            title={tx('沉浸全屏（只显示画面，Esc 退出）')}
+          <button
+            onClick={() => {
+              const next = !(immersive || winState.fullscreen);
+              setImmersive(next);
+              if (next !== winState.fullscreen) void toggleFullscreenWindow();
+            }}
+            title={tx('沉浸全屏（只显示画面，Esc 退出）')}
           >{immersive || winState.fullscreen ? '⛗' : '⛶'}</button>
           <button onClick={() => window.api?.windowControl('minimize')}>—</button>
           <button onClick={() => window.api?.windowControl('maximize')}>□</button>
@@ -1432,7 +1465,7 @@ export default function App() {
         />
         {showInspector && (
           <>
-            <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(360); window.localStorage.removeItem('p12.inspectorWidth'); }} />
+            <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(360); window.localStorage.removeItem('p12.inspectorWidth'); window.localStorage.removeItem('p12.inspectorRatio'); }} />
             <Inspector width={inspectorWidth} onNotify={notify} />
           </>
         )}

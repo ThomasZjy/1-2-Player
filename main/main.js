@@ -279,14 +279,52 @@ function testWindowPlacement() {
   return null;
 }
 
+function windowStatePath() {
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+
+function readWindowState() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(windowStatePath(), 'utf8'));
+    const width = Math.round(Number(raw.width));
+    const height = Math.round(Number(raw.height));
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1000 || height < 640) return null;
+    const bounds = { x: Math.round(Number(raw.x)), y: Math.round(Number(raw.y)), width, height };
+    if (!Number.isFinite(bounds.x) || !Number.isFinite(bounds.y)) return null;
+    const { screen } = require('electron');
+    const visible = screen.getAllDisplays().some((display) => {
+      const area = display.workArea;
+      return bounds.x < area.x + area.width && bounds.x + bounds.width > area.x
+        && bounds.y < area.y + area.height && bounds.y + bounds.height > area.y;
+    });
+    if (!visible) return null;
+    return { ...bounds, maximized: !!raw.maximized };
+  } catch {
+    return null;
+  }
+}
+
+function writeWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const maximized = win.isMaximized();
+    const bounds = maximized ? win.getNormalBounds() : win.getBounds();
+    fs.mkdirSync(path.dirname(windowStatePath()), { recursive: true });
+    fs.writeFileSync(windowStatePath(), JSON.stringify({ ...bounds, maximized }, null, 2), 'utf8');
+  } catch {
+    /* 状态文件写失败不应影响退出 */
+  }
+}
+
 function createWindow() {
   const testPlacement = testWindowPlacement();
+  const saved = testPlacement ? null : readWindowState();
   const win = new BrowserWindow({
     width: 1280,
     height: 760,
     minWidth: 1000,
     minHeight: 640,
-    ...(testPlacement || {}),
+    ...(testPlacement || saved || {}),
     backgroundColor: '#15171b',
     show: false,
     frame: false,
@@ -301,6 +339,7 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => {
+    if (saved?.maximized) win.maximize();
     win.show();
     logger.info('main.readyToShow', { ms: Date.now() - BOOT_T0 });
     if (process.env.PT_DEBUG) {
@@ -363,6 +402,21 @@ function createWindow() {
       app.quit();
     }
   });
+  let saveStateTimer = null;
+  const scheduleSaveState = () => {
+    if (testPlacement) return;
+    clearTimeout(saveStateTimer);
+    saveStateTimer = setTimeout(() => writeWindowState(win), 350);
+  };
+  win.on('resize', scheduleSaveState);
+  win.on('move', scheduleSaveState);
+  win.on('maximize', scheduleSaveState);
+  win.on('unmaximize', scheduleSaveState);
+  win.on('close', () => {
+    clearTimeout(saveStateTimer);
+    writeWindowState(win);
+  });
+
   return win;
 }
 
