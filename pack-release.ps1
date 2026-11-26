@@ -14,8 +14,16 @@ New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
 $archive = Join-Path $releaseDir ("1-2-Player-{0}-win64.7z" -f $ver)
 if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
 
-$sevenZip = "C:\Program Files\7-Zip\7z.exe"
-if (-not (Test-Path -LiteralPath $sevenZip)) { throw "找不到 7-Zip：$sevenZip" }
+$sevenZip = @(
+  "$env:ProgramFiles\7-Zip\7z.exe",
+  "${env:ProgramFiles(x86)}\7-Zip\7z.exe",
+  "$env:LOCALAPPDATA\Programs\7-Zip\7z.exe"
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $sevenZip) {
+  $cmd = Get-Command 7z.exe -ErrorAction SilentlyContinue
+  if ($cmd) { $sevenZip = $cmd.Source }
+}
+if (-not $sevenZip) { throw "找不到 7-Zip：请安装 7-Zip 或把 7z.exe 加入 PATH" }
 
 Write-Host "[2/4] 压缩为 7z（LZMA2 最高压缩，需要几分钟）"
 Push-Location -LiteralPath (Join-Path $root "dist")
