@@ -1,8 +1,9 @@
-import type { Clip, ImageSource, Montage, MontagePreset, Project, Source, Track, VideoSource } from '../types';
+import type { Clip, FbxClip, FbxSource, ImageSource, Montage, MontagePreset, Project, Source, Track, VideoSource } from '../types';
 import { pointInPolygon, splitRect } from './montage';
 import { encode as encodePng } from 'fast-png';
 import { ImageCache } from './imageCache';
 import { activeClips, cropSize, imageFrameAt } from './timeline';
+import { FbxExportRenderer } from './fbxExport';
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -200,6 +201,7 @@ export class Compositor {
   private outputCtx: CanvasRenderingContext2D;
   private cache = new ImageCache();
   private videos = new Map<string, VideoEntry>();
+  private fbxExport = new FbxExportRenderer();
   private projectKey = '';
   private lastPreviewFrame = -1;
   private lastPreviewAt = 0;
@@ -360,6 +362,25 @@ export class Compositor {
       -dw / 2, -dh / 2, dw, dh,
     );
     ctx.restore();
+  }
+
+  /** 导出时把 FBX 片段离屏渲染成透明画布，再按片段裁剪/变换/不透明度叠加。 */
+  private async drawFbx(
+    project: Project,
+    clip: FbxClip,
+    source: FbxSource,
+    frame: number,
+    forExport: boolean,
+    target: CanvasRenderingContext2D,
+    box?: { x: number; y: number; w: number; h: number },
+  ): Promise<void> {
+    if (!forExport) return;
+    const width = Math.max(1, Math.round(box ? box.w : this.full.width));
+    const height = Math.max(1, Math.round(box ? box.h : this.full.height));
+    const canvas = await this.fbxExport.render(project, clip, source, width, height, frame);
+    if (!canvas) return;
+    const sampled = sampleClip(clip, frame - clip.start);
+    this.drawContain(target, canvas, canvas.width, canvas.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box);
   }
 
   private async drawImages(
@@ -788,6 +809,8 @@ export class Compositor {
     if (!source) return;
     if (source.type === 'images' && clip.type === 'images') {
       await this.drawImages(clip, source, frame, forExport, ctx, box);
+    } else if (source.type === 'fbx' && clip.type === 'fbx') {
+      await this.drawFbx(project, clip, source, frame, forExport, ctx, box);
     } else if (source.type === 'video' && clip.type === 'video') {
       await this.drawVideo(clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, track, clip, frame), ctx, box);
     }
@@ -973,6 +996,8 @@ export class Compositor {
         if (!source) continue;
         if (source.type === 'images' && item.clip.type === 'images') {
           await this.drawImages(item.clip, source, frame, forExport, ctx, box);
+        } else if (source.type === 'fbx' && item.clip.type === 'fbx') {
+          await this.drawFbx(project, item.clip, source, frame, forExport, ctx);
         } else if (source.type === 'video' && item.clip.type === 'video') {
           await this.drawVideo(item.clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, frame), ctx, box);
         }
@@ -986,6 +1011,10 @@ export class Compositor {
         }
         const source = this.source(project, item.clip);
         if (!source) continue;
+        if (source.type === 'fbx' && item.clip.type === 'fbx') {
+          await this.drawFbx(project, item.clip, source, frame, forExport, ctx);
+          continue;
+        }
         const transition = item.clip.transitionIn;
         const transitionActive = !!transition && transition.duration > 0 && frame >= item.clip.start && frame < item.clip.start + transition.duration;
         const previous = transitionActive ? this.previousClip(item.track, item.clip) : null;
