@@ -1082,27 +1082,34 @@ input:focus, select:focus { border-color: var(--accent); }
 :root[data-theme="light"] select option,
 :root[data-theme="maya"] select option { background: var(--panel); color: var(--text); }
 
-/* 沉浸全屏：只留画面（隐藏顶栏、提示条、传输条、时间线、检查器、视口控件） */
-.p1-shell.immersive .topbar,
+/* 沉浸全屏：只留画面；顶栏/传输条改为覆盖式浮层，不改变画面尺寸 */
 .p1-shell.immersive .recovery-banner,
-.p1-shell.immersive .transport,
-.p1-shell.immersive .transport-row,
 .p1-shell.immersive .timeline-pane,
 .p1-shell.immersive .inspector,
 .p1-shell.immersive .view-controls,
 .p1-shell.immersive .viewer-hud,
 .p1-shell.immersive .timeline-collapsed,
 .p1-shell.immersive .seek-row,
-.p1-shell.immersive .seekbar-row,
-.p1-shell.immersive .timecode,
-.p1-shell.immersive .composite-select,
-.p1-shell.immersive .composite-picker,
 .p1-shell.immersive .viewer-foot,
 .p1-shell.immersive .composite-bar,
 .p1-shell.immersive .timeline-status,
 .p1-shell.immersive .title-drag { display: none !important; }
 .p1-shell.immersive { height: 100vh; }
 .p1-shell.immersive .workspace { flex: 1; min-height: 0; }
+.p1-shell.immersive .topbar,
+.p1-shell.immersive .transport,
+.p1-shell.immersive .transport-row {
+  position: fixed; left: 0; right: 0; z-index: 30;
+  opacity: 0; transform: translateY(-100%);
+  transition: opacity 140ms ease, transform 140ms ease;
+  pointer-events: none;
+}
+.p1-shell.immersive .transport,
+.p1-shell.immersive .transport-row { bottom: 0; transform: translateY(100%); }
+.p1-shell.immersive .topbar { top: 0; }
+.p1-shell.immersive.peek-top .topbar { opacity: 1; transform: none; pointer-events: auto; }
+.p1-shell.immersive.peek-bottom .transport,
+.p1-shell.immersive.peek-bottom .transport-row { opacity: 1; transform: none; pointer-events: auto; }
 
 .zoom-input { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -1124,11 +1131,4 @@ input:focus, select:focus { border-color: var(--accent); }
 .fbx-layer { position: absolute; inset: 0; pointer-events: none; }
 .fbx-layer .fbx-orbit { pointer-events: auto; }
 
-/* 沉浸全屏：鼠标贴边临时浮出控制条（参考 PotPlayer） */
-.p1-shell.immersive.peek-top .topbar { display: flex !important; }
-.p1-shell.immersive.peek-bottom .transport,
-.p1-shell.immersive.peek-bottom .seekbar-row,
-.p1-shell.immersive.peek-bottom .timecode { display: flex !important; }
-.p1-shell.immersive.peek-top .topbar,
-.p1-shell.immersive.peek-bottom .transport { animation: peek-in 120ms ease-out; }
-@keyframes peek-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+

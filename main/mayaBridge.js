@@ -4,6 +4,7 @@ const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const logger = require('./logger');
 
 // Maya 端 p12_bridge.py 会先读这个文件拿实际端口，避免用户手填/端口冲突。
 const PORT_FILE = path.join(os.tmpdir(), 'playbacktool_bridgeport.txt');
@@ -125,6 +126,7 @@ class MayaBridge {
       for (const socket of this.clients) {
         if (socket.destroyed) continue;
         if (idle > 20000) {
+          logger.warn('maya.bridge.watchdog', { port: this.port, idleMs: idle, clients: this.clients.size });
           try { socket.destroy(); } catch {}
         }
       }
@@ -147,6 +149,7 @@ class MayaBridge {
     this.clients.add(socket);
     this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（' + this.clients.size + ' 个 Maya 连接）');
     socket.write(JSON.stringify({ type: 'welcome', app: '1-2-Player', port: this.port }) + '\n');
+    logger.info('maya.bridge.open', { port: this.port, count: this.clients.size });
     let buffer = '';
     socket.on('data', (chunk) => {
       this.lastMessageAt = Date.now();
@@ -163,18 +166,24 @@ class MayaBridge {
         index = buffer.indexOf('\n');
       }
     });
-    const drop = () => {
+    const drop = (reason) => {
+      logger.warn('maya.bridge.close', {
+        port: this.port,
+        reason,
+        livedMs: Date.now() - (socket.__openedAt || Date.now()),
+        remaining: this.clients.size,
+      });
       this.clients.delete(socket);
       this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（' + this.clients.size + ' 个 Maya 连接）');
     };
     socket.on('close', () => {
       const idle = Math.round((Date.now() - (socket.__openedAt || Date.now())) / 1000);
-      drop();
+      drop('close');
       if (this.clients.size === 0) this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（等待 Maya 连接，上一个连接持续 ' + idle + 's）');
     });
     socket.on('error', (err) => {
       this.error = err.code || err.message;
-      drop();
+      drop('error:' + (err.code || err.message));
     });
     socket.on('timeout', () => socket.destroy());
   }
