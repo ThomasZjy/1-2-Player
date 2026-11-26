@@ -73,6 +73,41 @@ function parseTiff(buf) {
   return { width, height, hasAlpha: true };
 }
 
+
+function parseExr(buf) {
+  if (!buf || buf.length < 32 || buf.readUInt32LE(0) !== 20000630) return null;
+  const name = Buffer.from('dataWindow', 'ascii');
+  const at = buf.indexOf(name);
+  if (at < 0) return null;
+  const type = buf.indexOf(Buffer.from('box2i\0', 'ascii'), at + name.length + 1);
+  if (type < 0) return null;
+  const sizeAt = type + 6;
+  if (sizeAt + 20 > buf.length) return null;
+  const size = buf.readUInt32LE(sizeAt);
+  if (size < 16) return null;
+  const xMin = buf.readInt32LE(sizeAt + 4);
+  const yMin = buf.readInt32LE(sizeAt + 8);
+  const xMax = buf.readInt32LE(sizeAt + 12);
+  const yMax = buf.readInt32LE(sizeAt + 16);
+  const width = xMax - xMin + 1;
+  const height = yMax - yMin + 1;
+  if (width <= 0 || height <= 0) return null;
+  return { width, height, hasAlpha: true };
+}
+
+function parseDpx(buf) {
+  if (!buf || buf.length < 800) return null;
+  const magic = buf.toString('ascii', 0, 4);
+  if (magic !== 'SDPX' && magic !== 'XPDS') return null;
+  const be = magic === 'SDPX';
+  const u32 = (off) => (be ? buf.readUInt32BE(off) : buf.readUInt32LE(off));
+  const width = u32(772);
+  const height = u32(776);
+  if (!width || !height || width > 65535 || height > 65535) return null;
+  const descriptor = buf[792];
+  return { width, height, hasAlpha: descriptor === 51 };
+}
+
 async function readImageMeta(filePath) {
   let fd;
   try {
@@ -85,6 +120,8 @@ async function readImageMeta(filePath) {
     else if (ext === 'jpg' || ext === 'jpeg') meta = parseJpeg(header);
     else if (ext === 'tga') meta = parseTga(header);
     else if (ext === 'tif' || ext === 'tiff') meta = parseTiff(header);
+    else if (ext === 'exr') meta = parseExr(header);
+    else if (ext === 'dpx') meta = parseDpx(header);
     if (meta && meta.width && meta.height) return meta;
     return null;
   } catch {

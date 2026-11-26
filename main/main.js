@@ -464,7 +464,7 @@ function registerIpc() {
       defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff'] },
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'webp', 'exr', 'dpx'] },
         { name: '全部文件', extensions: ['*'] },
       ],
     });
@@ -524,7 +524,7 @@ function registerIpc() {
       defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff'] },
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'webp', 'exr', 'dpx'] },
         { name: '全部文件', extensions: ['*'] },
       ],
     });
@@ -540,7 +540,7 @@ function registerIpc() {
       defaultPath: settings.ui.lastImportDir || app.getPath('pictures'),
       properties: ['openFile'],
       filters: [
-        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff'] },
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'webp', 'exr', 'dpx'] },
         { name: '全部文件', extensions: ['*'] },
       ],
     });
@@ -681,7 +681,7 @@ function registerIpc() {
     const res = await dialog.showOpenDialog({
       title: '选择图片（可多选）',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp', 'tga'] }],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp', 'tga', 'exr', 'dpx'] }],
     });
     return res.canceled ? [] : res.filePaths;
   });

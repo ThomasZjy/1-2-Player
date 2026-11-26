@@ -14,6 +14,8 @@ const MIME = {
   '.tga': 'image/x-tga',
   '.tif': 'image/tiff',
   '.tiff': 'image/tiff',
+  '.exr': 'image/x-exr',
+  '.dpx': 'image/x-dpx',
   '.mov': 'video/quicktime',
   '.mp4': 'video/mp4',
   '.wav': 'audio/wav',

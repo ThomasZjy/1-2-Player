@@ -308,7 +308,7 @@ export class Compositor {
     const asset = source.assets.find((item) => item.id === assetId);
     if (!asset) return null;
     const ext = String(asset.ext || '').toLowerCase();
-    if (ext === 'tga' || ext === 'tif' || ext === 'tiff') {
+    if (ext === 'tga' || ext === 'tif' || ext === 'tiff' || ext === 'exr' || ext === 'dpx') {
       return asset.proxyUrl || asset.originalUrl;
     }
     return forExport ? asset.originalUrl : (asset.proxyUrl || asset.originalUrl);

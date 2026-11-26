@@ -12,7 +12,7 @@ const jobs = new Map();
 const CHUNK = 20;
 
 function isLarge(asset, maxEdge) {
-  if (asset.ext === 'tga' || asset.ext === 'tif' || asset.ext === 'tiff') return true;
+  if (['tga','tif','tiff','exr','dpx'].includes(asset.ext)) return true;
   if (asset.size > 8 * 1024 * 1024) return true;
   if (asset.width && asset.height && (asset.width > maxEdge || asset.height > maxEdge)) return true;
   return false;
@@ -105,7 +105,7 @@ async function generate(job, assets, sourceFor, stage, vf, quality, caps, onProg
   const groups = groupBySource(assets, sourceFor);
   for (const group of groups) {
     const first = group[0] && group[0].asset;
-    const large = first && (first.ext === 'tga' || first.ext === 'tif' || first.ext === 'tiff' ||
+    const large = first && (['tga','tif','tiff','exr','dpx'].includes(first.ext) ||
       (first.width && first.height && (first.width > 1920 || first.height > 1920)) ||
       Number(first.size) > 8 * 1024 * 1024);
     const chunks = chunk(group, large ? 4 : Math.min(CHUNK, 10));
@@ -152,7 +152,8 @@ async function start(sequence, settings, send) {
   jobs.set(sequence.id, job);
 
   const mode = settings.performance.proxyMode || 'auto';
-  const maxEdge = Math.max(320, Number(settings.performance.proxyMaxEdge) || 1920);
+  const configuredEdge = Math.max(320, Number(settings.performance.proxyMaxEdge) || 1920);
+  const maxEdge = configuredEdge;
   const quality = Math.max(1, Math.min(100, Number(settings.performance.proxyQuality) || 82));
   const assets = sequence.assets.slice();
   let proxyAssets;

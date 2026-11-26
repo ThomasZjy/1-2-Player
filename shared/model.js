@@ -4,7 +4,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var SUPPORTED_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff'];
+  var SUPPORTED_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'webp', 'exr', 'dpx'];
 
   var NAMING_RULES = [
     {

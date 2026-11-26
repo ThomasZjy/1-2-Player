@@ -10,3 +10,5 @@ demo/fbx/vendor/
 *.log
 .DS_Store
 release/
+
+testdata/bench-*.mp4
