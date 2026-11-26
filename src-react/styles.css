@@ -1147,3 +1147,7 @@ input:focus, select:focus { border-color: var(--accent); }
   border: 1px solid rgba(240, 194, 125, .55);
   pointer-events: none;
 }
+
+.fbx-layer.orbit-active { pointer-events: auto; }
+.fbx-layer.orbit-active canvas { pointer-events: auto; cursor: grab; }
+.fbx-layer.orbit-active canvas:active { cursor: grabbing; }

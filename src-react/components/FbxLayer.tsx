@@ -144,7 +144,7 @@ export default function FbxLayer({ slot, clipId }: Props) {
         if (clip) rebuildCamera(clip.clip.camera);
         return;
       }
-      if (controls || !(camera instanceof THREE.PerspectiveCamera)) return;
+      if (controls || !camera) return;
       controls = new OrbitControls(camera, renderer.domElement);
       controls.target.copy(box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()));
       controls.enableDamping = true;
@@ -280,8 +280,22 @@ export default function FbxLayer({ slot, clipId }: Props) {
     orbitApi.current?.(orbit);
   }, [orbit]);
 
+  // 360° 环绕时把滚轮留在 FBX 画布上（OrbitControls 缩放），
+  // 不再冒泡到视口/时间线的缩放或播放速度控制。
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!orbitRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    host.addEventListener('wheel', onWheel, { passive: false });
+    return () => host.removeEventListener('wheel', onWheel);
+  }, []);
+
   return (
-    <div ref={hostRef} className="fbx-layer">
+    <div ref={hostRef} className={`fbx-layer${orbit ? ' orbit-active' : ''}`}>
       <canvas ref={canvasRef} />
       {hasActive && (
       <button
