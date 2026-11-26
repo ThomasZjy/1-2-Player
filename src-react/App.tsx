@@ -165,7 +165,8 @@ export default function App() {
     }
   });
   const [busyText, setBusyText] = useState('');
-  const [toast, setToast] = useState<{ text: string; type?: 'ok' | 'error' } | null>(null);
+  const [toast, setToast] = useState<{ text: string; type?: 'ok' | 'error' } | null>(null);
+  const [safeMode, setSafeMode] = useState(false);
   const [recoverable, setRecoverable] = useState<{ savedAt: number; project: Project } | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [pendingPlay, setPendingPlay] = useState(false);
@@ -624,6 +625,9 @@ export default function App() {
       mayaScrub.received += 1;
       if (!mayaScrub.raf) mayaScrub.raf = window.requestAnimationFrame(flushMayaScrub);
     });
+    const offSafe = window.api.on('p1:safe-mode', (payload) => {
+      setSafeMode(!!(payload as { enabled?: boolean } | null)?.enabled);
+    });
     const offCrop = window.api.on('p1:crop-apply', (payload) => {
       const data = payload as { clipId?: string; crop?: CropRect };
       if (data.clipId && data.crop) setClipCrop(data.clipId, data.crop);
@@ -643,7 +647,8 @@ export default function App() {
       offMaya();
       offMayaBridge();
       if (mayaScrub.raf) window.cancelAnimationFrame(mayaScrub.raf);
-      offMayaFrame();
+      offMayaFrame();
+      offSafe();
       offCrop();
       offMontage();
       offPsd();
@@ -1347,7 +1352,8 @@ export default function App() {
       onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false); }}
       onDrop={(event) => void handleDrop(event)}
     >
-      <div className="title-drag" title={tx('拖动此处移动窗口')} />
+      <div className="title-drag" title={tx('拖动此处移动窗口')} />
+      {safeMode && <div className="safe-badge" title={tx('安全模式：已关闭硬件加速、跳过会话恢复与 Maya 同步。重启可恢复正常。')}>{tx('安全模式')}</div>}
       <header className="topbar">
         <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
         <div className="top-center">

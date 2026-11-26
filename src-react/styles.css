@@ -1132,3 +1132,18 @@ input:focus, select:focus { border-color: var(--accent); }
 .fbx-layer .fbx-orbit { pointer-events: auto; }
 
 
+
+.safe-badge {
+  position: fixed;
+  left: 12px;
+  bottom: 10px;
+  z-index: 70;
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: #ffd48a;
+  background: rgba(120, 74, 18, .92);
+  border: 1px solid rgba(240, 194, 125, .55);
+  pointer-events: none;
+}

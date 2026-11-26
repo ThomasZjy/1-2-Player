@@ -43,6 +43,13 @@ media.registerScheme();
 
 app.setName('1-2-Player');
 
+// 安全模式：启动器检测到 Shift，或显式传 --safe-mode。
+// 关硬件加速、跳过会话恢复与 Maya 连接，用于排查驱动/工程导致的启动崩溃。
+const SAFE_MODE = process.argv.includes('--safe-mode') || process.env.PT_SAFE_MODE === '1';
+if (SAFE_MODE) {
+  app.disableHardwareAcceleration();
+}
+
 // 直启 1-2-Player-app.exe 在部分 Win10 会话会以 0x80000003（STATUS_BREAKPOINT）退出：
 // 这属于 V8/Chromium 致命错误，process.on('uncaughtException') 捕获不到，也没有 JS 栈。
 // 处理方式：把“直启”统一转交启动器 1-2-Player.exe。启动器会清除 ELECTRON_RUN_AS_NODE，
@@ -1181,6 +1188,7 @@ function registerIpc() {
       desktop: app.getPath('desktop'),
       osVersion: typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : process.version,
       userDataWritable: isWritableDirectory(app.getPath('userData'), true),
+      safeMode: SAFE_MODE,
       mayaDir: path.join(__dirname, '..', 'maya'),
       ffmpegPath: ffmpeg.ffmpegPath(),
       ffmpegVersion: null,
@@ -1295,11 +1303,13 @@ app.whenReady().then(async () => {
 
     const settings = settingsStore.get();
     cache.cleanup(settings.performance.diskCacheMB * 1024 * 1024);
+    if (SAFE_MODE) logger.info('app.safeMode', { enabled: true });
+    const mayaSettings = SAFE_MODE ? { ...settings.maya, enabled: false, bidirectional: false } : settings.maya;
     maya = new MayaClient((status) => {
       send('maya:status', status);
       void plugins.emit('maya:status', { status });
     });
-    maya.configure(settings.maya);
+    maya.configure(mayaSettings);
     mayaBridge = new MayaBridge(
       (payload) => {
         lastMayaInbound = Date.now();
@@ -1324,7 +1334,7 @@ app.whenReady().then(async () => {
       },
       (status) => send('maya:bridge', status)
     );
-    mayaBridge.configure(settings.maya);
+    mayaBridge.configure(mayaSettings);
 
     mainWindow = createWindow();
 
@@ -1347,7 +1357,8 @@ app.whenReady().then(async () => {
     });
 
     mainWindow.webContents.once('did-finish-load', () => {
-      send('app:ready', { settings });
+      send('app:ready', { settings, safeMode: SAFE_MODE });
+      send('p1:safe-mode', { enabled: SAFE_MODE });
     });
 
     app.on('activate', () => {

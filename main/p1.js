@@ -13,6 +13,7 @@ const cache = require('./cache');
 const settingsStore = require('./settings');
 const logger = require('./logger');
 
+const SAFE_MODE = process.argv.includes('--safe-mode') || process.env.PT_SAFE_MODE === '1';
 const activeExports = new Map();
 const videoJobs = new Map();
 let sessionActive = false;
@@ -368,6 +369,7 @@ function rehydrateProject(project) {
 }
 
 function saveSession(project) {
+  if (SAFE_MODE) return false;
   sessionActive = true;
   const dir = path.dirname(sessionPath());
   fs.mkdirSync(dir, { recursive: true });
@@ -378,6 +380,7 @@ function saveSession(project) {
 }
 
 function loadSession() {
+  if (SAFE_MODE) return null;
   try {
     if (!fs.existsSync(sessionPath())) return null;
     const data = JSON.parse(fs.readFileSync(sessionPath(), 'utf8'));

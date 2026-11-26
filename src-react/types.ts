@@ -525,6 +525,7 @@ export interface MayaBridgeStatus {
 
 export interface AppInfo {
   version: string;
+  safeMode?: boolean;
   electron: string;
   chrome: string;
   node: string;

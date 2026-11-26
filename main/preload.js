@@ -16,7 +16,7 @@ const EVENT_CHANNELS = new Set([
   'maya:bridge',
   'p1:maya-frame',
   'video:derivative',
-  'p1:crop-payload', 'p1:montage-payload',
+  'p1:safe-mode', 'p1:crop-payload', 'p1:montage-payload',
   'p1:transcode-progress',
   'p1:transcode-done', 'p1:montage-apply',
   'p1:open-psd',

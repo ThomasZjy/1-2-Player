@@ -2,10 +2,14 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 internal static class Launcher
 {
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
     private static string Quote(string value)
     {
         return "\"" + (value ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
@@ -30,11 +34,13 @@ internal static class Launcher
         }
 
         var arguments = new StringBuilder("--no-sandbox");
+        bool safeMode = (GetAsyncKeyState(0x10) & 0x8000) != 0;
+        if (safeMode && Array.IndexOf(args, "--safe-mode") < 0) arguments.Append(" --safe-mode");
         foreach (string arg in args)
         {
             arguments.Append(' ').Append(Quote(arg));
         }
-        try { File.AppendAllText(log, "args=" + arguments + "\r\n"); } catch { }
+        try { File.AppendAllText(log, "args=" + arguments + " safe=" + (safeMode ? "1" : "0") + "\r\n"); } catch { }
 
         try
         {
