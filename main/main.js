@@ -1090,7 +1090,7 @@ function registerIpc() {
     const win = windowFor(event) || mainWindow;
     if (!win || win.isDestroyed()) return { fullscreen: false, alwaysOnTop: false };
     const next = Boolean(value);
-    win.setAlwaysOnTop(next, 'floating');
+    win.setAlwaysOnTop(next, 'screen-saver');
     settingsStore.update({ ui: { alwaysOnTop: next } });
     return { fullscreen: win.isFullScreen(), alwaysOnTop: win.isAlwaysOnTop() };
   });
@@ -1286,7 +1286,11 @@ app.whenReady().then(async () => {
       // 否则会和渲染层各 toggle 一次，导致退出全屏后窗口卡在最大化。
     });
 
-    if (settings.ui && settings.ui.alwaysOnTop) mainWindow.setAlwaysOnTop(true, 'floating');
+    if (settings.ui && settings.ui.alwaysOnTop) mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    // 置顶后再获焦时重新声明一次，避免被其它置顶窗口压到下面
+    mainWindow.on('focus', () => {
+      if (settingsStore.get().ui && settingsStore.get().ui.alwaysOnTop) mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    });
 
     mainWindow.webContents.once('did-finish-load', () => {
       send('app:ready', { settings });

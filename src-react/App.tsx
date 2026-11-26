@@ -182,6 +182,27 @@ export default function App() {
   const [timelineManual, setTimelineManual] = useState(() => window.localStorage.getItem('p12.timelineManual') === '1');
   const [showTimeline, setShowTimeline] = useState(() => window.localStorage.getItem('p12.showTimeline') === '1');
   const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
+  const [peek, setPeek] = useState<'none' | 'top' | 'bottom'>('none'); // 沉浸模式鼠标贴边唤出
+
+  // 沉浸模式：鼠标移到屏幕顶部/底部时浮出顶栏与传输条，移开淡出
+  useEffect(() => {
+    if (!immersive) { setPeek('none'); return undefined; }
+    let timer = 0;
+    const onMove = (event: MouseEvent) => {
+      const y = event.clientY;
+      if (y <= 6) setPeek('top');
+      else if (y >= window.innerHeight - 44) setPeek('bottom');
+      else {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => setPeek('none'), 700);
+        return;
+      }
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setPeek('none'), 1600);
+    };
+    window.addEventListener('mousemove', onMove);
+    return () => { window.removeEventListener('mousemove', onMove); if (timer) window.clearTimeout(timer); };
+  }, [immersive]);
 
   // F11：由主进程转发到渲染层，和其他入口走同一套开关
   useEffect(() => {
@@ -1288,7 +1309,7 @@ export default function App() {
 
   return (
     <div
-      className={`p1-shell${dragging ? ' dragging' : ''}${immersive ? ' immersive' : ''}`}
+      className={`p1-shell${dragging ? ' dragging' : ''}${immersive ? ' immersive' : ''}${peek === 'top' ? ' peek-top' : ''}${peek === 'bottom' ? ' peek-bottom' : ''}`}
       onDragOver={(event) => { event.preventDefault(); if (!dragging) setDragging(true); }}
       onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false); }}
       onDrop={(event) => void handleDrop(event)}

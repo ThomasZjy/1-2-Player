@@ -1123,3 +1123,12 @@ input:focus, select:focus { border-color: var(--accent); }
 .fbx-orbit.active { color: var(--accent); border-color: var(--accent); }
 .fbx-layer { position: absolute; inset: 0; pointer-events: none; }
 .fbx-layer .fbx-orbit { pointer-events: auto; }
+
+/* 沉浸全屏：鼠标贴边临时浮出控制条（参考 PotPlayer） */
+.p1-shell.immersive.peek-top .topbar { display: flex !important; }
+.p1-shell.immersive.peek-bottom .transport,
+.p1-shell.immersive.peek-bottom .seekbar-row,
+.p1-shell.immersive.peek-bottom .timecode { display: flex !important; }
+.p1-shell.immersive.peek-top .topbar,
+.p1-shell.immersive.peek-bottom .transport { animation: peek-in 120ms ease-out; }
+@keyframes peek-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
