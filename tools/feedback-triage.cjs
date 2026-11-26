@@ -21,6 +21,10 @@ const INBOX = path.join(FEEDBACK_DIR, 'inbox');
 const OUT = path.join(FEEDBACK_DIR, 'out');
 const STATE = path.join(FEEDBACK_DIR, 'processed.json');
 
+// 首次运行时自动建目录，避免新机器上找不到路径
+fs.mkdirSync(INBOX, { recursive: true });
+fs.mkdirSync(OUT, { recursive: true });
+
 function readZipEntries(buffer) {
   let eocd = -1;
   for (let i = buffer.length - 22; i >= 0; i--) {
