@@ -80,8 +80,10 @@ function makeCamera(preset: FbxClip['camera'], aspect: number, box: THREE.Box3):
 
 export default function FbxLayer({ slot, clipId }: Props) {
   const [orbit, setOrbit] = useState(false);
+  const [hasActive, setHasActive] = useState(false);
   const orbitRef = useRef(false);
   const orbitApi = useRef<((next: boolean) => void) | null>(null);
+  const hasActiveRef = useRef(false);
 
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -209,6 +211,11 @@ export default function FbxLayer({ slot, clipId }: Props) {
       raf = requestAnimationFrame(tick);
       controls?.update();
       const active = findFbxClip(slot, clipId);
+      const nextHasActive = !!active;
+      if (nextHasActive !== hasActiveRef.current) {
+        hasActiveRef.current = nextHasActive;
+        setHasActive(nextHasActive);
+      }
       if (!active) {
         canvas.style.display = 'none';
         return;
@@ -276,12 +283,14 @@ export default function FbxLayer({ slot, clipId }: Props) {
   return (
     <div ref={hostRef} className="fbx-layer">
       <canvas ref={canvasRef} />
+      {hasActive && (
       <button
         type="button"
         className={`fbx-orbit${orbit ? ' active' : ''}`}
         title={orbit ? '退出 360° 环绕查看' : '360° 环绕查看 FBX'}
         onClick={() => setOrbit((current) => !current)}
       >360°</button>
+      )}
     </div>
   );
 }

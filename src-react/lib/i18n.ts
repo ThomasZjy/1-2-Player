@@ -822,7 +822,7 @@ const phrases: Record<string, { en: string; ja: string }> = {
   "动作": { en: "Action", ja: "アクション" },
   "摄像机视角": { en: "Camera view", ja: "カメラ視点" },
   "显示模式": { en: "Display mode", ja: "表示モード" },
-  "FBX 以透明图层叠加在画面之上，随播放头同步骨骼动作；当前导出暂不渲染 3D 图层，仅用于预览对比。": { en: "FBX overlays the frame as a transparent layer and follows the playhead; 3D layers are not rendered on export yet.", ja: "FBX は透過レイヤーとして重なり、再生ヘッドに同期します。3D レイヤーは書き出し未対応です。" },
+  "FBX 以透明图层叠加在画面之上，随播放头同步骨骼动作；点视口右下角“360°”可自由环绕，拖拽旋转、滚轮缩放。导出时按当前帧离屏渲染。": { en: "FBX overlays the frame and follows the playhead. Click 360° at the bottom-right of the viewport to orbit freely; drag to rotate, scroll to zoom. Export renders it offscreen per frame.", ja: "FBX は透過レイヤーとして再生ヘッドに同期します。ビューポート右下の 360° で自由に回転でき、ドラッグで回転・ホイールでズームします。書き出しはフレームごとにオフスクリーン描画します。" },
   "合并为嵌套序列": { en: "Merge into nested sequence", ja: "ネストシーケンスに結合" },
   "片段": { en: "Clip", ja: "クリップ" },
   "包含": { en: "Contains", ja: "内容" },

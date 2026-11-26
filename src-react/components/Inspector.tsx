@@ -791,7 +791,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
             />
             <b>{Math.round(selected.opacity * 100)}%</b>
           </div>
-          <p className="muted small">{tx('FBX 以透明图层叠加在画面之上，随播放头同步骨骼动作；当前导出暂不渲染 3D 图层，仅用于预览对比。')}</p>
+          <p className="muted small">{tx('FBX 以透明图层叠加在画面之上，随播放头同步骨骼动作；点视口右下角“360°”可自由环绕，拖拽旋转、滚轮缩放。导出时按当前帧离屏渲染。')}</p>
         </section>
       )}
 

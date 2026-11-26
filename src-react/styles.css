@@ -1115,7 +1115,7 @@ input:focus, select:focus { border-color: var(--accent); }
 
 .fbx-orbit {
   position: absolute;
-  top: 8px;
+  bottom: 10px;
   right: 12px;
   z-index: 4;
   height: 24px;
