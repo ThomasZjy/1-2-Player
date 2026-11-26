@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { FbxClip, FbxSource } from '../types';
 import { disposeFbxObject, parseFbx } from '../lib/fbx';
 import { useEditorStore } from '../store/editorStore';
@@ -78,6 +79,10 @@ function makeCamera(preset: FbxClip['camera'], aspect: number, box: THREE.Box3):
 }
 
 export default function FbxLayer({ slot, clipId }: Props) {
+  const [orbit, setOrbit] = useState(false);
+  const orbitRef = useRef(false);
+  const orbitApi = useRef<((next: boolean) => void) | null>(null);
+
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -127,7 +132,27 @@ export default function FbxLayer({ slot, clipId }: Props) {
       if (helper) helper.visible = mode === 'bones';
     };
 
+    let controls: OrbitControls | null = null;
+    const applyOrbit = (next: boolean) => {
+      orbitRef.current = next;
+      if (!next) {
+        controls?.dispose();
+        controls = null;
+        const clip = findFbxClip(slot, clipId);
+        if (clip) rebuildCamera(clip.clip.camera);
+        return;
+      }
+      if (controls || !(camera instanceof THREE.PerspectiveCamera)) return;
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.copy(box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()));
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.update();
+    };
+    orbitApi.current = applyOrbit;
+
     const rebuildCamera = (preset: FbxClip['camera']) => {
+      if (orbitRef.current) return; // 360° 环绕查看时由用户接管相机
       camera = makeCamera(preset, aspect, box);
     };
 
@@ -182,6 +207,7 @@ export default function FbxLayer({ slot, clipId }: Props) {
     const tick = () => {
       if (disposed) return;
       raf = requestAnimationFrame(tick);
+      controls?.update();
       const active = findFbxClip(slot, clipId);
       if (!active) {
         canvas.style.display = 'none';
@@ -237,13 +263,25 @@ export default function FbxLayer({ slot, clipId }: Props) {
       cancelAnimationFrame(raf);
       observer.disconnect();
       if (object) disposeFbxObject(object);
+      controls?.dispose();
       renderer.dispose();
     };
   }, [slot, clipId]);
 
+  useEffect(() => {
+    orbitRef.current = orbit;
+    orbitApi.current?.(orbit);
+  }, [orbit]);
+
   return (
-    <div ref={hostRef} className="fbx-layer" aria-hidden="true">
+    <div ref={hostRef} className="fbx-layer">
       <canvas ref={canvasRef} />
+      <button
+        type="button"
+        className={`fbx-orbit${orbit ? ' active' : ''}`}
+        title={orbit ? '退出 360° 环绕查看' : '360° 环绕查看 FBX'}
+        onClick={() => setOrbit((current) => !current)}
+      >360°</button>
     </div>
   );
 }

@@ -1105,3 +1105,21 @@ input:focus, select:focus { border-color: var(--accent); }
 .p1-shell.immersive .workspace { flex: 1; min-height: 0; }
 
 .zoom-input { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.fbx-orbit {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 4;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--chip-bg, rgba(20,23,28,.78));
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.fbx-orbit.active { color: var(--accent); border-color: var(--accent); }
+.fbx-layer { position: absolute; inset: 0; pointer-events: none; }
+.fbx-layer .fbx-orbit { pointer-events: auto; }
