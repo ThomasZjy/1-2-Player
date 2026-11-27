@@ -155,11 +155,11 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
   const viewWidth = Math.max(1, scroll.width);
-  // Maya 式：zoom 表示每帧像素数；内容末尾固定保留约 10% 视口空白，极限缩放时尾部不被贴边。
+  // PR 式横向滚动条：zoom 表示每帧像素数，内容宽度严格等于总帧数×zoom，不留额外尾部。
   const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH);
-  const fitZoom = Math.max(0.002, Math.min(64, laneWidth / (Math.max(1, total) * 1.12)));
+  const fitZoom = Math.max(0.002, Math.min(64, laneWidth / Math.max(1, total)));
   const minZoom = fitZoom;
-  const contentWidth = Math.max(laneWidth, Math.ceil(total * zoom + laneWidth * 0.1));
+  const contentWidth = Math.max(laneWidth, Math.ceil(total * zoom));
   const rowHeight = Math.max(32, Math.min(110, trackHeight || TRACK_HEIGHT));
   const [resizingTrack, setResizingTrack] = useState<{ id: string; height: number } | null>(null);
   const resizeState = useRef<{ id: string; startY: number; startHeight: number; height: number } | null>(null);
@@ -234,16 +234,19 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     };
   }, []);
 
-  // 播放时跟随播放头，避免长序列跑出视口。
+  // 播放时按 PR 的方式整页跟随：播放头越过可视区 90% 时翻一页，倒退时贴左。
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || !playing) return;
-    const x = currentFrame * zoom + HEADER_WIDTH;
+    const lane = Math.max(120, element.clientWidth - HEADER_WIDTH);
+    const x = currentFrame * zoom;
     const left = element.scrollLeft;
-    if (x < left + HEADER_WIDTH || x > left + element.clientWidth - 80) {
-      element.scrollLeft = Math.max(0, x - element.clientWidth * 0.4);
+    const maxScroll = Math.max(0, total * zoom - lane);
+    if (x < left || x > left + lane * 0.9) {
+      const next = x < left ? x : left + lane;
+      element.scrollLeft = Math.max(0, Math.min(maxScroll, next));
     }
-  }, [currentFrame, playing, zoom]);
+  }, [currentFrame, playing, zoom, total]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -255,7 +258,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       const st = useEditorStore.getState();
       const totalFrames = Math.max(1, st.project.tracks.reduce((max, track) => Math.max(max, ...track.clips.map((clip) => clip.start + clip.duration)), 0));
       const lane = Math.max(120, (element.clientWidth || 1) - HEADER_WIDTH);
-      const fit = Math.max(0.002, Math.min(64, lane / totalFrames));
+      const fit = Math.max(0.002, Math.min(64, lane / Math.max(1, totalFrames)));
       // 以鼠标下方的帧为锚点缩放，避免缩放时内容整体从光标下跑掉。
       const rect = element.getBoundingClientRect();
       const anchorPx = Math.max(0, Math.min(lane, event.clientX - rect.left - HEADER_WIDTH));
@@ -688,7 +691,8 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
 
   const visibleStartFrame = Math.max(0, Math.min(total, scroll.left / Math.max(0.002, zoom)));
   const visibleEndFrame = Math.max(visibleStartFrame, Math.min(total, (scroll.left + laneWidth) / Math.max(0.002, zoom)));
-  const navWidth = Math.min(100, Math.max(1, ((visibleEndFrame - visibleStartFrame) / total) * 100));
+  // PR 滚动条：滑块宽度与位置严格按可视范围占序列总长的比例，不再有 10% 尾部或 2% 下限。
+  const navWidth = Math.min(100, Math.max(0.3, ((visibleEndFrame - visibleStartFrame) / total) * 100));
   const navLeft = Math.min(100 - navWidth, Math.max(0, (visibleStartFrame / total) * 100));
 
   const laneTrack = laneMenu ? project.tracks.find((track) => track.id === laneMenu.trackId) : undefined;
@@ -1035,7 +1039,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           </div>
         </div>
       </div>
-      <div className="timeline-nav" title={tx("Maya 式范围条：拖两端缩放可视范围，拖中间平移；上方刻度跟随范围") + ` · ${Math.max(1, Math.round(visibleStartFrame) + 1)}–${Math.max(1, Math.round(visibleEndFrame))} / ${total}`}>
+      <div className="timeline-nav" title={tx("PR 式滚动条：拖两端缩放可视范围，拖中间平移；上方刻度跟随可视范围")}>
         <div className="timeline-nav-rail">
           <div className="timeline-nav-track" />
           {navWidth < 96 && (

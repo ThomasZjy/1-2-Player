@@ -621,7 +621,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         return { muted: !state.muted };
       });
     },
-    setZoom: (zoom) => set({ zoom: Math.max(0.02, Math.min(64, zoom)) }),
+    setZoom: (zoom) => set({ zoom: Math.max(0.002, Math.min(64, zoom)) }),
     setPlaybackRate: (rate) => {
       const value = Math.max(0.1, Math.min(4, Number(rate) || 1));
       set({ playbackRate: Math.round(value * 100) / 100 });
