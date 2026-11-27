@@ -249,6 +249,10 @@ const dictionaries: Record<Locale, Record<string, string>> = { 'zh-CN': zh, 'en-
 
 /** 旧组件里既有的中文标签映射；新代码优先用 t(key)。 */
 const phrases: Record<string, { en: string; ja: string }> = {
+  '审片': { en: 'Review', ja: 'レビュー' },
+  '串播': { en: 'Queue', ja: 'キュー' },
+  '段内': { en: 'In segment', ja: '区間内' },
+  '序列': { en: 'Sequence', ja: 'シーケンス' },
   '加载': { en: 'Load', ja: '読み込み' },
   '剪辑': { en: 'Edit', ja: '編集' },
   '性能': { en: 'Performance', ja: 'パフォーマンス' },
@@ -376,6 +380,11 @@ const phrases: Record<string, { en: string; ja: string }> = {
   '持续': { en: 'Duration', ja: '長さ' },
   '类型': { en: 'Type', ja: '種類' },
   '音频': { en: 'Audio', ja: 'オーディオ' },
+  '链接': { en: 'Link', ja: 'リンク' },
+  '与音频/视频同步': { en: 'Synced with audio/video', ja: '音声/映像と同期' },
+  '解除链接': { en: 'Unlink', ja: 'リンク解除' },
+  '链接所选片段': { en: 'Link selected clips', ja: '選択クリップをリンク' },
+  '未链接': { en: 'Not linked', ja: '未リンク' },
   '源入/出': { en: 'Source in/out', ja: 'ソース IN/OUT' },
   '主音量': { en: 'Master volume', ja: 'マスター音量' },
   '音频轨': { en: 'Audio tracks', ja: 'オーディオトラック' },

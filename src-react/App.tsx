@@ -5,7 +5,7 @@ import Inspector from './components/Inspector';
 import ImportDialog from './components/ImportDialog';
 import ExportDialog from './components/ExportDialog';
 import SettingsDialog from './components/SettingsDialog';
-import QueueDialog, { collectQueueItems, timelineOrder } from './components/QueueDialog';
+import QueueDialog from './components/QueueDialog';
 import { Compositor } from './lib/compositor';
 import { exportTimeline } from './lib/exporter';
 import { timelineDuration } from './lib/timeline';
@@ -20,6 +20,7 @@ import { translatePhrase } from './lib/i18n';
 import { canRedo, canUndo, selectedClip, useEditorStore } from './store/editorStore';
 import { useApplyPreset } from './lib/presets';
 import type { AppSettings, CropRect, FbxSource, ImageSource, KeyframeProperty, MayaBridgeStatus, MayaStatus, Project, ScanResult, Source } from './types';
+import { buildReviewPlan, segmentAtSourceFrame } from './lib/reviewSequence';
 const tx = translatePhrase;
 import {
   DEFAULT_SHORTCUTS,
@@ -60,18 +61,6 @@ function storedNumber(key: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
-/** 串播：按队列顺序把片段转成播放区间（只影响播放层，不改时间线数据）。 */
-function buildPlaySegments(project: Project, playQueue: string[]) {
-  const items = collectQueueItems(project);
-  const byId = new Map(items.map((item) => [item.id, item]));
-  // 队列里可能残留上一个工程的片段 id：只保留仍然存在的，全部失效时退回时间线顺序。
-  const queued = playQueue.filter((id) => byId.has(id));
-  const ids = queued.length ? queued : timelineOrder(items).map((item) => item.id);
-  return ids
-    .map((id) => byId.get(id))
-    .filter((item): item is NonNullable<typeof item> => Boolean(item))
-    .map((item) => ({ id: item.id, name: item.name, start: item.start, end: item.end }));
-}
 export default function App() {
   const tr = useT();
   const tx = translatePhrase;
@@ -165,7 +154,7 @@ export default function App() {
     }
   });
   const [busyText, setBusyText] = useState('');
-  const [toast, setToast] = useState<{ text: string; type?: 'ok' | 'error' } | null>(null);
+  const [toast, setToast] = useState<{ text: string; type?: 'ok' | 'error' } | null>(null);
   const [safeMode, setSafeMode] = useState(false);
   const [recoverable, setRecoverable] = useState<{ savedAt: number; project: Project } | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
@@ -280,10 +269,16 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
+  const reviewInvalid = project.reviewSequence?.length ? buildReviewPlan(project, false).invalid : 0;
+  useEffect(() => {
+    if (reviewInvalid > 0) notify(`审片序列有 ${reviewInvalid} 段引用的片段已失效，已跳过；请打开串播/审片面板重排。`, 'error');
+  }, [reviewInvalid, notify]);
+
   const saveProjectFile = useCallback(async () => {
     const state = useEditorStore.getState();
     try {
-      const result = await window.api?.saveProject(state.project);
+      const { playQueue: _legacyQueue, queueEnabled: _legacyQueueEnabled, ...cleanProject } = state.project;
+      const result = await window.api?.saveProject(cleanProject as typeof state.project);
       if (!result) return;
       if (!result.canceled) notify(`${tx('工程已保存')}：${result.filePath || ''}`, 'ok');
     } catch (error) {
@@ -437,7 +432,7 @@ export default function App() {
     if (!playing) return;
     let anchorTime = performance.now();
     let anchorFrame = useEditorStore.getState().project.currentFrame;
-    let segmentIndex: number | null = null;
+    let segmentId: string | null = null;
     let raf = 0;
     let lastFrame = -1;
     const tick = (now: number) => {
@@ -445,7 +440,8 @@ export default function App() {
       const reverse = state.playDirection === 'reverse';
       const duration = Math.max(1, timelineDuration(state.project.tracks));
       const delta = (now - anchorTime) / 1000 * state.project.fpsValue * state.playbackRate;
-      const segments = state.queueEnabled ? buildPlaySegments(state.project, state.playQueue) : [];
+      const plan = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+      const segments = plan?.segments || [];
       let raw = reverse ? anchorFrame - delta : anchorFrame + delta;
       const jumpTo = (frame: number) => {
         anchorTime = now;
@@ -453,36 +449,44 @@ export default function App() {
         raw = frame;
       };
 
+      if (plan && !segments.length) {
+        setPlaying(false);
+        return;
+      }
       if (segments.length) {
-        if (segmentIndex === null || segmentIndex >= segments.length) {
-          const found = segments.findIndex((segment) => anchorFrame >= segment.start && anchorFrame < segment.end);
+        let segmentIndex = segmentId ? segments.findIndex((segment) => segment.id === segmentId) : -1;
+        if (segmentIndex < 0) {
+          const found = segments.findIndex((segment) => anchorFrame >= segment.sourceStart && anchorFrame < segment.sourceEnd);
           segmentIndex = found >= 0 ? found : 0;
+          segmentId = segments[segmentIndex].id;
           const first = segments[segmentIndex];
-          if (anchorFrame < first.start || anchorFrame >= first.end) {
-            jumpTo(reverse ? Math.max(0, first.end - 1) : first.start);
+          if (anchorFrame < first.sourceStart || anchorFrame >= first.sourceEnd) {
+            jumpTo(reverse ? Math.max(0, first.sourceEnd - 1) : first.sourceStart);
           }
         }
         let guard = 0;
         while (guard++ < 64) {
           const segment = segments[segmentIndex];
-          if (!reverse && raw < segment.end) break;
-          if (reverse && raw >= segment.start) break;
+          if (!segment) break;
+          if (!reverse && raw < segment.sourceEnd) break;
+          if (reverse && raw >= segment.sourceStart) break;
           if (!reverse) {
             const next = segments[segmentIndex + 1];
-            if (next) { segmentIndex += 1; jumpTo(next.start); continue; }
-            if (state.loopPlayback) { segmentIndex = 0; jumpTo(segments[0].start); continue; }
-            setCurrentFrame(Math.max(0, segment.end - 1));
+            if (next) { segmentIndex += 1; segmentId = next.id; jumpTo(next.sourceStart); continue; }
+            if (state.loopPlayback) { segmentIndex = 0; segmentId = segments[0].id; jumpTo(segments[0].sourceStart); continue; }
+            setCurrentFrame(Math.max(0, segment.sourceEnd - 1));
             setPlaying(false);
             return;
           }
           const prev = segments[segmentIndex - 1];
-          if (prev) { segmentIndex -= 1; jumpTo(Math.max(0, prev.end - 1)); continue; }
+          if (prev) { segmentIndex -= 1; segmentId = prev.id; jumpTo(Math.max(0, prev.sourceEnd - 1)); continue; }
           if (state.loopPlayback) {
             segmentIndex = segments.length - 1;
-            jumpTo(Math.max(0, segments[segmentIndex].end - 1));
+            segmentId = segments[segmentIndex].id;
+            jumpTo(Math.max(0, segments[segmentIndex].sourceEnd - 1));
             continue;
           }
-          setCurrentFrame(segments[0].start);
+          setCurrentFrame(segments[0].sourceStart);
           setPlaying(false);
           return;
         }
@@ -625,9 +629,9 @@ export default function App() {
       mayaScrub.received += 1;
       if (!mayaScrub.raf) mayaScrub.raf = window.requestAnimationFrame(flushMayaScrub);
     });
-    const offSafe = window.api.on('p1:safe-mode', (payload) => {
-      setSafeMode(!!(payload as { enabled?: boolean } | null)?.enabled);
-    });
+    const offSafe = window.api.on('p1:safe-mode', (payload) => {
+      setSafeMode(!!(payload as { enabled?: boolean } | null)?.enabled);
+    });
     const offCrop = window.api.on('p1:crop-apply', (payload) => {
       const data = payload as { clipId?: string; crop?: CropRect };
       if (data.clipId && data.crop) setClipCrop(data.clipId, data.crop);
@@ -647,8 +651,8 @@ export default function App() {
       offMaya();
       offMayaBridge();
       if (mayaScrub.raf) window.cancelAnimationFrame(mayaScrub.raf);
-      offMayaFrame();
-      offSafe();
+      offMayaFrame();
+      offSafe();
       offCrop();
       offMontage();
       offPsd();
@@ -733,6 +737,24 @@ export default function App() {
         }
         return;
       }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        const current = useEditorStore.getState();
+        if (current.project.reviewSequence?.length) {
+          const planNow = buildReviewPlan(current.project, false);
+          const at = segmentAtSourceFrame(planNow, current.project.currentFrame);
+          if (at) {
+            const list = [...current.project.reviewSequence];
+            const index = list.findIndex((segment) => segment.id === at.segment.id);
+            const next = event.key === 'ArrowUp' ? index - 1 : index + 1;
+            if (index >= 0 && next >= 0 && next < list.length) {
+              [list[index], list[next]] = [list[next], list[index]];
+              current.setReviewSequence(list);
+              event.preventDefault();
+              return;
+            }
+          }
+        }
+      }
       if (event.ctrlKey || event.metaKey) {
         const key = event.key.toLowerCase();
         if (key === 'z') {
@@ -792,9 +814,12 @@ export default function App() {
 
       const combo = normalizeCombo(event);
       if (!combo) return;
-      const action = (Object.keys(shortcuts) as (keyof typeof shortcuts)[]).find((key) => shortcuts[key] === combo);
+      const action = (Object.keys(shortcuts) as (keyof typeof shortcuts)[]).find((key) => shortcuts[key] === combo)
+        ?? (combo === 'Ctrl+B' && shortcuts.split === 'B' ? 'split' : undefined);
       if (!action) return;
-      if (event.repeat) {
+      // Frame step uses the OS key-repeat stream directly; a custom 320ms timer
+      // could swallow fast taps or fire an extra step after the key was released.
+      if (event.repeat && action !== 'framePrev' && action !== 'frameNext') {
         event.preventDefault();
         return;
       }
@@ -817,12 +842,6 @@ export default function App() {
         current.setPlaying(false);
         current.setCurrentFrame(current.project.currentFrame + delta);
       };
-      const startRepeat = (delta: number) => {
-        stopRepeat();
-        repeatRef.current.timeout = window.setTimeout(() => {
-          repeatRef.current.interval = window.setInterval(() => stepFrame(delta), 55);
-        }, 320);
-      };
       const findTarget = () => {
         if (state.selectedClipId) {
           const clip = selectedClip(state);
@@ -842,12 +861,10 @@ export default function App() {
         case 'framePrev':
           event.preventDefault();
           stepFrame(-1);
-          startRepeat(-1);
           break;
         case 'frameNext':
           event.preventDefault();
           stepFrame(1);
-          startRepeat(1);
           break;
         case 'secondPrev':
           event.preventDefault();
@@ -900,26 +917,24 @@ export default function App() {
           break;
         }
         case 'segmentPrev': {
-          if (!state.queueEnabled) break;
           event.preventDefault();
-          const prevSegments = buildPlaySegments(state.project, state.playQueue);
-          if (prevSegments.length) {
-            const frame = state.project.currentFrame;
-            const target = [...prevSegments].reverse().find((segment) => segment.start < frame) || prevSegments[0];
+          const planPrev = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+          if (planPrev?.segments.length) {
+            const at = segmentAtSourceFrame(planPrev, state.project.currentFrame);
+            const index = at ? Math.max(0, at.index - 1) : 0;
             state.setPlaying(false);
-            state.setCurrentFrame(target.start);
+            state.setCurrentFrame(planPrev.segments[index].sourceStart);
           }
           break;
         }
         case 'segmentNext': {
-          if (!state.queueEnabled) break;
           event.preventDefault();
-          const nextSegments = buildPlaySegments(state.project, state.playQueue);
-          if (nextSegments.length) {
-            const frame = state.project.currentFrame;
-            const target = nextSegments.find((segment) => segment.start > frame) || nextSegments[nextSegments.length - 1];
+          const planNext = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+          if (planNext?.segments.length) {
+            const at = segmentAtSourceFrame(planNext, state.project.currentFrame);
+            const index = at ? Math.min(planNext.segments.length - 1, at.index + 1) : 0;
             state.setPlaying(false);
-            state.setCurrentFrame(target.start);
+            state.setCurrentFrame(planNext.segments[index].sourceStart);
           }
           break;
         }
@@ -932,9 +947,6 @@ export default function App() {
           break;
         default:
           break;
-      }
-      if (action === 'framePrev' || action === 'frameNext') {
-        // startRepeat already scheduled above
       }
     };
     const onKeyUp = () => stopRepeat();
@@ -1352,7 +1364,7 @@ export default function App() {
       onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false); }}
       onDrop={(event) => void handleDrop(event)}
     >
-      <div className="title-drag" title={tx('拖动此处移动窗口')} />
+      <div className="title-drag" title={tx('拖动此处移动窗口')} />
       {safeMode && <div className="safe-badge" title={tx('安全模式：已关闭硬件加速、跳过会话恢复与 Maya 同步。重启可恢复正常。')}>{tx('安全模式')}</div>}
       <header className="topbar">
         <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
@@ -1395,7 +1407,7 @@ export default function App() {
             title={tx('窗口置顶：始终显示在最前面')}
             onClick={() => void toggleAlwaysOnTop()}
           >📌</button>
-          <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('串播：按自定义顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('串播')}</button>
+          <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('审片序列：按序列顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('审片序列')}</button>
           <div className="import-menu-wrap">
             <button className="mini-btn" onClick={() => setImportMenu((current) => !current)} disabled={!!busyText}>
               {tr('app.import')}

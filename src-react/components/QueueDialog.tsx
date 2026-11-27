@@ -9,6 +9,10 @@ export type QueueItem = {
   trackName: string;
   start: number;
   end: number;
+  /** 段内入点/出点（相对片段），用于审片序列。 */
+  in: number;
+  out: number;
+  trackId: string;
   trackIndex: number;
 };
 
@@ -24,6 +28,9 @@ export function collectQueueItems(project: Project): QueueItem[] {
         trackName: track.name,
         start: clip.start,
         end: clip.start + clip.duration,
+        in: 0,
+        out: Math.max(1, Math.round(clip.duration)),
+        trackId: track.id,
         trackIndex,
       });
     });
@@ -41,10 +48,7 @@ type Props = { onClose: () => void };
 export default function QueueDialog({ onClose }: Props) {
   const t = useT();
   const project = useEditorStore((state) => state.project);
-  const playQueue = useEditorStore((state) => state.playQueue);
-  const queueEnabled = useEditorStore((state) => state.queueEnabled);
-  const setPlayQueue = useEditorStore((state) => state.setPlayQueue);
-  const toggleQueueEnabled = useEditorStore((state) => state.toggleQueueEnabled);
+  const setReviewSequence = useEditorStore((state) => state.setReviewSequence);
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
   const setCurrentFrame = useEditorStore((state) => state.setCurrentFrame);
   const setPlaying = useEditorStore((state) => state.setPlaying);
@@ -56,11 +60,29 @@ export default function QueueDialog({ onClose }: Props) {
 
   // 队列里只保留仍然存在的片段；为空时用时间线顺序兜底展示。
   const ordered = useMemo(() => {
-    const kept = playQueue.map((id) => byId.get(id)).filter((item): item is QueueItem => Boolean(item));
-    return kept.length ? kept : timelineOrder(allItems);
-  }, [playQueue, byId, allItems, tick]);
+    const sequence = project.reviewSequence || [];
+    if (sequence.length) {
+      return sequence
+        .map((segment) => {
+          const item = byId.get(segment.clipId);
+          if (!item) return null;
+          return {
+            ...item,
+            name: segment.name || item.name,
+            start: item.start + segment.in,
+            end: item.start + segment.out,
+            in: segment.in,
+            out: segment.out,
+            trackId: segment.trackId || item.trackId,
+          };
+        })
+        .filter((item): item is QueueItem => Boolean(item));
+    }
+    return timelineOrder(allItems);
+  }, [project.reviewSequence, byId, allItems, tick]);
 
-  const missing = allItems.filter((item) => !playQueue.includes(item.id));
+  const orderedIds = new Set(ordered.map((item) => item.id));
+  const missing = allItems.filter((item) => !orderedIds.has(item.id));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -71,7 +93,14 @@ export default function QueueDialog({ onClose }: Props) {
   }, [onClose]);
 
   const apply = (items: QueueItem[]) => {
-    setPlayQueue(items.map((item) => item.id));
+    setReviewSequence(items.map((item, index) => ({
+      id: `rv-${Date.now()}-${index}`,
+      clipId: item.id,
+      trackId: item.trackId,
+      in: item.in,
+      out: item.out,
+      name: item.name,
+    })));
     setTick((value) => value + 1);
   };
 
@@ -113,18 +142,14 @@ export default function QueueDialog({ onClose }: Props) {
 
   return (
     <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="modal queue-modal" role="dialog" aria-label={t('串播顺序')}>
+      <div className="modal queue-modal" role="dialog" aria-label={t('审片序列')}>
         <header className="modal-header">
-          <span>{t('串播')}</span>
+          <span>{t('审片序列')}</span>
           <button className="mini-btn" onClick={onClose} title={t('关闭')}>×</button>
         </header>
         <div className="modal-body queue-body">
-          <label className="queue-toggle">
-            <input type="checkbox" checked={queueEnabled} onChange={() => toggleQueueEnabled()} />
-            <span>{t('启用串播（按下面的顺序逐段播放，不改动时间线）')}</span>
-          </label>
           <p className="queue-hint">
-            {t('只影响播放顺序：播完一段自动跳到下一段；关闭后按时间线正常播放。')}
+            {t('审片序列决定成片顺序：按下面的顺序逐段播放，不改动时间线；清空后按时间线播放。')}
           </p>
           {ordered.length === 0 ? (
             <p className="queue-empty">{t('工程里还没有片段，先在时间线放几段再回来。')}</p>

@@ -230,6 +230,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .viewer-empty h1 { font-size: var(--fs-xl); margin: var(--sp-3) 0; }
 .viewer-empty p { color: var(--muted); margin: var(--sp-1) 0; }
 .queue-hud { color: var(--accent); font-variant-numeric: tabular-nums; }
+.queue-hud::after { content: '·'; margin-left: 8px; color: var(--muted); }
 
 .viewer-hud {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between;

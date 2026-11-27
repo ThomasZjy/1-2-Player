@@ -3,6 +3,7 @@ import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
 import { Compositor, type PngExportOptions } from './compositor';
 import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
 import { SequentialFrameProvider } from './seqProvider';
+import { buildReviewPlan, segmentAtSequenceFrame, soloProjectForSegment, type ReviewPlan } from './reviewSequence';
 
 interface ExportOptions {
   /** 导出加速：用顺序帧源替代逐帧 seek（默认开启，失败自动回退）。 */
@@ -201,6 +202,7 @@ function sourceAlignment(project: Project, clip: { sourceId: string }): string {
 }
 
 function directVideoPlan(project: Project, startFrame: number, endFrame: number, options: ExportOptions) {
+  if (project.reviewSequence?.length) return null;
   if (options.format !== 'mov' || (options.burnIn && options.burnIn !== 'none')) return null;
   if ((window as unknown as { __PT_DISABLE_DIRECT?: boolean }).__PT_DISABLE_DIRECT) return null;
   if (project.montage || (project.annotations && project.annotations.length)) return null;
@@ -333,6 +335,9 @@ async function exportWithWebCodecs(
 }
 
 export async function exportTimeline(compositor: Compositor, options: ExportOptions): Promise<ExportResult> {
+  if (options.project.reviewSequence?.length) {
+    return exportReviewSequence(compositor, options);
+  }
   const { project, startFrame, endFrame, format, outputPath, onProgress, signal } = options;
   const total = Math.max(1, endFrame - startFrame);
   const crop = cropSize(project);
@@ -403,6 +408,102 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
       else await window.api!.p1.writeFrame(jobId, i + 1, buffer);
     }
     onProgress(total, total, streaming ? '正在流式编码并封装…' : '正在混音并封装…');
+    const raw = streaming
+      ? await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses })
+      : await window.api!.p1.finishExport(jobId, total);
+    const result = raw as { outputPath: string; frames: number; validation?: ExportValidation };
+    return { outputPath: result.outputPath, frames: result.frames, validation: result.validation };
+  } catch (error) {
+    if (streaming) await window.api!.p1.cancelStreamExport(jobId).catch(() => undefined);
+    else await window.api!.p1.cancelExport(jobId).catch(() => undefined);
+    throw error;
+  }
+}
+
+function reviewAudioPlan(project: Project, plan: ReviewPlan, masterVolume = 100, muted = false): AudioExportItem[] {
+  const fps = Math.max(1, project.fpsValue);
+  const result: AudioExportItem[] = [];
+  for (const segment of plan.segments) {
+    const solo = soloProjectForSegment(project, segment);
+    const part = buildAudioPlan(solo, segment.sourceStart, segment.sourceEnd, masterVolume, muted);
+    for (const item of part) {
+      result.push({
+        ...item,
+        label: `${segment.name} / ${item.label}`,
+        delaySeconds: item.delaySeconds + segment.seqStart / fps,
+      });
+    }
+  }
+  return result;
+}
+
+/** 审片序列导出：逐序列帧找到段，再以只含该段的工程渲染；播放/导出同源。 */
+export async function exportReviewSequence(compositor: Compositor, options: ExportOptions): Promise<ExportResult> {
+  const { project, format, outputPath, onProgress, signal } = options;
+  const plan = buildReviewPlan(project, true);
+  if (!plan.segments.length) throw new Error('审片序列为空，无法导出');
+  if (plan.invalid > 0) throw new Error(`审片序列有 ${plan.invalid} 段失效，请先打开审片序列面板重排或删除`);
+  const total = plan.duration;
+  const crop = cropSize(project);
+  const audioPlan = format === 'png' || options.includeAudio === false
+    ? []
+    : reviewAudioPlan(project, plan, options.masterVolume ?? 100, options.muted ?? false);
+  const streaming = format === 'mov';
+  const begin = streaming
+    ? await window.api!.p1.beginStreamExport({
+        width: crop.width,
+        height: crop.height,
+        fps: project.fps,
+        fpsValue: project.fpsValue,
+        totalFrames: total,
+        outputPath,
+        name: project.name,
+        crf: options.crf,
+        preset: options.preset,
+        includeAudio: options.includeAudio !== false,
+        audioPlan,
+        projectSummary: projectSummary(project, 0, total),
+      })
+    : await window.api!.p1.beginExport({
+        format,
+        width: crop.width,
+        height: crop.height,
+        fps: project.fps,
+        fpsValue: project.fpsValue,
+        outputPath,
+        name: project.name,
+        crf: options.crf,
+        preset: options.preset,
+        codec: format === 'prores' ? 'prores' : 'h264',
+        proresProfile: options.proresProfile,
+        includeAudio: format !== 'png' && options.includeAudio !== false,
+        names: undefined,
+        audioPlan,
+      });
+  const jobId = begin.jobId;
+  try {
+    for (let i = 0; i < total; i++) {
+      if (signal.cancelled) throw new Error('已取消导出');
+      const at = segmentAtSequenceFrame(plan, i);
+      if (!at) throw new Error(`审片序列帧映射失败：序列第 ${i + 1} 帧`);
+      onProgress(i, total, `审片 ${at.segment.name} ${i + 1} / ${total} 帧`);
+      const solo = soloProjectForSegment(project, at.segment);
+      const frameOptions: PngExportOptions = streaming
+        ? { format: 'jpeg', quality: 0.92 }
+        : { alpha: options.pngAlpha, depth: options.pngDepth, colorSpace: options.pngColorSpace };
+      const blob = await compositor.exportedFrame(
+        solo,
+        at.sourceFrame,
+        i + 1,
+        burnInText(project, i, options.burnIn),
+        frameOptions,
+        options.includeAnnotations !== false,
+      );
+      const buffer = await blob.arrayBuffer();
+      if (streaming) await window.api!.p1.writeStreamFrame(jobId, i + 1, buffer);
+      else await window.api!.p1.writeFrame(jobId, i + 1, buffer);
+    }
+    onProgress(total, total, streaming ? '正在流式编码并封装审片序列…' : '正在混音并封装审片序列…');
     const raw = streaming
       ? await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses })
       : await window.api!.p1.finishExport(jobId, total);

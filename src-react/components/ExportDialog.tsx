@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSettings, Project } from '../types';
 import { Compositor } from '../lib/compositor';
 import { cropSize, timelineDuration } from '../lib/timeline';
+import { buildReviewPlan } from '../lib/reviewSequence';
 import { exportTimeline } from '../lib/exporter';
 import type { ExportValidation } from '../lib/exporter';
 import { translatePhrase, useT } from '../lib/i18n';
@@ -21,6 +22,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const selectedClipId = useEditorStore((state) => state.selectedClipId);
   const selectedClip = project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === selectedClipId) || null;
   const total = Math.max(1, timelineDuration(project.tracks));
+  const reviewTotal = project.reviewSequence?.length ? buildReviewPlan(project, false).duration : 0;
   const initialStart = project.exportRange ? project.exportRange.start + 1 : 1;
   const initialEnd = project.exportRange ? project.exportRange.end : total;
   const [format, setFormat] = useState<'mov' | 'prores' | 'png'>('mov');
@@ -306,22 +308,30 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
             )}
             <label>{tx('范围（1-based）')}</label>
             <div className="inline">
-              <input type="number" min={1} max={total} value={start} onChange={(event) => setStart(Number(event.target.value) || 1)} />
-              <span className="muted">–</span>
-              <input type="number" min={1} max={total} value={end} onChange={(event) => setEnd(Number(event.target.value) || total)} />
-              <span className="muted small">{tx(`共 ${Math.max(0, end - start + 1)} 帧`)}</span>
-              <button
-                className="mini-btn"
-                disabled={!selectedClip}
-                title={tx(selectedClip ? '使用当前选中片段的范围' : '先在时间线选中一个片段')}
-                onClick={() => {
-                  if (!selectedClip) return;
-                  setStart(selectedClip.start + 1);
-                  setEnd(selectedClip.start + selectedClip.duration);
-                }}
-              >
-                {tx('选中片段')}
-              </button>
+              {reviewTotal > 0 ? (
+                <>
+                  <span className="muted">{tx(`整条审片序列 · ${reviewTotal} 帧（起止范围不适用于序列导出）`)}</span>
+                </>
+              ) : (
+                <>
+                  <input type="number" min={1} max={total} value={start} onChange={(event) => setStart(Number(event.target.value) || 1)} />
+                  <span className="muted">–</span>
+                  <input type="number" min={1} max={total} value={end} onChange={(event) => setEnd(Number(event.target.value) || total)} />
+                  <span className="muted small">{tx(`共 ${Math.max(0, end - start + 1)} 帧`)}</span>
+                  <button
+                    className="mini-btn"
+                    disabled={!selectedClip}
+                    title={tx(selectedClip ? '使用当前选中片段的范围' : '先在时间线选中一个片段')}
+                    onClick={() => {
+                      if (!selectedClip) return;
+                      setStart(selectedClip.start + 1);
+                      setEnd(selectedClip.start + selectedClip.duration);
+                    }}
+                  >
+                    {tx('选中片段')}
+                  </button>
+                </>
+              )}
             </div>
             <label>{tx('输出尺寸')}</label>
             <div className="muted">{crop.width}×{crop.height}{tx("（已应用全局 Crop）")}</div>

@@ -15,6 +15,7 @@ import type {
   Keyframe,
   KeyframeProperty,
   Project,
+  ReviewSegment,
   Source,
   Track,
   VideoClip,
@@ -107,6 +108,8 @@ interface EditorState {
   playQueue: string[];
   queueEnabled: boolean;
   setPlayQueue: (clipIds: string[]) => void;
+  /** 审片序列；null 清除并回退到串播/时间线。 */
+  setReviewSequence: (segments: import('../types').ReviewSegment[] | null) => void;
   toggleQueueEnabled: () => void;
   stepImage: (direction: number) => void;
   setFps: (fps: string) => void;
@@ -150,6 +153,8 @@ interface EditorState {
   setClipTransition: (clipId: string, transition: import('../types').TransitionIn | null) => void;
   setClipFade: (clipId: string, patch: { fadeIn?: number; fadeOut?: number }) => void;
   setClipAlignment: (clipId: string, alignment: AlignmentMode | null) => void;
+  linkClips: (clipIds: string[]) => void;
+  unlinkClip: (clipId: string) => void;
   addMarker: (note?: string, color?: string) => string;
   updateMarker: (markerId: string, patch: { frame?: number; note?: string; color?: string }) => void;
   removeMarker: (markerId: string) => void;
@@ -190,6 +195,22 @@ function clampCrop(crop: CropRect): CropRect {
 }
 
 /** 从旧版本 localStorage 读取串播队列（工程里没有时兜底）。 */
+function splitReviewSequence(project: Project, clipId: string, rightClipId: string, local: number): Project {
+  if (!project.reviewSequence?.length) return project;
+  const next: ReviewSegment[] = [];
+  for (const segment of project.reviewSequence) {
+    if (segment.clipId !== clipId) { next.push(segment); continue; }
+    if (segment.out <= local) { next.push(segment); continue; }
+    if (segment.in >= local) {
+      next.push({ ...segment, clipId: rightClipId, in: segment.in - local, out: segment.out - local });
+      continue;
+    }
+    next.push({ ...segment, out: local });
+    next.push({ ...segment, id: makeId('seg'), clipId: rightClipId, in: 0, out: segment.out - local });
+  }
+  return { ...project, reviewSequence: next };
+}
+
 function storedQueue(): string[] {
   try {
     const raw = window.localStorage.getItem('p12.playQueue');
@@ -273,6 +294,18 @@ export function normalizeProject(project: Project): Project {
         color: /^#[0-9a-fA-F]{6}$/.test(marker.color || '') ? marker.color : '#f0c27d',
       }))
       .sort((a, b) => a.frame - b.frame),
+    reviewSequence: Array.isArray(project.reviewSequence)
+      ? project.reviewSequence
+          .filter((segment) => segment && typeof segment.clipId === 'string' && typeof segment.trackId === 'string')
+          .map((segment, index) => ({
+            id: String(segment.id || makeId('review')),
+            clipId: segment.clipId,
+            trackId: segment.trackId,
+            in: Math.max(0, Math.round(Number(segment.in) || 0)),
+            out: Math.max(0, Math.round(Number(segment.out) || 0)),
+            name: segment.name ? String(segment.name) : undefined,
+          }))
+      : undefined,
     annotations: (project.annotations || [])
       .filter((item) => item && Array.isArray(item.points) && item.points.length > 0)
       .map((item) => ({
@@ -354,6 +387,66 @@ function updateTracks(project: Project, updater: (tracks: Track[]) => Track[]): 
 
 /** 删除片段/轨道后清理指向已删除片段的视口槽位。
  *  素材（媒体池）刻意保留：没有片段引用也留着，方便之后重新拖回时间线。 */
+function syncReviewSequence(project: Project): Project {
+  if (!project.reviewSequence?.length) return project;
+  const clips = new Map<string, Clip>();
+  for (const track of project.tracks) for (const clip of track.clips) clips.set(clip.id, clip);
+  let changed = false;
+  const next = project.reviewSequence.map((segment) => {
+    const clip = clips.get(segment.clipId);
+    if (!clip) return segment;
+    const maxOut = Math.max(1, clip.duration);
+    const inFrame = Math.max(0, Math.min(Math.round(segment.in), maxOut - 1));
+    const outFrame = Math.max(inFrame + 1, Math.min(Math.round(segment.out), maxOut));
+    if (inFrame !== segment.in || outFrame !== segment.out) {
+      changed = true;
+      return { ...segment, in: inFrame, out: outFrame };
+    }
+    return segment;
+  });
+  return changed ? { ...project, reviewSequence: next } : project;
+}
+
+function syncLinkedClips(previous: Project, next: Project): Project {
+  const prevById = new Map<string, Clip>();
+  for (const track of previous.tracks) for (const clip of track.clips) prevById.set(clip.id, clip);
+  const groups = new Map<string, Clip[]>();
+  for (const track of next.tracks) for (const clip of track.clips) {
+    if (!clip.linkGroupId) continue;
+    const list = groups.get(clip.linkGroupId) || [];
+    list.push(clip);
+    groups.set(clip.linkGroupId, list);
+  }
+  let updated = next;
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    const changed = members.find((member) => {
+      const before = prevById.get(member.id);
+      if (!before) return true;
+      return before.start !== member.start || before.duration !== member.duration || before.inFrame !== member.inFrame || before.outFrame !== member.outFrame;
+    });
+    if (!changed || !('inFrame' in changed)) continue;
+    const source = changed;
+    updated = updateTracks(updated, (tracks) =>
+      tracks.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) => {
+          if (clip.linkGroupId !== source.linkGroupId || clip.id === source.id) return clip;
+          if (clip.type !== 'video' && clip.type !== 'audio') return clip;
+          return {
+            ...clip,
+            start: source.start,
+            duration: source.duration,
+            inFrame: source.inFrame,
+            outFrame: source.outFrame,
+          };
+        }),
+      })),
+    );
+  }
+  return updated;
+}
+
 function cleanupOrphans(project: Project): Project {
   const clipIds = new Set<string>();
   for (const track of project.tracks) {
@@ -526,7 +619,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
   const mutate = (label: string, updater: (project: Project) => Project, coalesceKey?: string) => {
     const state = get();
-    const nextRaw = updater(state.project);
+    const nextRaw = syncReviewSequence(syncLinkedClips(state.project, updater(state.project)));
     if (nextRaw === state.project) return;
     const next = clampFrameFor(nextRaw);
     const now = Date.now();
@@ -584,7 +677,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const liveClipIds = new Set(normalized.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
       const queue = (Array.isArray(normalized.playQueue) ? normalized.playQueue : storedQueue()).filter((id) => liveClipIds.has(id));
       set({
-        project: { ...normalized, playQueue: queue, queueEnabled: !!normalized.queueEnabled },
+        project: normalized,
         playQueue: queue,
         queueEnabled: !!normalized.queueEnabled,
         selectedClipId: null,
@@ -913,15 +1006,30 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       return sequenceClipId;
     },
     toggleLoop: () => set((state) => ({ loopPlayback: !state.loopPlayback })),
+    setReviewSequence: (segments) => set((state) => ({
+      project: {
+        ...state.project,
+        reviewSequence: segments
+          ? segments.map((segment, index) => ({
+              id: segment.id || makeId('review'),
+              clipId: segment.clipId,
+              trackId: segment.trackId,
+              in: Math.max(0, Math.round(segment.in)),
+              out: Math.max(0, Math.round(segment.out)),
+              name: segment.name,
+            }))
+          : undefined,
+      },
+    })),
     setPlayQueue: (clipIds) => {
       const next = clipIds.filter((id) => typeof id === 'string');
       window.localStorage.setItem('p12.playQueue', JSON.stringify(next));
-      set((state) => ({ playQueue: next, project: { ...state.project, playQueue: next } }));
+      set({ playQueue: next });
     },
     toggleQueueEnabled: () => set((state) => {
       const next = !state.queueEnabled;
       window.localStorage.setItem('p12.queueEnabled', next ? '1' : '0');
-      return { queueEnabled: next, project: { ...state.project, queueEnabled: next } };
+      return { queueEnabled: next };
     }),
     stepImage: (direction) => {
       const state = get();
@@ -1147,9 +1255,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       return true;
     },
     removeClip: (clipId) => {
-      if (!findClip(get().project, clipId)) return;
+      const removing = findClip(get().project, clipId);
+      if (!removing) return;
+      const group = removing.clip.linkGroupId;
       mutate('删除片段', (project) => cleanupOrphans(updateTracks(project, (tracks) =>
-        tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== clipId) })),
+        tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== clipId && (!group || clip.linkGroupId !== group)) })),
       )));
       const next = get();
       if (next.selectedClipIds.includes(clipId)) {
@@ -1484,20 +1594,49 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         if (local <= 0 || local >= clip.duration) return project;
         if (clip.type === 'video' || clip.type === 'audio' || clip.type === 'fbx' || clip.type === 'sequence') {
           const left: Clip = { ...clip, duration: local, outFrame: clip.inFrame + local };
+          const nextLinkGroup = clip.linkGroupId ? makeId('link') : undefined;
           const right: Clip = {
             ...clip,
             id: makeId('clip'),
             start: clip.start + local,
             duration: clip.duration - local,
             inFrame: clip.inFrame + local,
+            ...(nextLinkGroup ? { linkGroupId: nextLinkGroup } : {}),
           };
-          return updateTracks(project, (tracks) =>
+          let updated = updateTracks(project, (tracks) =>
             tracks.map((item) =>
               item.id === track.id
                 ? { ...item, clips: item.clips.flatMap((c) => (c.id === clipId ? [left, right] : [c])) }
                 : item,
             ),
           );
+          if (clip.linkGroupId && nextLinkGroup) {
+            updated = updateTracks(updated, (tracks) =>
+              tracks.map((item) => ({
+                ...item,
+                clips: item.clips.flatMap((c) => {
+                  if (c.id === clipId || c.linkGroupId !== clip.linkGroupId) return [c];
+                  const memberLocal = Math.round(frame - c.start);
+                  if (memberLocal <= 0 || memberLocal >= c.duration) return [c];
+                  const leftMember: Clip = {
+                    ...c,
+                    duration: memberLocal,
+                    ...(c.type === 'video' || c.type === 'audio' ? { outFrame: c.inFrame + memberLocal } : {}),
+                  };
+                  const rightMember: Clip = {
+                    ...c,
+                    id: makeId('clip'),
+                    start: c.start + memberLocal,
+                    duration: c.duration - memberLocal,
+                    ...(c.type === 'video' || c.type === 'audio' ? { inFrame: c.inFrame + memberLocal } : {}),
+                    linkGroupId: nextLinkGroup,
+                  };
+                  return [leftMember, rightMember];
+                }),
+              })),
+            );
+          }
+          return splitReviewSequence(updated, clipId, right.id, local);
         }
         const source = project.sources.find((item) => item.id === clip.sourceId);
         if (clip.type !== 'images') return project;
@@ -1785,6 +1924,38 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           }),
         })),
       })),
+    linkClips: (clipIds) => {
+      const ids = [...new Set(clipIds)];
+      if (ids.length < 2) return;
+      const valid = ids.filter((id) => {
+        const clip = findClip(get().project, id)?.clip;
+        return clip && (clip.type === 'video' || clip.type === 'audio');
+      });
+      if (valid.length < 2) return;
+      const groupId = makeId('link');
+      mutate('链接片段', (project) => updateTracks(project, (tracks) =>
+        tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => (valid.includes(clip.id) ? { ...clip, linkGroupId: groupId } : clip)),
+        })),
+      ));
+    },
+    unlinkClip: (clipId) => {
+      const found = findClip(get().project, clipId);
+      const group = found?.clip.linkGroupId;
+      if (!group) return;
+      mutate('解除链接', (project) => updateTracks(project, (tracks) =>
+        tracks.map((track) => ({
+          ...track,
+          clips: track.clips.map((clip) => {
+            if (clip.linkGroupId !== group) return clip;
+            const next = { ...clip };
+            delete next.linkGroupId;
+            return next;
+          }),
+        })),
+      ));
+    },
     setClipFade: (clipId, patch) =>
       mutate('片段淡入淡出', (project) =>
         updateTracks(project, (tracks) =>

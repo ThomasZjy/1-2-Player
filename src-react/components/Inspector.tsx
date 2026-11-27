@@ -112,6 +112,8 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const addSource = useEditorStore((state) => state.addSource);
   const updateSource = useEditorStore((state) => state.updateSource);
   const addClip = useEditorStore((state) => state.addClip);
+  const linkClips = useEditorStore((state) => state.linkClips);
+  const unlinkClip = useEditorStore((state) => state.unlinkClip);
   const removeSource = useEditorStore((state) => state.removeSource);
   const cleanupUnusedSources = useEditorStore((state) => state.cleanupUnusedSources);
   const setHolds = useEditorStore((state) => state.setHolds);
@@ -375,13 +377,15 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
       const audio = result.source;
       updateSource(source.id, { audioDetached: true });
       addSource(audio);
+      let audioClipId: string | null = null;
       if (related) {
-        addClip(audio.id, undefined, related.start, {
+        audioClipId = addClip(audio.id, undefined, related.start, {
           duration: related.duration,
           inFrame: related.type === 'video' || related.type === 'audio' ? related.inFrame : 0,
         });
+        if (audioClipId) linkClips([related.id, audioClipId]);
       } else {
-        addClip(audio.id, undefined, start);
+        audioClipId = addClip(audio.id, undefined, start);
       }
       onNotify?.('已分离音频并加入音频轨：' + audio.name, 'ok');
       setTab('audio');
@@ -882,7 +886,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
             </div>
             <div className="field-row">
               <span>{tx('类型')}</span>
-              <b>{tx(selected.type === 'video' ? '视频' : selected.type === 'sequence' ? '嵌套序列' : '序列帧')}</b>
+              <b>{tx(selected.type === 'video' ? '视频' : selected.type === 'audio' ? '音频' : selected.type === 'sequence' ? '嵌套序列' : '序列帧')}</b>
             </div>
             <div className="field-row">
               <span>{tx('开始')}</span>
@@ -914,6 +918,21 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
                       {tx(separating === source.id ? '分离中…' : '分离音频到轨道')}
                     </button>
                   )}
+              </div>
+            )}
+            {(selected.type === 'audio' || selected.type === 'video') && (
+              <div className="field-row">
+                <span>{tx('链接')}</span>
+                {selected.linkGroupId ? (
+                  <>
+                    <b>{tx('与音频/视频同步')}</b>
+                    <button className="mini-btn" onClick={() => unlinkClip(selected.id)}>{tx('解除链接')}</button>
+                  </>
+                ) : selectedClipIds.length > 1 ? (
+                  <button className="mini-btn" onClick={() => linkClips(selectedClipIds)}>{tx('链接所选片段')}</button>
+                ) : (
+                  <b>{tx('未链接')}</b>
+                )}
               </div>
             )}
             {(selected.type === 'audio' || selected.type === 'video') && (

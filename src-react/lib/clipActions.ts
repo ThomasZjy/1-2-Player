@@ -30,10 +30,11 @@ export async function separateClipAudio(clipId: string): Promise<string> {
   const audio = result.source;
   state.updateSource(source.id, { audioDetached: true });
   state.addSource(audio);
-  state.addClip(audio.id, undefined, clip.start, {
+  const audioClipId = state.addClip(audio.id, undefined, clip.start, {
     duration: clip.duration,
     inFrame: clip.inFrame,
   });
+  if (audioClipId) state.linkClips([clipId, audioClipId]);
   return '已分离音频：' + audio.name;
 }
 

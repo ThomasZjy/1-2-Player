@@ -165,6 +165,8 @@ interface ClipBase {
   disabled?: boolean;
   /** 图层混合模式，Canvas 与导出共用。 */
   blendMode?: BlendMode;
+  /** 链接组：同组的视频/音频片段同步移动、裁剪与分割。 */
+  linkGroupId?: string;
   /** 视频倒放。 */
   reverse?: boolean;
   /** 视频定格在当前入点帧。 */
@@ -241,6 +243,19 @@ export interface Track {
   clips: Clip[];
 }
 
+/** 审片序列的一段：只引用时间线片段，不复制片段数据。 */
+export interface ReviewSegment {
+  id: string;
+  clipId: string;
+  trackId: string;
+  /** 段内入点，相对片段起点。 */
+  in: number;
+  /** 段内出点（不含），相对片段起点。 */
+  out: number;
+  /** 段名快照，仅用于 HUD/面板；片段改名后以片段为准。 */
+  name?: string;
+}
+
 export interface Project {
   version: 1;
   name: string;
@@ -270,6 +285,8 @@ export interface Project {
   /** 串播队列（片段 id 顺序）与开关：只影响播放，不写进导出。 */
   playQueue?: string[];
   queueEnabled?: boolean;
+  /** 审片序列：观众看到的成片顺序；存在时播放与导出都以它为准。 */
+  reviewSequence?: ReviewSegment[];
 }
 
 export interface PsdLayerInput {

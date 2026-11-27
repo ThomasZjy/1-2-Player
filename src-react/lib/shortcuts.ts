@@ -45,7 +45,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'pause', label: '暂停', defaultKey: 'K', hint: 'J/K/L 中的 K', scope: 'playback' },
   { id: 'mute', label: '静音切换', defaultKey: 'M', hint: '与音量滑杆联动', scope: 'playback' },
   { id: 'keyframe', label: 'K 关键帧', defaultKey: 'S', hint: '按设置中的 K 帧属性写入', scope: 'edit' },
-  { id: 'split', label: '分割片段', defaultKey: 'Ctrl+B', hint: '原 S 改为 K 帧', scope: 'edit' },
+  { id: 'split', label: '分割片段', defaultKey: 'B', hint: '单键 B；Ctrl+B 也可用', scope: 'edit' },
   { id: 'deleteClip', label: '删除片段', defaultKey: 'Delete', hint: '', scope: 'edit' },
   { id: 'segmentPrev', label: '上一段（串播）', defaultKey: 'Alt+ArrowLeft', hint: '跳到上一段的起点', scope: 'segment' },
   { id: 'segmentNext', label: '下一段（串播）', defaultKey: 'Alt+ArrowRight', hint: '跳到下一段的起点', scope: 'segment' },

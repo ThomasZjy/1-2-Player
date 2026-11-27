@@ -9,6 +9,7 @@ import PaintOverlay from './PaintOverlay';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
 import { cropSize, timelineDuration } from '../lib/timeline';
+import { buildReviewPlan, segmentAtSourceFrame, soloProjectForSegment } from '../lib/reviewSequence';
 import { comboLabel } from '../lib/shortcuts';
 import { useEditorStore } from '../store/editorStore';
 import type { AnnotationTool } from '../types';
@@ -237,26 +238,24 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const viewRef = useRef({ zoom: 1, panX: 0, panY: 0 });
   const panRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
-  const playQueue = useEditorStore((state) => state.playQueue);
   const queueEnabled = useEditorStore((state) => state.queueEnabled);
-  const queueInfo = useMemo(() => {
-    if (!queueEnabled) return null;
-    const clips = project.tracks.flatMap((track) =>
-      track.clips.filter((clip) => !clip.disabled).map((clip) => ({ id: clip.id, name: clip.name, start: clip.start, end: clip.start + clip.duration })),
-    );
-    if (!clips.length) return null;
-    const byId = new Map(clips.map((clip) => [clip.id, clip]));
-    const queued = playQueue.filter((id) => byId.has(id));
-    const ids = queued.length ? queued : [...clips].sort((a, b) => a.start - b.start).map((clip) => clip.id);
-    if (!ids.length) return null;
-    const frame = project.currentFrame;
-    const index = ids.findIndex((id) => {
-      const clip = byId.get(id);
-      return Boolean(clip) && frame >= clip!.start && frame < clip!.end;
-    });
-    const current = index >= 0 ? byId.get(ids[index]) : undefined;
-    return { index: index + 1, total: ids.length, name: current?.name || '' };
-  }, [project, playQueue, queueEnabled]);
+  const reviewPlan = useMemo(() => buildReviewPlan(project, false), [project, queueEnabled]);
+  const reviewInfo = useMemo(() => {
+    if (reviewPlan.source === 'timeline' || !reviewPlan.segments.length) return null;
+    const at = segmentAtSourceFrame(reviewPlan, project.currentFrame);
+    if (!at) return null;
+    const index = reviewPlan.segments.indexOf(at.segment);
+    return {
+      kind: reviewPlan.source === 'explicit' ? '审片' : '串播',
+      index: index + 1,
+      total: reviewPlan.segments.length,
+      name: at.segment.name,
+      local: at.local + 1,
+      length: at.segment.length,
+      seq: at.seqFrame + 1,
+      duration: reviewPlan.duration,
+    };
+  }, [reviewPlan, project.currentFrame]);
   const rangeStart = project.exportRange ? project.exportRange.start + 1 : 0;
   const rangeEnd = project.exportRange ? project.exportRange.end : 0;
   const crop = cropSize(project);
@@ -369,9 +368,13 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       const state = useEditorStore.getState();
+      const reviewActive = Boolean(state.project.reviewSequence?.length) || (state.queueEnabled && Boolean(state.project.playQueue?.length));
+      const reviewPlanNow = reviewActive ? buildReviewPlan(state.project, false) : null;
+      const activeReview = reviewPlanNow ? segmentAtSourceFrame(reviewPlanNow, state.project.currentFrame) : null;
+      const activeProject = activeReview ? soloProjectForSegment(state.project, activeReview.segment) : state.project;
       try {
         audioRef.current?.sync(
-          state.project,
+          activeProject,
           state.project.currentFrame,
           state.playing && state.playDirection === 'forward',
           state.playbackRate,
@@ -396,7 +399,17 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           const soloClip = manualMain?.clip || (mainTrack
             ? mainTrack.clips.find((clip) => clip.start <= state.project.currentFrame && state.project.currentFrame < clip.start + clip.duration) || null
             : null);
-          if (mainTrack && soloClip) {
+          if (activeReview) {
+            await compositor.drawPreview(
+              ctx,
+              canvas.width,
+              canvas.height,
+              activeProject,
+              state.project.currentFrame,
+              state.playing && state.playDirection === 'forward',
+              viewRef.current,
+            );
+          } else if (mainTrack && soloClip) {
             const tempProject = {
               ...state.project,
               tracks: [{ ...mainTrack, muted: false, clips: [soloClip] }],
@@ -923,10 +936,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         {clipCropEditing && <div className="crop-hint clip">{tr('viewer.clipCropHint')}</div>}
 
         <div className="viewer-hud">
-          {queueInfo && (
-            <span className="queue-hud" data-queue-segment={`${queueInfo.index}/${queueInfo.total}`}>
-              {tx('串播')} {queueInfo.index > 0 ? `${queueInfo.index}/${queueInfo.total}` : `–/${queueInfo.total}`}
-              {queueInfo.name ? ` · ${queueInfo.name}` : ''}
+          {reviewInfo && (
+            <span className="queue-hud" data-review-segment={`${reviewInfo.index}/${reviewInfo.total}`}>
+              {tx(reviewInfo.kind)} {reviewInfo.index}/{reviewInfo.total}
+              {reviewInfo.name ? ` · ${reviewInfo.name}` : ''}
+              {` · ${tx('段内')} ${reviewInfo.local}/${reviewInfo.length} · ${tx('序列')} ${reviewInfo.seq}/${reviewInfo.duration}`}
             </span>
           )}
           <span>{tx(`第 ${project.currentFrame + 1} / ${total} 帧`)} · {formatTimecode(project.currentFrame, project.fpsValue)} / {formatTimecode(total, project.fpsValue)}</span>

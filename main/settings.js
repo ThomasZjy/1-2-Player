@@ -43,7 +43,7 @@ const DEFAULTS = {
     pause: 'K',
     mute: 'M',
     keyframe: 'S',
-    split: 'Ctrl+B',
+    split: 'B',
     deleteClip: 'Delete',
   },
   performance: {

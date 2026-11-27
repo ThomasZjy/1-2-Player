@@ -1206,7 +1206,11 @@ function registerIpc() {
     return info;
   });
 
-  ipcMain.handle('app:saveProject', async (_event, project) => projectStore.save(project));
+  ipcMain.handle('app:saveProject', async (_event, project) => {
+    const cleanProject = project && typeof project === 'object' ? { ...project } : project;
+    if (cleanProject && typeof cleanProject === 'object') { delete cleanProject.playQueue; delete cleanProject.queueEnabled; }
+    return projectStore.save(cleanProject);
+  });
 
   ipcMain.handle('app:openProject', async () => projectStore.open());
 

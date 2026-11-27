@@ -12,3 +12,4 @@ demo/fbx/vendor/
 release/
 
 testdata/bench-*.mp4
+testdata/review/

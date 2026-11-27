@@ -373,8 +373,10 @@ function saveSession(project) {
   sessionActive = true;
   const dir = path.dirname(sessionPath());
   fs.mkdirSync(dir, { recursive: true });
+  const cleanProject = project && typeof project === 'object' ? { ...project } : project;
+  if (cleanProject && typeof cleanProject === 'object') { delete cleanProject.playQueue; delete cleanProject.queueEnabled; }
   const tmp = sessionPath() + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, savedAt: Date.now(), project }, null, 2), 'utf8');
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, savedAt: Date.now(), project: cleanProject }, null, 2), 'utf8');
   fs.renameSync(tmp, sessionPath());
   return true;
 }
