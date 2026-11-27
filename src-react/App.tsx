@@ -1377,6 +1377,11 @@ export default function App() {
           <button className={`mini-btn${workspace === 'edit' ? ' active' : ''}`} onClick={() => applyWorkspace('edit')}>{tr('workspace.edit')}</button>
           <button className={`mini-btn${workspace === 'effects' ? ' active' : ''}`} onClick={() => applyWorkspace('effects')}>{tx('效果')}</button>
         </div>
+        <select className="workspace-select" value={workspace === 'custom' ? 'edit' : workspace} onChange={(event) => applyWorkspace(event.target.value as 'review' | 'edit' | 'effects')} title={tx('编辑模式')}>
+          <option value="review">{tr('workspace.review')}</option>
+          <option value="edit">{tr('workspace.edit')}</option>
+          <option value="effects">{tx('效果')}</option>
+        </select>
         <div className="top-center">
           <input className="project-name" value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
           <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>
