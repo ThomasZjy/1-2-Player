@@ -6,6 +6,8 @@ import type {
   Clip,
   ClipTransform,
   CropRect,
+  EditorMode,
+  EffectPreset,
   FbxCamera,
   FbxClip,
   FbxDisplay,
@@ -29,6 +31,7 @@ import {
   makeId,
   timelineDuration,
 } from '../lib/timeline';
+import { buildEffectPatch, resetEffectPatch } from '../lib/effects';
 
 interface HistoryEntry {
   project: Project;
@@ -127,6 +130,10 @@ interface EditorState {
   invertClipSelection: () => void;
   clearClipSelection: () => void;
   setClipsDuration: (clipIds: string[], duration: number) => void;
+  editorMode: EditorMode;
+  setEditorMode: (mode: EditorMode) => void;
+  applyClipEffect: (clipId: string, preset: EffectPreset, strength: number) => void;
+  resetClipEffect: (clipId: string) => void;
   timeDisplay: 'frames' | 'timecode';
   setTimeDisplay: (mode: 'frames' | 'timecode') => void;
   selectTrack: (trackId: string) => void;
@@ -617,8 +624,13 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     return { ...project, currentFrame: Math.max(0, Math.min(max - 1, project.currentFrame || 0)) };
   };
 
+  const STRUCTURE_ACTIONS = ['添加片段','删除片段','添加轨道','删除轨道','移动片段','移动多个片段','裁剪片段','分割片段','合并为嵌套序列','导入 PSD 分层','批量设置持续帧','批量持续帧','链接片段','解除链接','多画面构图'];
+  const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧','切换关键帧','应用效果预设','重置片段效果','片段对齐'];
   const mutate = (label: string, updater: (project: Project) => Project, coalesceKey?: string) => {
     const state = get();
+    if (STRUCTURE_ACTIONS.some((item) => label.includes(item)) && state.editorMode !== 'edit') return;
+    if (EFFECT_ACTIONS.some((item) => label.includes(item)) && state.editorMode !== 'effects') return;
+    if (label === '片段淡入淡出' && state.editorMode !== 'effects' && state.editorMode !== 'edit') return;
     const nextRaw = syncReviewSequence(syncLinkedClips(state.project, updater(state.project)));
     if (nextRaw === state.project) return;
     const next = clampFrameFor(nextRaw);
@@ -647,6 +659,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     selectedClipId: null,
     selectedClipIds: [],
     timeDisplay: window.localStorage.getItem('p12.timeDisplay') === 'timecode' ? 'timecode' : 'frames',
+    editorMode: 'edit',
     selectedTrackId: 'video-1',
     playing: false,
     playDirection: 'forward',
@@ -1358,6 +1371,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         ...project,
         markers: (project.markers || []).filter((marker) => marker.id !== markerId),
       })),
+    setEditorMode: (mode) => set({ editorMode: mode }),
     setTimeDisplay: (mode) => {
       window.localStorage.setItem('p12.timeDisplay', mode);
       set({ timeDisplay: mode });
@@ -1956,6 +1970,30 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         })),
       ));
     },
+    applyClipEffect: (clipId, preset, strength) =>
+      mutate('应用效果预设', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId
+                ? ({ ...clip, ...buildEffectPatch(clip, preset, strength, () => makeId('kf')) } as Clip)
+                : clip,
+            ),
+          })),
+        ),
+      ),
+    resetClipEffect: (clipId) =>
+      mutate('重置片段效果', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId ? ({ ...clip, ...resetEffectPatch(clip) } as Clip) : clip,
+            ),
+          })),
+        ),
+      ),
     setClipFade: (clipId, patch) =>
       mutate('片段淡入淡出', (project) =>
         updateTracks(project, (tracks) =>

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AlignmentMode, BlendMode, CropRect, EasingMode, ImageClip, MontagePreset, VideoClip } from '../types';
+import type { AlignmentMode, BlendMode, CropRect, EasingMode, EffectPreset, ImageClip, MontagePreset, VideoClip } from '../types';
 import { cropSize, imageFrames, isImageSource } from '../lib/timeline';
 import { montageBoxes } from '../lib/compositor';
 import { selectedClip, useEditorStore } from '../store/editorStore';
 import { audioMeter } from '../lib/audioMeter';
 import { translatePhrase, useT } from '../lib/i18n';
 import { parse as parseExposureCsv } from '../../shared/exposureCsv.js';
+import { EFFECT_PRESETS } from '../lib/effects';
 const tx = translatePhrase;
 
 interface SavedRatio {
@@ -118,6 +119,11 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const cleanupUnusedSources = useEditorStore((state) => state.cleanupUnusedSources);
   const setHolds = useEditorStore((state) => state.setHolds);
   const setHoldsBulk = useEditorStore((state) => state.setHoldsBulk);
+  const editorMode = useEditorStore((state) => state.editorMode);
+  const applyClipEffect = useEditorStore((state) => state.applyClipEffect);
+  const resetClipEffect = useEditorStore((state) => state.resetClipEffect);
+  const [effectPreset, setEffectPreset] = useState<EffectPreset>('fadeIn');
+  const [effectStrength, setEffectStrength] = useState(70);
   const setClipOpacity = useEditorStore((state) => state.setClipOpacity);
   const setClipTransform = useEditorStore((state) => state.setClipTransform);
   const setClipBlend = useEditorStore((state) => state.setClipBlend);
@@ -485,7 +491,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
 
   return (
     <>
-    <aside className="inspector" style={width ? { width, flexBasis: width } : undefined}>
+    <aside className={`inspector mode-${editorMode}`} style={width ? { width, flexBasis: width } : undefined}>
       <div className="inspector-tabs">
         <button className={tab === 'clip' ? 'active' : ''} onClick={() => setTab('clip')}>{tr('inspector.clip')}</button>
         <button className={tab === 'project' ? 'active' : ''} onClick={() => setTab('project')}>{tr('inspector.project')}</button>
@@ -791,7 +797,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
               min={0}
               max={100}
               value={Math.round(selected.opacity * 100)}
-              onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
+              disabled={editorMode !== 'effects'} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
             />
             <b>{Math.round(selected.opacity * 100)}%</b>
           </div>
@@ -841,6 +847,31 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
           </div>
         )}
         <h2>{tx('片段')}</h2>
+        {editorMode !== 'edit' && (
+          <div className="mode-notice">
+            {editorMode === 'effects' ? tx('效果模式：只改画面参数，结构编辑已锁定。') : tx('审片模式：只读播放，结构编辑已锁定。')}
+          </div>
+        )}
+        {selected && editorMode === 'effects' && (
+          <div className="effect-strip">
+            <div className="field-row">
+              <span>{tx('效果预设')}</span>
+              <select value={effectPreset} onChange={(event) => setEffectPreset(event.target.value as EffectPreset)}>
+                {EFFECT_PRESETS.map((item) => <option key={item.id} value={item.id}>{tx(item.label)}</option>)}
+              </select>
+            </div>
+            <div className="field-row">
+              <span>{tx('强度')}</span>
+              <input type="range" min={0} max={100} value={effectStrength} onChange={(event) => setEffectStrength(Number(event.target.value))} />
+              <b>{effectStrength}%</b>
+            </div>
+            <div className="effect-actions">
+              <button className="btn-small" onClick={() => applyClipEffect(selected.id, effectPreset, effectStrength)}>{tx('应用效果')}</button>
+              <button className="btn-small" onClick={() => resetClipEffect(selected.id)}>{tx('一键还原')}</button>
+            </div>
+            <p className="muted small">{tx('预设会生成透明度/缩放/位置关键帧，强度只影响本次预设写入的关键帧。')}</p>
+          </div>
+        )}
         {!selected && <p className="muted small">{tx('在时间线上选中一个片段，可调 Crop、不透明度、画面变换与关键帧。')}</p>}
         {selected && selected.type === 'sequence' && (
           <div className="sequence-info">
@@ -871,7 +902,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
                 min={0}
                 max={100}
                 value={Math.round(selected.opacity * 100)}
-                onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
+                disabled={editorMode !== 'effects'} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
               />
               <b>{Math.round(selected.opacity * 100)}%</b>
             </div>
@@ -972,7 +1003,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
                 min={0}
                 max={100}
                 value={Math.round(selected.opacity * 100)}
-                onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
+                disabled={editorMode !== 'effects'} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
               />
               <b>{Math.round(selected.opacity * 100)}%</b>
               <KeyControls
@@ -998,7 +1029,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
               <input
                 type="number" min={1} max={1000} step={1}
                 value={Math.round(selected.transform.scale * 100)}
-                onChange={(event) => setClipTransform(selected.id, { scale: Math.max(0.01, (Number(event.target.value) || 100) / 100) })}
+                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { scale: Math.max(0.01, (Number(event.target.value) || 100) / 100) })}
               />
               <span className="muted">%</span>
               <KeyControls
@@ -1013,13 +1044,13 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
               <input
                 type="number" min={-200} max={200} step={1}
                 value={Math.round(selected.transform.x)}
-                onChange={(event) => setClipTransform(selected.id, { x: Number(event.target.value) || 0 })}
+                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { x: Number(event.target.value) || 0 })}
               />
               <span className="muted">X %</span>
               <input
                 type="number" min={-200} max={200} step={1}
                 value={Math.round(selected.transform.y)}
-                onChange={(event) => setClipTransform(selected.id, { y: Number(event.target.value) || 0 })}
+                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { y: Number(event.target.value) || 0 })}
               />
               <span className="muted">Y %</span>
               <KeyControls
@@ -1034,7 +1065,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
               <input
                 type="number" min={-3600} max={3600} step={1}
                 value={Math.round(selected.transform.rotation || 0)}
-                onChange={(event) => setClipTransform(selected.id, { rotation: Number(event.target.value) || 0 })}
+                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { rotation: Number(event.target.value) || 0 })}
               />
               <span className="muted">°</span>
               <KeyControls

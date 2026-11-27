@@ -37,7 +37,7 @@ interface ProxyUpdate {
 }
 
 type SettingsTab = 'load' | 'edit' | 'export' | 'maya' | 'perf' | 'keys' | 'project';
-type WorkspaceMode = 'review' | 'edit' | 'custom';
+type WorkspaceMode = 'review' | 'edit' | 'effects' | 'custom';
 
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'];
 const AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'];
@@ -246,8 +246,11 @@ export default function App() {
   });
   const [workspace, setWorkspace] = useState<WorkspaceMode>(() => {
     const stored = window.localStorage.getItem('p12.workspace');
-    return stored === 'review' || stored === 'edit' ? stored : 'custom';
+    return stored === 'review' || stored === 'edit' || stored === 'effects' ? stored : 'custom';
   });
+  useEffect(() => {
+    useEditorStore.getState().setEditorMode(workspace === 'effects' ? 'effects' : workspace === 'review' ? 'review' : 'edit');
+  }, [workspace]);
   const [uiScale, setUiScale] = useState(1);
   const [importMenu, setImportMenu] = useState(false);
   const [moreMenu, setMoreMenu] = useState(false);
@@ -325,10 +328,11 @@ export default function App() {
     });
   };
 
-  const applyWorkspace = (mode: 'review' | 'edit') => {
+  const applyWorkspace = (mode: 'review' | 'edit' | 'effects') => {
     setWorkspace(mode);
     window.localStorage.setItem('p12.workspace', mode);
-    const timelineOpen = mode === 'edit';
+    useEditorStore.getState().setEditorMode(mode === 'effects' ? 'effects' : mode === 'review' ? 'review' : 'edit');
+    const timelineOpen = mode === 'edit' || mode === 'effects';
     // 检查器改为常驻（审片也保留），只有窄窗口才自动收起，避免挤压画面
     const wideEnough = window.innerWidth >= 1280;
     const inspectorOpen = mode === 'edit' || wideEnough;
@@ -337,11 +341,11 @@ export default function App() {
     window.localStorage.setItem('p12.showTimeline', timelineOpen ? '1' : '0');
     window.localStorage.setItem('p12.showInspector', inspectorOpen ? '1' : '0');
     if (!inspectorOpen) setCropEditing(false);
-    if (mode === 'edit') {
-      setTimelineHeight(400);
+    if (mode === 'edit' || mode === 'effects') {
+      setTimelineHeight(mode === 'effects' ? 260 : 400);
       setInspectorWidth(360);
       setTimelineManual(true);
-      window.localStorage.setItem('p12.timelineHeight', '400');
+      window.localStorage.setItem('p12.timelineHeight', mode === 'effects' ? '260' : '400');
       window.localStorage.setItem('p12.inspectorWidth', '360');
       window.localStorage.setItem('p12.timelineManual', '1');
     }
@@ -1367,7 +1371,12 @@ export default function App() {
       <div className="title-drag" title={tx('拖动此处移动窗口')} />
       {safeMode && <div className="safe-badge" title={tx('安全模式：已关闭硬件加速、跳过会话恢复与 Maya 同步。重启可恢复正常。')}>{tx('安全模式')}</div>}
       <header className="topbar">
-        <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
+        <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
+        <div className="workspace-switch" role="group" aria-label={tx('编辑模式')}>
+          <button className={`mini-btn${workspace === 'review' ? ' active' : ''}`} onClick={() => applyWorkspace('review')}>{tr('workspace.review')}</button>
+          <button className={`mini-btn${workspace === 'edit' ? ' active' : ''}`} onClick={() => applyWorkspace('edit')}>{tr('workspace.edit')}</button>
+          <button className={`mini-btn${workspace === 'effects' ? ' active' : ''}`} onClick={() => applyWorkspace('effects')}>{tx('效果')}</button>
+        </div>
         <div className="top-center">
           <input className="project-name" value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
           <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>

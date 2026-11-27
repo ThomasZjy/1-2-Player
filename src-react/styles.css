@@ -1152,3 +1152,9 @@ input:focus, select:focus { border-color: var(--accent); }
 .fbx-layer.orbit-active { pointer-events: auto; }
 .fbx-layer.orbit-active canvas { pointer-events: auto; cursor: grab; }
 .fbx-layer.orbit-active canvas:active { cursor: grabbing; }
+.workspace-switch .mini-btn.active { background: var(--accent); color: #1b1408; border-color: var(--accent); }
+.mode-notice { margin: 6px 0 10px; padding: 8px 10px; border-left: 3px solid var(--accent); background: rgba(240,194,125,.08); color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
+.effect-strip { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); }
+.effect-actions { display: flex; gap: 8px; }
+.timeline-pane.mode-review .trim-handle, .timeline-pane.mode-effects .trim-handle { display: none; }
+.timeline-pane.mode-review .timeline-clip, .timeline-pane.mode-effects .timeline-clip { cursor: default; }

@@ -75,6 +75,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const playing = useEditorStore((state) => state.playing);
   const selectedClipId = useEditorStore((state) => state.selectedClipId);
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
+  const editorMode = useEditorStore((state) => state.editorMode);
   const setSelectedClips = useEditorStore((state) => state.setSelectedClips);
   const selectedTrackId = useEditorStore((state) => state.selectedTrackId);
   const moveClips = useEditorStore((state) => state.moveClips);
@@ -353,6 +354,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const onClipPointerDown = (event: React.PointerEvent<HTMLDivElement>, clip: Clip) => {
     event.stopPropagation();
     if (event.button !== 0) return;
+    if (editorMode !== 'edit') { useEditorStore.getState().selectClip(clip.id); return; }
     setPlaying(false);
     const additive = event.ctrlKey || event.metaKey;
     const range = event.shiftKey && selectedClipId && selectedClipId !== clip.id;
@@ -771,7 +773,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   };
 
   return (
-    <section className="timeline-pane" style={paneStyle}>
+    <section className={`timeline-pane mode-${editorMode}`} style={paneStyle}>
       <div className="timeline-tools">
         <span className="timeline-title">{tx('时间线')}</span>
         <span className="muted small">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 个片段 · ${total} 帧`)}</span>
@@ -779,11 +781,11 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         <button className="mini-btn" disabled={!undoable} onClick={undo} title={tx("撤销 Ctrl+Z")}>{tr('timeline.undo')}</button>
         <button className="mini-btn" disabled={!redoable} onClick={redo} title={tx("重做 Ctrl+Shift+Z")}>{tr('timeline.redo')}</button>
         <span className="tool-sep" />
-        <button className="mini-btn" onClick={() => addTrack('video')} title={tx("在最上层新增视频轨")}>{tr('timeline.videoTrack')}</button>
-        <button className="mini-btn" onClick={() => addTrack('audio')} title={tx("在底部新增音频轨")}>{tr('timeline.audioTrack')}</button>
+        <button className="mini-btn" disabled={editorMode !== 'edit'} onClick={() => addTrack('video')} title={tx("在最上层新增视频轨")}>{tr('timeline.videoTrack')}</button>
+        <button className="mini-btn" disabled={editorMode !== 'edit'} onClick={() => addTrack('audio')} title={tx("在底部新增音频轨")}>{tr('timeline.audioTrack')}</button>
         <button
           className="mini-btn"
-          disabled={!selectedTrackId}
+          disabled={editorMode !== 'edit' || !selectedTrackId}
           onClick={() => selectedTrackId && removeTrack(selectedTrackId)}
           title={tx("删除选中轨道（连同其上的片段，可撤销）")}
         >
@@ -826,14 +828,14 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         <span className="tool-sep" />
         <button
           className="mini-btn"
-          disabled={!selectedClipId}
+          disabled={editorMode !== 'edit' || !selectedClipId}
           onClick={() => selectedClipId && splitClip(selectedClipId, currentFrame)}
         >
           {tx('分割')}
         </button>
         <button
           className="mini-btn danger"
-          disabled={selectedClipIds.length === 0}
+          disabled={editorMode !== 'edit' || selectedClipIds.length === 0}
           onClick={() => { for (const id of [...selectedClipIds]) removeClip(id); }}
         >
           {tx('删除')}

@@ -114,6 +114,8 @@ export interface Keyframe {
   easing: EasingMode;
 }
 
+export type EditorMode = 'review' | 'edit' | 'effects';
+export type EffectPreset = 'none' | 'fadeIn' | 'fadeOut' | 'fadeInOut' | 'popIn' | 'pushIn' | 'slideUp' | 'darken';
 export type KeyframeProperty = 'opacity' | 'scale' | 'x' | 'y' | 'rotation';
 
 
@@ -179,6 +181,10 @@ interface ClipBase {
   fadeOut?: number;
   /** 入点转场，与同轨前一个片段衔接。 */
   transitionIn?: TransitionIn;
+  /** 效果预设与非破坏参数。 */
+  effectPreset?: EffectPreset;
+  effectStrength?: number;
+  effectKeyframeIds?: string[];
   /** 本段单独覆盖素材的对齐方式；空 = 跟随素材。 */
   alignment?: AlignmentMode;
 }

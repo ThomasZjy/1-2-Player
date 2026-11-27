@@ -1,0 +1,60 @@
+import { spawn, execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { writeFileSync as wf } from 'node:fs';
+const ROOT = resolve('.').replace(/\\/g, '/');
+const PORT = Number(process.env.PT_PORT || 9710);
+const EXE = process.env.PT_EXE || join(ROOT, 'runtime/playbacktool.exe');
+const DATA = 'D:/dsh-bin/p12-p2-userdata';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+rmSync(DATA, { recursive: true, force: true });
+mkdirSync(join(DATA, 'session-cache'), { recursive: true });
+const now = Date.now();
+const source = { id: 's1', type: 'images', name: 'red', path: 'D:/dsh-bin/playbacktool/testdata/colors/red.png', defaultHold: 100, fps: 24, width: 640, height: 360, alignment: 'automatic', assets: [{ id: 'a1', frameNumber: 1, width: 640, height: 360, ext: 'png', path: 'D:/dsh-bin/playbacktool/testdata/colors/red.png', originalUrl: 'file:///D:/dsh-bin/playbacktool/testdata/colors/red.png', thumbUrl: 'file:///D:/dsh-bin/playbacktool/testdata/colors/red.png' }] };
+const project = { name: 'P2 模式测试', width: 640, height: 360, fps: '24', fpsValue: 24, currentFrame: 0, background: '#000000', sources: [source], tracks: [{ id: 'tv', type: 'video', name: '视频 1', muted: false, volume: 100, clips: [{ id: 'c1', sourceId: 's1', type: 'images', name: 'red', start: 0, duration: 100, inFrame: 1, outFrame: 100, opacity: 1, transform: { scale: 1, x: 0, y: 0, rotation: 0 }, crop: { left: 0, top: 0, right: 0, bottom: 0 }, holds: { a1: 100 }, keyframes: [], blendMode: 'normal', enabled: true }] }], playQueue: [], queueEnabled: false };
+writeFileSync(join(DATA, 'session-cache/session.json'), JSON.stringify({ savedAt: now, project, selectedClipId: 'c1' }));
+const env = { ...process.env, PT_USER_DATA: DATA, PT_APP_ROOT: ROOT }; delete env.ELECTRON_RUN_AS_NODE;
+const child = spawn(EXE, ['--no-sandbox', `--remote-debugging-port=${PORT}`], { cwd: ROOT, detached: true, stdio: 'ignore', env }); child.unref();
+let ws, id = 0; const pend = new Map();
+const send = (method, params = {}) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result?.result?.value; };
+const problems = [];
+const main = async () => {
+  let page = null;
+  for (let i = 0; i < 80 && !page; i++) { try { const l = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); page = l.find((p) => p.type === 'page'); } catch {} if (!page) await sleep(300); }
+  if (!page) throw new Error('no page');
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails.text); };
+  await new Promise((r) => (ws.onopen = r));
+  await send('Runtime.enable'); await send('Page.enable'); await sleep(1500);
+  const read = () => { const p = JSON.parse(readFileSync(join(DATA, 'session-cache/session.json'), 'utf8')).project; const c = p.tracks.flatMap((t) => t.clips).find((x) => x.id === 'c1'); return c; };
+  await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>/恢复|Recover|Restore/.test(x.textContent));b?.click();return true})()`); await sleep(1200);
+  const buttons = await ev(`[...document.querySelectorAll('.workspace-switch button')].map(b=>({t:b.textContent.trim(),a:b.className.includes('active')}))`);
+  await ev(`(()=>{const b=[...document.querySelectorAll('.workspace-switch button')].find(x=>x.textContent.trim()==='效果');b?.click();return true})()`); await sleep(600);
+  const inInspector = await ev(`!!document.querySelector('.inspector')`);
+  if (!inInspector) { await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.title==='显示/隐藏检查器');b?.click();return true})()`); await sleep(500); }
+  const dbg = await ev(`({cls:document.querySelector('.timeline-pane')?.className,clips:document.querySelectorAll('.timeline-clip').length,insp:!!document.querySelector('.inspector')})`);
+  const r = await ev(`(()=>{const el=document.querySelector('.timeline-clip');if(!el)return null;const b=el.getBoundingClientRect();return {x:b.x+24,y:b.y+b.height/2}})()`);
+  if (r) { await send('Input.dispatchMouseEvent', { type:'mousePressed', x:r.x, y:r.y, button:'left', clickCount:1 }); await sleep(120); await send('Input.dispatchMouseEvent', { type:'mouseReleased', x:r.x, y:r.y, button:'left', clickCount:1 }); }
+  await sleep(400);
+  const strip = await ev(`!!document.querySelector('.effect-strip')`);
+  const locked = await ev(`[...document.querySelectorAll('.timeline-tools button')].filter(b=>['新增视频轨','新增音频轨','删除轨道','分割','删除'].includes(b.textContent.trim())).map(b=>({t:b.textContent.trim(),d:b.disabled}))`);
+  const tabTexts = await ev(`[...document.querySelectorAll('.inspector-tabs button')].map(b=>b.textContent.trim())`);
+  await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='应用效果');b?.click();return true})()`); await sleep(2400);
+  const applied = read();
+  const shot = await send('Page.captureScreenshot', { format: 'png' }); wf('demo/tools/out/p2-effects.png', Buffer.from(shot.result.data, 'base64'));
+  await ev(`document.querySelector('.frame-input')?.focus()`);
+  await ev(`(()=>{const s=document.querySelector('.timeline-nav');return s?1:0})()`);
+  await ev(`(()=>{const p=document.querySelector('.canvas-wrap canvas')||document.querySelector('canvas');return p?1:0})()`);
+  const frameAt0 = await ev(`(()=>{const c=[...document.querySelectorAll('canvas')].find(x=>x.width>400);if(!c)return null;const g=c.getContext('2d');if(!g)return null;const d=g.getImageData(Math.floor(c.width/2),Math.floor(c.height/2),1,1).data;return [...d]})()`);
+  const resetClick = await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='一键还原');if(!b)return false;b.click();return true})()`); await sleep(2200);
+  const reset = read();
+  await ev(`(()=>{const b=[...document.querySelectorAll('.workspace-switch button')].find(x=>x.textContent.trim()==='审片');b?.click();return true})()`); await sleep(500);
+  const review = await ev(`({cls:document.querySelector('.timeline-pane')?.className,handles:document.querySelectorAll('.trim-handle').length,strip:!!document.querySelector('.effect-strip')})`);
+  await ev(`(()=>{const b=[...document.querySelectorAll('.workspace-switch button')].find(x=>x.textContent.trim()==='剪辑');b?.click();return true})()`); await sleep(400);
+  const edit = await ev(`({cls:document.querySelector('.timeline-pane')?.className,strip:!!document.querySelector('.effect-strip')})`);
+  console.log(JSON.stringify({ buttons, dbg, tabTexts, strip, locked, resetClick, applied: { effectPreset: applied?.effectPreset, effectKeyframeIds: applied?.effectKeyframeIds, strength: applied?.effectStrength, opacity: applied?.opacity, keys: applied?.keyframes?.length }, frameAt0, reset: { preset: reset?.effectPreset ?? null, opacity: reset?.opacity, keys: reset?.keyframes?.length }, review, edit, problems }, null, 2));
+  try { execSync('taskkill /F /IM playbacktool.exe /T', { stdio: 'ignore' }); } catch {}
+  ws.close(); process.exit(0);
+};
+main().catch((e) => { console.error(e); try { execSync('taskkill /F /IM playbacktool.exe /T', { stdio: 'ignore' }); } catch {} process.exit(1); });
