@@ -66,7 +66,7 @@ export default function QueueDialog({ onClose }: Props) {
   const [compositeRight, setCompositeRight] = useState('');
   const [compositeThird, setCompositeThird] = useState('');
   const [compositeFourth, setCompositeFourth] = useState('');
-  const [compositeLayout, setCompositeLayout] = useState<'h2' | 'v2' | 'grid2x2'>('h2');
+  const [compositeLayout, setCompositeLayout] = useState<'h2' | 'v2' | 'grid2x2' | 'grid3x3'>('h2');
   const [editingComposite, setEditingComposite] = useState('');
 
   // 队列里只保留仍然存在的片段；为空时用时间线顺序兜底展示。
@@ -147,8 +147,11 @@ export default function QueueDialog({ onClose }: Props) {
   const appendMissing = () => apply([...ordered, ...missing]);
 
   const addComposite = () => {
-    const picked = [compositeLeft, compositeRight, compositeThird, compositeFourth].map((id) => byId.get(id)).filter((item): item is QueueItem => !!item);
-    const need = compositeLayout === 'grid2x2' ? 4 : 2;
+    const available = ordered.filter((item) => !item.composite);
+    const picked = compositeLayout === 'grid3x3'
+      ? available.slice(0, 9)
+      : [compositeLeft, compositeRight, compositeThird, compositeFourth].map((id) => byId.get(id)).filter((item): item is QueueItem => !!item);
+    const need = compositeLayout === 'grid3x3' ? 9 : compositeLayout === 'grid2x2' ? 4 : 2;
     if (picked.length < need || new Set(picked.map((item) => item.id)).size !== picked.length) return;
     const cells = picked.slice(0, need);
     const length = Math.max(1, Math.min(...cells.map((item) => item.out - item.in)));
@@ -289,6 +292,7 @@ export default function QueueDialog({ onClose }: Props) {
         })()}
         <div className="composite-builder">
           <span>{t('分屏对比')}</span>
+          {compositeLayout !== 'grid3x3' && (<>
           <select value={compositeLeft} onChange={(event) => setCompositeLeft(event.target.value)}>
             <option value="">{t('左/上片段')}</option>
             {allItems.map((item) => <option key={`l-${item.id}`} value={item.id}>{item.name}</option>)}
@@ -297,6 +301,10 @@ export default function QueueDialog({ onClose }: Props) {
             <option value="">{t('右/下片段')}</option>
             {allItems.map((item) => <option key={`r-${item.id}`} value={item.id}>{item.name}</option>)}
           </select>
+          </>)}
+          {compositeLayout === 'grid3x3' && (
+            <span className="muted">{t('取序列前 9 段，重复片段会被跳过')}</span>
+          )}
           {compositeLayout === 'grid2x2' && (
             <>
               <select value={compositeThird} onChange={(event) => setCompositeThird(event.target.value)}>
@@ -309,12 +317,13 @@ export default function QueueDialog({ onClose }: Props) {
               </select>
             </>
           )}
-          <select value={compositeLayout} onChange={(event) => setCompositeLayout(event.target.value as 'h2' | 'v2' | 'grid2x2')}>
+          <select value={compositeLayout} onChange={(event) => setCompositeLayout(event.target.value as 'h2' | 'v2' | 'grid2x2' | 'grid3x3')}>
             <option value="h2">{t('左右')}</option>
             <option value="v2">{t('上下')}</option>
             <option value="grid2x2">{t('四宫格')}</option>
+            <option value="grid3x3">{t('九宫格（取前 9 段）')}</option>
           </select>
-          <button className="ghost-btn" onClick={addComposite} disabled={compositeLayout === 'grid2x2' ? (!compositeLeft || !compositeRight || !compositeThird || !compositeFourth) : (!compositeLeft || !compositeRight || compositeLeft === compositeRight)}>{t('添加分屏')}</button>
+          <button className="ghost-btn" onClick={addComposite} disabled={compositeLayout === 'grid3x3' ? ordered.filter((item) => !item.composite).length < 9 : compositeLayout === 'grid2x2' ? (!compositeLeft || !compositeRight || !compositeThird || !compositeFourth) : (!compositeLeft || !compositeRight || compositeLeft === compositeRight)}>{t('添加分屏')}</button>
         </div>
         <footer className="modal-footer queue-footer">
           <button className="ghost-btn" onClick={appendSelected} disabled={!selectedClipIds.length}>{t('加入选中片段')}</button>

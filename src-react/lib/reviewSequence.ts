@@ -61,7 +61,7 @@ function normalizeSegment(
   invalid: { count: number },
 ): Omit<ReviewPlanSegment, 'seqStart' | 'seqEnd'> | null {
   if (segment.composite) {
-    const rawLayout = segment.composite.layout;const layout = rawLayout === 'v2' ? 'v2' : rawLayout === 'grid2x2' ? 'grid2x2' : 'h2';
+    const rawLayout = segment.composite.layout;const layout = rawLayout === 'v2' ? 'v2' : rawLayout === 'grid2x2' ? 'grid2x2' : rawLayout === 'grid3x3' ? 'grid3x3' : 'h2';
     const cells: ReviewCompositeCell[] = [];
     for (const raw of segment.composite.cells || []) {
       const cellFound = findClip(project, raw.clipId);
@@ -71,7 +71,7 @@ function normalizeSegment(
       const outPoint = Math.max(inPoint + 1, Math.min(duration, Math.round(raw.out || duration)));
       cells.push({ id: raw.id || `cell-${cells.length}`, clipId: cellFound.clip.id, in: inPoint, out: outPoint, name: raw.name || cellFound.clip.name, scale: raw.scale, x: raw.x, y: raw.y });
     }
-    if (cells.length < (layout === 'grid2x2' ? 4 : 2)) { invalid.count += 1; return null; }
+    if (cells.length < (layout === 'grid3x3' ? 9 : layout === 'grid2x2' ? 4 : 2)) { invalid.count += 1; return null; }
     const first = findClip(project, cells[0].clipId);
     if (!first) { invalid.count += 1; return null; }
     const length = Math.max(1, ...cells.map((cell) => cell.out - cell.in));
@@ -245,9 +245,12 @@ export function compositeProjectForSegment(
       ? [[-25, 0], [25, 0]]
       : layout === 'v2'
         ? [[0, -25], [0, 25]]
-        : [[-25, -25], [25, -25], [-25, 25], [25, 25]];
+        : layout === 'grid3x3'
+          ? [[-33.3333,-33.3333],[0,-33.3333],[33.3333,-33.3333],[-33.3333,0],[0,0],[33.3333,0],[-33.3333,33.3333],[0,33.3333],[33.3333,33.3333]]
+          : [[-25, -25], [25, -25], [-25, 25], [25, 25]];
     const [baseX, baseY] = positions[index] || [0, 0];
-    const scale = 0.5 * Math.max(0.05, cell.scale ?? 1);
+    const baseScale = layout === 'grid3x3' ? 1 / 3 : 0.5;
+    const scale = baseScale * Math.max(0.05, cell.scale ?? 1);
     const clip: Clip = {
       ...found.clip,
       id: `${found.clip.id}__cell_${index}`,
