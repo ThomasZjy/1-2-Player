@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EXR HDR 浮点预览 Spike</title>
+<style>
+:root{--bg:#0d1014;--panel:#151a20;--line:#28313b;--text:#e8edf3;--muted:#8e9aa8;--accent:#e8b45a;--good:#58c08a;--bad:#e06c75}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+.top{display:flex;align-items:baseline;gap:14px;padding:18px 26px;border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:16px;font-weight:650;letter-spacing:.2px}
+.top span{color:var(--muted);font-size:12px}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 26px 30px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.stat b{display:block;font-size:15px;color:var(--text);font-variant-numeric:tabular-nums}
+.stat span{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+button{background:#1d242c;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer;font:inherit}
+button.on{background:var(--accent);color:#17120a;border-color:var(--accent);font-weight:600}
+label{color:var(--muted);font-size:12px}
+input[type=range]{width:170px;accent-color:var(--accent)}
+.stage{position:relative;background:#000;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+canvas{display:block;width:100%;height:auto;background:#000}
+.tag{position:absolute;top:10px;padding:3px 8px;border-radius:4px;background:rgba(8,10,13,.72);color:#cfd8e2;font-size:11px;pointer-events:none}
+.tag.left{left:12px}.tag.right{right:12px}.tag[hidden]{display:none}
+.probe{position:absolute;left:12px;bottom:10px;padding:4px 8px;border-radius:4px;background:rgba(8,10,13,.78);color:#cfd8e2;font:11px/1.5 ui-monospace,Consolas,monospace;pointer-events:none;white-space:pre}
+.foot{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:10px}
+.foot b{color:var(--text);font-weight:500}
+.err{padding:14px;border:1px solid var(--bad);border-radius:6px;color:#ffb4b8;background:#2a1518;margin:12px 0}
+@media (max-width:860px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header class="top"><h1>EXR HDR 浮点预览 Spike</h1><span>FFmpeg 浮点解码 → RGBA32F 纹理 → ACES 近似视图变换</span></header>
+<main class="wrap">
+  <section class="stats" id="stats"></section>
+  <div class="controls">
+    <button data-mode="split" class="on">左右对比</button>
+    <button data-mode="clip">只看 0–1 截断</button>
+    <button data-mode="aces">只看 ACES</button>
+    <button data-mode="false">高光伪色</button>
+    <label>曝光 <input id="exposure" type="range" min="-4" max="4" step="0.1" value="0" /> <span id="ev">0.0 EV</span></label>
+  </div>
+  <div class="stage">
+    <canvas id="view" width="960" height="540"></canvas>
+    <div class="tag left" id="tagLeft">0–1 截断 + sRGB</div>
+    <div class="tag right" id="tagRight">ACES 近似 + 曝光</div>
+    <div class="probe" id="probe">指针移到画面上查看线性值</div>
+  </div>
+  <div class="foot" id="foot"></div>
+</main>
+<script type="module">
+const params = new URLSearchParams(location.search);
+const src = params.get('src') || '../../testdata/hdr/hdr-highlight';
+const canvas = document.getElementById('view');
+const gl = canvas.getContext('webgl2', { antialias:false, preserveDrawingBuffer:true });
+const statsEl = document.getElementById('stats');
+const foot = document.getElementById('foot');
+const probe = document.getElementById('probe');
+const evLabel = document.getElementById('ev');
+const exposure = document.getElementById('exposure');
+let mode = ['split','clip','aces','false'].includes(params.get('mode')) ? params.get('mode') : 'split';
+const initEv = Number(params.get('ev'));
+if (Number.isFinite(initEv)) { exposure.value = String(Math.max(-4, Math.min(4, initEv))); evLabel.textContent = `${Number(exposure.value).toFixed(1)} EV`; }
+let pixels = null, width = 0, height = 0;
+
+function fail(text){ const d=document.createElement('div'); d.className='err'; d.textContent=text; document.querySelector('.wrap').prepend(d); }
+
+async function main(){
+  if(!gl) return fail('WebGL2 不可用');
+  const [meta, buf] = await Promise.all([
+    fetch(src + '.json').then(r => { if(!r.ok) throw new Error('JSON ' + r.status); return r.json(); }),
+    fetch(src + '.rgba32f').then(r => { if(!r.ok) throw new Error('RGBA ' + r.status); return r.arrayBuffer(); }),
+  ]);
+  width = meta.width; height = meta.height; pixels = new Float32Array(buf);
+  if (pixels.length !== width * height * 4) return fail('RGBA32F 尺寸不符');
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  const exts = ['EXT_color_buffer_float','OES_texture_float_linear'].map(n => n + '=' + (gl.getExtension(n) ? 'yes' : 'no'));
+  statsEl.innerHTML = [
+    ['分辨率', meta.width + ' × ' + meta.height],
+    ['源像素格式', meta.pixelFormat.replace(/\(.*$/, '')],
+    ['最大线性值', meta.max],
+    ['超过 1.0 像素', meta.overOnePixels + ' / ' + meta.pixelCount],
+    ['负值像素', meta.negativePixels],
+  ].map(([k,v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+  foot.innerHTML = `<span><b>纹理</b> RGBA32F · ${meta.format}</span><span><b>色彩</b> 线性 EXR，无 OCIO</span><span><b>扩展</b> ${exts.join(' · ')}</span><span><b>GPU</b> ${gl.getParameter(gl.MAX_TEXTURE_SIZE)} max tex</span>`;
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, pixels);
+
+  const vs = `#version 300 es
+  const vec2 p[3] = vec2[3](vec2(-1.0,-1.0), vec2(3.0,-1.0), vec2(-1.0,3.0));
+  out vec2 vUv;
+  void main(){ vec2 q = p[gl_VertexID]; vUv = q * 0.5 + 0.5; gl_Position = vec4(q,0.0,1.0); }`;
+  const fs = `#version 300 es
+  precision highp float;
+  uniform sampler2D uTex; uniform int uMode; uniform float uExposure; uniform float uAspect;
+  in vec2 vUv; out vec4 outColor;
+  vec3 srgb(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(vec3(0.0031308), c)); }
+  vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+  void main(){
+    vec3 lin = texture(uTex, vUv).rgb;
+    vec3 exposed = lin * pow(2.0, uExposure);
+    vec3 color;
+    if (uMode == 1) color = srgb(clamp(lin, 0.0, 1.0));
+    else if (uMode == 2) color = srgb(aces(exposed));
+    else if (uMode == 3) {
+      float hi = max(max(lin.r, lin.g), lin.b);
+      float lo = min(min(lin.r, lin.g), lin.b);
+      if (hi > 1.0) color = vec3(1.0, 0.25, 0.15);
+      else if (lo < 0.0) color = vec3(0.2, 0.45, 1.0);
+      else { float y = dot(lin, vec3(0.2126,0.7152,0.0722)); color = vec3(pow(clamp(y,0.0,1.0), 1.0/2.2)); }
+    } else {
+      float split = 0.5;
+      if (abs(vUv.x - split) < 0.0012) color = vec3(0.92, 0.70, 0.35);
+      else if (vUv.x < split) color = srgb(clamp(lin, 0.0, 1.0));
+      else color = srgb(aces(exposed));
+    }
+    outColor = vec4(color, 1.0);
+  }`;
+  const compile = (type, source) => { const s=gl.createShader(type); gl.shaderSource(s,source); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) return fail(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  gl.uniform1i(gl.getUniformLocation(prog,'uTex'), 0);
+  gl.uniform1f(gl.getUniformLocation(prog,'uAspect'), canvas.width/canvas.height);
+  const modeValue = { split:0, clip:1, aces:2, false:3 };
+  const syncTags = () => {
+    document.getElementById('tagLeft').hidden = mode === 'aces' || mode === 'false';
+    document.getElementById('tagRight').hidden = mode === 'clip' || mode === 'false';
+  };
+  const draw = () => {
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1i(gl.getUniformLocation(prog,'uMode'), modeValue[mode]);
+    gl.uniform1f(gl.getUniformLocation(prog,'uExposure'), Number(exposure.value));
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    window.__HDR_READY__ = true;
+  };
+  syncTags();
+  draw();
+  exposure.addEventListener('input', () => { evLabel.textContent = `${Number(exposure.value).toFixed(1)} EV`; draw(); });
+  document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b === btn));
+    syncTags();
+    draw();
+  }));
+  canvas.addEventListener('mousemove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) / r.width * width);
+    const y = Math.floor((e.clientY - r.top) / r.height * height);
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const i = (y * width + x) * 4;
+    const R = pixels[i], G = pixels[i+1], B = pixels[i+2];
+    probe.textContent = `x${x} y${y}  R ${R.toFixed(3)}  G ${G.toFixed(3)}  B ${B.toFixed(3)}  max ${Math.max(R,G,B).toFixed(3)}`;
+  });
+  window.__HDR_META__ = meta;
+}
+main().catch(e => fail('加载失败：' + e.message));
+</script>
+</body>
+</html>

@@ -40,3 +40,15 @@
 - 10 位/16 位输出可被 FFmpeg 与 Nuke/After Effects 正确读取。
 - 关闭 HDR 时退回当前 8 位代理，不影响现有工程。
 - 代理生成失败时有明确错误，不静默变黑。
+
+## Spike 实测（2026-11-28）
+
+隔离验证代码在 `demo/hdr/`，不进入主程序。
+
+1. 测试图：`testdata/hdr/hdr-highlight.exr`，320×180，`gbrpf32le` 线性 EXR；包含 16.0 超白窗、4.0 高光、0.18 中灰与 -0.2 负值块。
+2. 解码：`demo/hdr/convert-exr.mjs` 用 FFmpeg 输出 `gbrpf32le` 裸平面，Node 按 G/B/R 平面交织为 RGBA32F；统计得最大值 16.0、最小值 -0.2、超白像素 8050/57600、负值像素 2200。
+3. 预览：`demo/hdr/index.html` 上传 RGBA32F 纹理；本机 WebGL2 的 `EXT_color_buffer_float` 与 `OES_texture_float_linear` 均可用。
+4. 视图变换：Narkowicz ACES 近似 + sRGB 传递函数；0–1 截断模式把 16.0 高光压成黑块，ACES 模式恢复青色高光，伪色模式标出超白红块与负值蓝块。
+5. 结论不变：HDR 需要浮点代理/解码、浮点合成器、OCIO 视图变换与 10/16 位导出一起改；仅把 WebP 代理换成 16 位 PNG 不能解决问题。
+
+尚未验证：16 位 half EXR 单独样本、OCIO 官方 ACES 配置与色度元数据、10 位 ProRes 4444 / 16 位 EXR 导出、主合成器迁移成本。
