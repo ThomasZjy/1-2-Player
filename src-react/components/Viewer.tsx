@@ -26,6 +26,7 @@ interface Props {
   onToggleStats?: () => void;
   onHideStats?: () => void;
   annotationDuration?: number;
+  immersive?: boolean;
 }
 
 function formatTimecode(frame: number, fps: number): string {
@@ -112,7 +113,7 @@ function constrainCornerCrop(
   };
 }
 
-export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1 }: Props) {
+export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false }: Props) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -974,6 +975,22 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           }}
         />
         <span className="timecode muted">{formatTimecode(total, project.fpsValue)} · {formatDuration(total / project.fpsValue)}</span>
+      </div>
+
+      <div className="immersive-scrub" aria-hidden={!immersive}>
+        <span className="timecode">{formatTimecode(project.currentFrame, project.fpsValue)}</span>
+        <input
+          className="seekbar"
+          type="range"
+          min={0}
+          max={Math.max(0, total - 1)}
+          value={Math.min(project.currentFrame, Math.max(0, total - 1))}
+          onChange={(event) => {
+            setPlaying(false);
+            setCurrentFrame(Number(event.target.value));
+          }}
+        />
+        <span className="timecode muted">{formatTimecode(total, project.fpsValue)}</span>
       </div>
 
       <div className="transport">

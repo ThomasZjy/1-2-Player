@@ -188,11 +188,11 @@ export default function App() {
       else if (y >= window.innerHeight - 44) setPeek('bottom');
       else {
         if (timer) window.clearTimeout(timer);
-        timer = window.setTimeout(() => setPeek('none'), 700);
+        timer = window.setTimeout(() => setPeek('none'), 300);
         return;
       }
       if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(() => setPeek('none'), 1600);
+      timer = window.setTimeout(() => setPeek('none'), 1200);
     };
     window.addEventListener('mousemove', onMove);
     return () => { window.removeEventListener('mousemove', onMove); if (timer) window.clearTimeout(timer); };
@@ -1492,6 +1492,7 @@ export default function App() {
           shortcuts={shortcuts}
           doubleClickSeekSeconds={doubleClickSeekSeconds}
           showStats={showStats}
+          immersive={immersive}
           onToggleStats={() => toggleStats(!showStats)}
           onHideStats={() => toggleStats(false)}
         />

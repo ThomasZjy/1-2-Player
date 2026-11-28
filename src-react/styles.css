@@ -1172,3 +1172,33 @@ input:focus, select:focus { border-color: var(--accent); }
 .composite-cell-row input{width:64px}
 .composite-builder { display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 12px; }
 .composite-builder select { height: 24px; min-width: 110px; max-width: 180px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; }
+
+
+/* #21 沉浸浮层：底部只浮出细进度条，不显示播放按钮列 */
+.p1-shell.immersive .seekbar-row,
+.p1-shell.immersive .transport,
+.p1-shell.immersive .transport-row { display: none !important; }
+.p1-shell.immersive .topbar {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 30;
+  opacity: 0; transform: translateY(-100%);
+  transition: opacity 120ms ease, transform 120ms ease;
+  pointer-events: none;
+}
+.p1-shell.immersive.peek-top .topbar {
+  opacity: 1; transform: none; pointer-events: auto;
+  transition-duration: 80ms;
+}
+.immersive-scrub { display: none; }
+.p1-shell.immersive.peek-bottom .immersive-scrub {
+  display: flex; align-items: center; gap: 12px;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  height: 46px; padding: 0 18px calc(env(safe-area-inset-bottom, 0px) + 4px);
+  background: linear-gradient(to top, rgba(8,10,14,.78), rgba(8,10,14,0));
+  opacity: 1; transform: translateY(0);
+  transition: opacity 80ms ease, transform 80ms ease;
+  pointer-events: auto;
+}
+.p1-shell.immersive.peek-bottom .immersive-scrub .seekbar { flex: 1; min-width: 0; }
+.p1-shell.immersive.peek-bottom .immersive-scrub .timecode { font-variant-numeric: tabular-nums; color: var(--text); }
+.p1-shell.immersive .viewport-select { display: none !important; }
+.p1-shell.immersive .viewport-label { display: none !important; }
