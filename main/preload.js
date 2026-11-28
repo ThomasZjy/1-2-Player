@@ -20,7 +20,7 @@ const EVENT_CHANNELS = new Set([
   'p1:transcode-progress',
   'p1:transcode-done', 'p1:montage-apply',
   'p1:open-psd',
-  'p1:crop-apply',
+  'p1:crop-apply', 'p1:paint-payload', 'p1:paint-apply',
 ]);
 
 function invoke(channel, payload) {
@@ -130,6 +130,9 @@ contextBridge.exposeInMainWorld('api', {
     transcodePlan: (payload) => invoke('p1:transcodePlan', payload),
     cancelTranscode: (jobId) => invoke('p1:cancelTranscode', jobId),
     openMontageWindow: (payload) => invoke('p1:openMontageWindow', payload),
+    openPaintWindow: (payload) => invoke('p1:openPaintWindow', payload),
+    applyPaintWindow: (payload) => ipcRenderer.send('p1:paint-apply', payload),
+    cancelPaintWindow: () => ipcRenderer.send('p1:paint-cancel'),
     cropPreview: (payload) => ipcRenderer.send('p1:crop-preview', payload),
     applyMontageWindow: (payload) => ipcRenderer.send('p1:montage-apply', payload),
     cancelMontageWindow: () => ipcRenderer.send('p1:montage-cancel'),

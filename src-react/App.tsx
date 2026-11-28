@@ -68,6 +68,7 @@ export default function App() {
   const project = useEditorStore((state) => state.project);
   const setClipCrop = useEditorStore((state) => state.setClipCrop);
   const setMontageConfig = useEditorStore((state) => state.setMontageConfig);
+  const addAnnotation = useEditorStore((state) => state.addAnnotation);
   const importPsdLayers = useEditorStore((state) => state.importPsdLayers);
   const playing = useEditorStore((state) => state.playing);
   const playbackRate = useEditorStore((state) => state.playbackRate);
@@ -645,6 +646,19 @@ export default function App() {
       const data = payload as { clipId?: string; crop?: CropRect };
       if (data.clipId && data.crop) setClipCrop(data.clipId, data.crop);
     });
+    const offPaint = window.api.on('p1:paint-apply', (payload) => {
+      const data = payload as { tool?: import('./types').AnnotationTool; color?: string; width?: number; frame?: number; duration?: number; points?: import('./types').AnnotationPoint[] };
+      if (!data || !data.points?.length) return;
+      addAnnotation({
+        tool: data.tool || 'pen',
+        color: data.color || '#ffcf33',
+        width: Math.max(1, Number(data.width) || 6),
+        frame: Math.max(0, Math.round(Number(data.frame) || 0)),
+        duration: Math.max(1, Math.round(Number(data.duration) || 1)),
+        points: data.points,
+      });
+      notify('画笔标注已应用');
+    });
     const offMontage = window.api.on('p1:montage-apply', (payload) => {
       setMontageConfig((payload || null) as import('./types').Montage | null);
       notify('多画面构图已应用');
@@ -664,6 +678,7 @@ export default function App() {
       offSafe();
       offCrop();
       offMontage();
+      offPaint();
       offPsd();
     };
   }, [notify, updateSource, setClipCrop, setMontageConfig]);

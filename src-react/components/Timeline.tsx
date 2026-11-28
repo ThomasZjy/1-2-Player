@@ -6,6 +6,7 @@ import { canRedo, canUndo, useEditorStore } from '../store/editorStore';
 import { replaceClipMedia, separateClipAudio } from '../lib/clipActions';
 import { useT } from '../lib/i18n';
 import WaveformCanvas from './WaveformCanvas';
+import NestedSequenceDialog from './NestedSequenceDialog';
 import { translatePhrase } from '../lib/i18n';
 const tx = translatePhrase;
 
@@ -129,6 +130,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const [kfMenu, setKfMenu] = useState<{ x: number; y: number; clipId: string; keyframeId: string } | null>(null);
   const [clipMenu, setClipMenu] = useState<{ x: number; y: number; clipId: string } | null>(null);
   const [linkMenu, setLinkMenu] = useState<{ x: number; y: number; clipId: string } | null>(null);
+  const [nestedClipId, setNestedClipId] = useState<string | null>(null);
   const [trackMenu, setTrackMenu] = useState<{ x: number; y: number; trackId: string } | null>(null);
   const [laneMenu, setLaneMenu] = useState<{ x: number; y: number; frame: number; trackId: string } | null>(null);
 

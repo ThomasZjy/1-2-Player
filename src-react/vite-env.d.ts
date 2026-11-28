@@ -45,6 +45,9 @@ interface P1Api {
   applyCropWindow(payload: { clipId: string; crop: import('./types').CropRect }): void;
   cancelCropWindow(): void;
   openMontageWindow(payload: import('./types').MontageWindowPayload): Promise<{ ok: boolean; reused?: boolean }>;
+  openPaintWindow(payload: { background: string; frame: number; duration: number; width: number; height: number; fps: number; clipName?: string }): Promise<{ ok: boolean; reused?: boolean }>;
+  applyPaintWindow(payload: { tool: import('./types').AnnotationTool; color: string; width: number; frame: number; duration: number; points: import('./types').AnnotationPoint[] }): void;
+  cancelPaintWindow(): void;
   applyMontageWindow(payload: import('./types').Montage): void;
   cancelMontageWindow(): void;
   openTranscoder(): Promise<{ ok: boolean; reused?: boolean }>;

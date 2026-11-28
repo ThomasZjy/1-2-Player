@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { app, BrowserWindow } = require('electron');
 const ffmpeg = require('./ffmpeg');
@@ -406,8 +407,9 @@ function wasSessionActive() {
 
 function beginFrameExport(payload) {
   const id = crypto.randomUUID();
-  const format = payload.format === 'png' ? 'png' : payload.format === 'mp4' ? 'mp4' : 'mov';
-  const outputPath = assertWritableTarget(payload.outputPath, format === 'png');
+  const sequence = payload.format === 'png' || payload.format === 'exr' || payload.format === 'tiff';
+  const format = sequence ? payload.format : payload.format === 'mp4' ? 'mp4' : payload.format === 'dnxhr' ? 'dnxhr' : 'mov';
+  const outputPath = assertWritableTarget(payload.outputPath, sequence);
   const dir = cache.ensure(path.join('p1-export', id));
   const framesDir = path.join(dir, 'frames');
   fs.rmSync(framesDir, { recursive: true, force: true });
@@ -439,7 +441,7 @@ function beginFrameExport(payload) {
     audioPlan: Array.isArray(payload.audioPlan) ? payload.audioPlan : [],
     crf: Math.max(0, Math.min(51, Number(payload.crf) || 18)),
     preset: String(payload.preset || 'medium'),
-    codec: payload.codec === 'prores' ? 'prores' : 'h264',
+    codec: payload.codec === 'prores' ? 'prores' : payload.codec === 'dnxhr' ? 'dnxhr' : 'h264',
     proresProfile: String(payload.proresProfile || 'hq'),
     includeAudio: payload.includeAudio !== false,
     names: Array.isArray(payload.names) ? payload.names.map((name) => String(name)) : null,
@@ -470,12 +472,12 @@ async function finishFrameExport(jobId, count) {
   if (frames.length !== total) throw new Error('导出帧数不完整：期望 ' + total + '，实际 ' + frames.length);
   logger.info('export.finish.start', { jobId, total, format: job.format, outputPath: job.outputPath, audioItems: job.audioPlan.length });
   try {
-    if (job.format === 'mov' || job.format === 'mp4') {
+    if (job.format === 'mov' || job.format === 'mp4' || job.format === 'dnxhr') {
       let output = job.outputPath;
-      if (!/\.(mov|mp4)$/i.test(output)) output += job.format === 'mp4' ? '.mp4' : '.mov';
+      if (!/\.(mov|mp4|mxf)$/i.test(output)) output += job.format === 'mp4' ? '.mp4' : job.format === 'dnxhr' ? '.mxf' : '.mov';
       fs.mkdirSync(path.dirname(output), { recursive: true });
       // FFmpeg 直接写桌面/受控文件夹可能被 Windows 拦截；先写缓存临时文件，再由 Node 复制。
-      const part = path.join(job.dir, job.format === 'mp4' ? 'output.part.mp4' : 'output.part.mov');
+      const part = path.join(job.dir, job.format === 'mp4' ? 'output.part.mp4' : job.format === 'dnxhr' ? 'output.part.mxf' : 'output.part.mov');
       if (fs.existsSync(part)) fs.unlinkSync(part);
       const totalSeconds = Math.max(0.001, total / Math.max(1, job.fpsValue || 24));
       let audioPlan = Array.isArray(job.audioPlan) ? job.audioPlan.slice() : [];
@@ -501,7 +503,8 @@ async function finishFrameExport(jobId, count) {
       }
 
       const prores = job.codec === 'prores';
-      const pixelFormat = prores ? (job.proresProfile === '4444' ? 'yuv444p10le' : 'yuv422p10le') : 'yuv420p';
+      const dnxhr = job.codec === 'dnxhr';
+      const pixelFormat = prores ? (job.proresProfile === '4444' ? 'yuv444p10le' : 'yuv422p10le') : dnxhr ? 'yuv422p10le' : 'yuv420p';
       const filters = [`[0:v]pad=ceil(iw/2)*2:ceil(ih/2)*2,format=${pixelFormat}[v]`];
       const labels = [];
       let maxGain = 0;
@@ -549,9 +552,12 @@ async function finishFrameExport(jobId, count) {
       const audioArgs = job.includeAudio
         ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
         : ['-an'];
-      const tagArgs = prores ? ['-vendor', 'apl0'] : ['-tag:v', 'avc1'];
+      const tagArgs = prores ? ['-vendor', 'apl0'] : dnxhr ? [] : ['-tag:v', 'avc1'];
       const caps = prores ? {} : await ffmpeg.capabilities().catch(() => ({}));
       const buildCodec = (useNvenc) => {
+        if (dnxhr) {
+          return ['-c:v', 'dnxhd', '-profile:v', 'dnxhr_hqx'];
+        }
         if (prores) {
           return [
             '-c:v', 'prores_ks', '-profile:v',
@@ -578,11 +584,11 @@ async function finishFrameExport(jobId, count) {
           '-pix_fmt', pixelFormat, '-movflags', '+faststart',
           ...audioArgs,
           ...tagArgs, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-          '-f', job.format === 'mp4' ? 'mp4' : 'mov', part,
+          '-f', job.format === 'mp4' ? 'mp4' : job.format === 'dnxhr' ? 'mxf' : 'mov', part,
         ];
         await ffmpeg.run(encodedArgs, { id: 'p1-export-' + job.id });
       };
-      let usedNvenc = !prores && !!caps.h264_nvenc && process.env.PT_FORCE_LIBX264 !== '1';
+      let usedNvenc = !prores && !dnxhr && !!caps.h264_nvenc && process.env.PT_FORCE_LIBX264 !== '1';
       try {
         await runEncode(usedNvenc);
       } catch (err) {
@@ -592,7 +598,7 @@ async function finishFrameExport(jobId, count) {
         usedNvenc = false;
         await runEncode(false);
       }
-      logger.info('export.encoder', { jobId, codec: prores ? 'prores' : usedNvenc ? 'h264_nvenc' : 'libx264' });
+      logger.info('export.encoder', { jobId, codec: prores ? 'prores' : dnxhr ? 'dnxhr' : usedNvenc ? 'h264_nvenc' : 'libx264' });
       try {
         fs.copyFileSync(part, output);
         logger.info('export.copy.ok', { from: part, to: output });
@@ -637,6 +643,31 @@ async function finishFrameExport(jobId, count) {
               : '音视频流、帧数与实际解码时长检查通过',
       };
       return { outputPath: output, frames: actual == null ? total : actual, expected: total, validation };
+    }
+    if (job.format === 'exr' || job.format === 'tiff') {
+      const label = job.format === 'exr' ? 'EXR' : 'TIFF';
+      const ext = job.format === 'exr' ? 'exr' : 'tif';
+      const outDir = path.join(job.outputPath, label + '_' + job.name + '_' + timestamp());
+      const converted = path.join(job.outputPath, '.p12-tmp-' + job.id);
+      fs.mkdirSync(converted, { recursive: true });
+      fs.mkdirSync(outDir, { recursive: true });
+      const inputPattern = path.join(job.framesDir, 'frame_%06d.png').replace(/\\/g, '/');
+      const outputPattern = path.join(converted, 'out_%06d.' + ext).replace(/\\/g, '/');
+      const codec = job.format === 'exr' ? 'exr' : 'tiff';
+      const pixFmt = job.format === 'exr' ? 'gbrpf32le' : 'rgb48le';
+      await ffmpeg.run(['-framerate', String(job.fpsValue || 24), '-i', inputPattern, '-frames:v', String(frames.length), '-c:v', codec, '-pix_fmt', pixFmt, outputPattern]);
+      const manifest = ['输出文件,时间线帧'];
+      for (let i = 0; i < frames.length; i++) {
+        const base = job.names && job.names[i] ? safeName(job.names[i]) : 'frame_' + String(i + 1).padStart(6, '0');
+        let to = base + '.' + ext;
+        let suffix = 1;
+        while (fs.existsSync(path.join(outDir, to))) to = base + '_' + String(++suffix).padStart(3, '0') + '.' + ext;
+        fs.copyFileSync(path.join(converted, 'out_' + String(i + 1).padStart(6, '0') + '.' + ext), path.join(outDir, to));
+        manifest.push(to + ',' + (i + 1));
+      }
+      fs.writeFileSync(path.join(outDir, 'frame_map.csv'), '\ufeff' + manifest.join('\r\n') + '\r\n', 'utf8');
+      try { fs.rmSync(converted, { recursive: true, force: true }); } catch {}
+      return { outputPath: outDir, frames: frames.length, expected: total };
     }
     const outDir = path.join(job.outputPath, 'PNG_' + job.name + '_' + timestamp());
     fs.mkdirSync(outDir, { recursive: true });

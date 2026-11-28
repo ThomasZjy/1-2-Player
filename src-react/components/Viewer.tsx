@@ -164,6 +164,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [paintTool, setPaintTool] = useState<AnnotationTool>('pen');
   const [paintColor, setPaintColor] = useState('#ff4d4f');
   const [paintWidth, setPaintWidth] = useState(6);
+  const [paintBusy, setPaintBusy] = useState(false);
   // 画笔工具条可拖动，位置记在 localStorage；默认贴在视口左下角，尽量不挡画面。
   const [paintPanel, setPaintPanel] = useState<{ left: number; top: number; collapsed: boolean } | null>(() => {
     try {
@@ -763,6 +764,30 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     setCurrentFrame(value - 1);
   };
 
+  const openPaintWindow = async () => {
+    if (paintBusy || !window.api?.p1.openPaintWindow) return;
+    setPaintBusy(true);
+    try {
+      const state = useEditorStore.getState();
+      const frame = state.project.currentFrame;
+      const canvas = await compositor.renderFull(state.project, frame, false, false, false, false);
+      const background = canvas.toDataURL('image/png');
+      await window.api.p1.openPaintWindow({
+        background,
+        frame,
+        duration: Math.max(1, Math.round(annotationDuration)),
+        width: state.project.width,
+        height: state.project.height,
+        fps: state.project.fpsValue || 24,
+        clipName: state.project.name,
+      });
+    } catch (error) {
+      console.error('open paint window failed', error);
+    } finally {
+      setPaintBusy(false);
+    }
+  };
+
   return (
     <section className="viewer-pane">
       <div
@@ -904,6 +929,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
             {tx('画笔')}
           </button>
+          <button className="mini-btn" disabled={paintBusy} onClick={openPaintWindow} title={tx('在独立窗口中用当前画面标注')}>{tx('画笔窗')}</button>
           <button className={`mini-btn${fbxVisible ? ' active' : ''}`} onClick={onToggleFbx} title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}>
             FBX
           </button>

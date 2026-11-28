@@ -211,6 +211,7 @@ let mainWindow = null;
 let cropWindow = null;
 let transcodeWindow = null;
 let montageWindow = null;
+let paintWindow = null;
 
 // 裁剪窗口的位置/尺寸记忆：保存在 userData 下，多屏变化时夹回可见工作区。
 function cropBoundsFile() {
@@ -759,6 +760,48 @@ function registerIpc() {
     await win.loadFile(reactEntry, { query: { crop: '1' } });
     win.webContents.send('p1:crop-payload', payload);
     return { ok: true };
+  });
+
+  ipcMain.handle('p1:openPaintWindow', async (_event, payload) => {
+    if (paintWindow && !paintWindow.isDestroyed()) {
+      paintWindow.webContents.send('p1:paint-payload', payload);
+      paintWindow.focus();
+      return { ok: true, reused: true };
+    }
+    const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
+    const win = new BrowserWindow({
+      width: 1100,
+      height: 800,
+      minWidth: 860,
+      minHeight: 620,
+      title: '画笔标注 · ' + (payload && payload.clipName ? payload.clipName : ''),
+      backgroundColor: '#15171b',
+      show: false,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        preload: path.join(__dirname, 'preload.js'),
+      },
+    });
+    paintWindow = win;
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => { if (paintWindow === win) paintWindow = null; });
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith('file://')) event.preventDefault();
+    });
+    await win.loadFile(reactEntry, { query: { paint: '1' } });
+    setTimeout(() => { if (!win.isDestroyed()) win.webContents.send('p1:paint-payload', payload); }, 120);
+    return { ok: true };
+  });
+
+  ipcMain.on('p1:paint-apply', (_event, payload) => {
+    send('p1:paint-apply', payload);
+    if (paintWindow && !paintWindow.isDestroyed()) paintWindow.close();
+  });
+  ipcMain.on('p1:paint-cancel', () => {
+    if (paintWindow && !paintWindow.isDestroyed()) paintWindow.close();
   });
 
   ipcMain.handle('p1:openMontageWindow', async (_event, payload) => {

@@ -14,7 +14,7 @@ interface ExportOptions {
   project: Project;
   startFrame: number;
   endFrame: number;
-  format: 'mov' | 'mp4' | 'prores' | 'png';
+  format: 'mov' | 'mp4' | 'prores' | 'dnxhr' | 'png' | 'exr' | 'tiff';
   outputPath: string;
   crf?: number;
   preset?: string;
@@ -344,10 +344,11 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
   const { project, startFrame, endFrame, format, outputPath, onProgress, signal } = options;
   const total = Math.max(1, endFrame - startFrame);
   const crop = cropSize(project);
-  const names = format === 'png' && options.pngNaming === 'original'
+  const sequenceFormat = format === 'png' || format === 'exr' || format === 'tiff';
+  const names = sequenceFormat && options.pngNaming === 'original'
     ? pngFrameNames(project, startFrame, endFrame)
     : undefined;
-  const audioPlan = format === 'png' || options.includeAudio === false ? [] : buildAudioPlan(project, startFrame, endFrame, options.masterVolume ?? 100, options.muted ?? false);
+  const audioPlan = sequenceFormat || options.includeAudio === false ? [] : buildAudioPlan(project, startFrame, endFrame, options.masterVolume ?? 100, options.muted ?? false);
   const streaming = format === 'mov';
   const direct = streaming ? directVideoPlan(project, startFrame, endFrame, options) : null;
   if (direct) {
@@ -390,9 +391,9 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
         name: project.name,
         crf: options.crf,
         preset: options.preset,
-        codec: format === 'prores' ? 'prores' : 'h264',
+        codec: format === 'prores' ? 'prores' : format === 'dnxhr' ? 'dnxhr' : 'h264',
         proresProfile: options.proresProfile,
-        includeAudio: format !== 'png' && options.includeAudio !== false,
+        includeAudio: !sequenceFormat && options.includeAudio !== false,
         names,
         audioPlan,
       });
@@ -404,7 +405,7 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
       onProgress(i, total, `正在渲染 ${i + 1} / ${total} 帧`);
       const frameOptions: PngExportOptions = streaming
         ? { format: 'jpeg', quality: 0.92 }
-        : { alpha: options.pngAlpha, depth: options.pngDepth, colorSpace: options.pngColorSpace };
+        : { alpha: options.pngAlpha, depth: (format === 'exr' || format === 'tiff') ? 16 : options.pngDepth, colorSpace: options.pngColorSpace };
       const blob = await compositor.exportedFrame(project, frame, i + 1, burnInText(project, frame, options.burnIn), frameOptions, options.includeAnnotations !== false);
       const buffer = await blob.arrayBuffer();
       if (streaming) await window.api!.p1.writeStreamFrame(jobId, i + 1, buffer);

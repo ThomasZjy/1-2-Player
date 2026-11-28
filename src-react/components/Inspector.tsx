@@ -211,7 +211,9 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
           : (item && 'url' in item ? item.url : ''),
       };
     }));
-  const openMontageWindow = () => {
+  const selectedMontageClips = montageClipOptions.filter((item) => selectedClipIds.includes(item.id));
+  const openMontageWindow = (selectionOnly = false) => {
+    const clips = selectionOnly && selectedMontageClips.length >= 2 ? selectedMontageClips : montageClipOptions;
     void window.api?.p1.openMontageWindow({
       projectName: project.name,
       width: project.width,
@@ -220,7 +222,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
       montage: project.montage || null,
       frame: project.currentFrame,
       fpsValue: project.fpsValue || 24,
-      clips: montageClipOptions,
+      clips,
     });
   };
   const [bulkHold, setBulkHold] = useState(3);
@@ -660,7 +662,8 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
                     : tx('关闭（按轨道叠加）')}
           </span>
         </div>
-        <button className="mini-btn" onClick={openMontageWindow}>{tx("编辑构图…")}</button>
+        <button className="mini-btn" onClick={() => openMontageWindow(false)}>{tx("编辑构图…")}</button>
+        <button className="mini-btn" disabled={selectedMontageClips.length < 2} onClick={() => openMontageWindow(true)} title={tx('只用当前选中的视频片段拼接')}>{tx('用选中片段拼接…')}</button>
         {project.montage && !project.montage.mode && (
           <p className="muted small">{tx("旧版预设布局仍可预览/导出；点“编辑构图”可重建为自由分割或画中画。")}</p>
         )}
