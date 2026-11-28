@@ -25,7 +25,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const reviewTotal = project.reviewSequence?.length ? buildReviewPlan(project, false).duration : 0;
   const initialStart = project.exportRange ? project.exportRange.start + 1 : 1;
   const initialEnd = project.exportRange ? project.exportRange.end : total;
-  const [format, setFormat] = useState<'mov' | 'prores' | 'png'>('mov');
+  const [format, setFormat] = useState<'mov' | 'mp4' | 'prores' | 'png'>('mov');
   const [proresProfile, setProresProfile] = useState('hq');
   const [burnIn, setBurnIn] = useState<'none' | 'frame' | 'timecode'>('none');
   const [includeAudio, setIncludeAudio] = useState(true);
@@ -52,7 +52,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const [pipeline, setPipeline] = useState<'auto' | 'webcodecs' | 'jpeg'>('auto');
   const cancelRef = useRef({ cancelled: false });
   const crop = useMemo(() => cropSize(project), [project]);
-  const movName = project.name.replace(/[\\/:*?"<>|]/g, '_') + '.mov';
+  const movName = project.name.replace(/[\\/:*?"<>|]/g, '_') + (format === 'mp4' ? '.mp4' : '.mov');
 
   useEffect(() => {
     let active = true;
@@ -191,8 +191,9 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
         <div className="modal-body">
           <div className="form-grid">
             <label>{tx('格式')}</label>
-            <select value={format} onChange={(event) => { setFormat(event.target.value as 'mov' | 'prores' | 'png'); setOutputPath(''); }}>
+            <select value={format} onChange={(event) => { setFormat(event.target.value as 'mov' | 'mp4' | 'prores' | 'png'); setOutputPath(''); }}>
               <option value="mov">{tx("H.264 MOV")}</option>
+              <option value="mp4">{tx("H.264 MP4")}</option>
               <option value="prores">{tx("ProRes MOV")}</option>
               <option value="png">{tx("PNG 序列")}</option>
             </select>
@@ -248,7 +249,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                 </label>
               </>
             )}
-            {format === 'mov' && (
+            {(format === 'mov' || format === 'mp4') && (
               <>
                 <label>{tx('质量（CRF）')}</label>
                 <div className="inline">
@@ -341,7 +342,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                 className="text-input"
                 value={outputPath}
                 onChange={(event) => setOutputPath(event.target.value)}
-                placeholder={tx(format === 'mov' ? '选择或输入 .mov 路径' : '选择或输入 PNG 输出目录')}
+                placeholder={tx(format === 'png' ? '选择或输入 PNG 输出目录' : format === 'mp4' ? '选择或输入 .mp4 路径' : '选择或输入 .mov 路径')}
               />
               <button className="mini-btn" onClick={() => void choosePath()}>{tx('浏览…')}</button>
             </div>
@@ -372,7 +373,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
           {donePath && (
             <div className="success-line">
               {tx("已导出：")}{donePath}
-              <button className="mini-btn" onClick={() => format === 'mov' ? window.api?.showItemInFolder(donePath) : window.api?.openPath(donePath)}>{tx("打开")}</button>
+              <button className="mini-btn" onClick={() => format !== 'png' ? window.api?.showItemInFolder(donePath) : window.api?.openPath(donePath)}>{tx("打开")}</button>
             </div>
           )}
           {validation && (

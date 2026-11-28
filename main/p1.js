@@ -406,7 +406,7 @@ function wasSessionActive() {
 
 function beginFrameExport(payload) {
   const id = crypto.randomUUID();
-  const format = payload.format === 'png' ? 'png' : 'mov';
+  const format = payload.format === 'png' ? 'png' : payload.format === 'mp4' ? 'mp4' : 'mov';
   const outputPath = assertWritableTarget(payload.outputPath, format === 'png');
   const dir = cache.ensure(path.join('p1-export', id));
   const framesDir = path.join(dir, 'frames');
@@ -470,12 +470,12 @@ async function finishFrameExport(jobId, count) {
   if (frames.length !== total) throw new Error('导出帧数不完整：期望 ' + total + '，实际 ' + frames.length);
   logger.info('export.finish.start', { jobId, total, format: job.format, outputPath: job.outputPath, audioItems: job.audioPlan.length });
   try {
-    if (job.format === 'mov') {
+    if (job.format === 'mov' || job.format === 'mp4') {
       let output = job.outputPath;
-      if (!/\.(mov|mp4)$/i.test(output)) output += '.mov';
+      if (!/\.(mov|mp4)$/i.test(output)) output += job.format === 'mp4' ? '.mp4' : '.mov';
       fs.mkdirSync(path.dirname(output), { recursive: true });
       // FFmpeg 直接写桌面/受控文件夹可能被 Windows 拦截；先写缓存临时文件，再由 Node 复制。
-      const part = path.join(job.dir, 'output.part.mov');
+      const part = path.join(job.dir, job.format === 'mp4' ? 'output.part.mp4' : 'output.part.mov');
       if (fs.existsSync(part)) fs.unlinkSync(part);
       const totalSeconds = Math.max(0.001, total / Math.max(1, job.fpsValue || 24));
       let audioPlan = Array.isArray(job.audioPlan) ? job.audioPlan.slice() : [];
@@ -578,7 +578,7 @@ async function finishFrameExport(jobId, count) {
           '-pix_fmt', pixelFormat, '-movflags', '+faststart',
           ...audioArgs,
           ...tagArgs, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-          '-f', 'mov', part,
+          '-f', job.format === 'mp4' ? 'mp4' : 'mov', part,
         ];
         await ffmpeg.run(encodedArgs, { id: 'p1-export-' + job.id });
       };

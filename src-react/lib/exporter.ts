@@ -14,7 +14,7 @@ interface ExportOptions {
   project: Project;
   startFrame: number;
   endFrame: number;
-  format: 'mov' | 'prores' | 'png';
+  format: 'mov' | 'mp4' | 'prores' | 'png';
   outputPath: string;
   crf?: number;
   preset?: string;

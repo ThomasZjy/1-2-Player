@@ -1043,12 +1043,13 @@ function registerIpc() {
   });
 
   ipcMain.handle('export:chooseMov', async (event, defaultName) => {
+    const mp4 = /\.mp4$/i.test(String(defaultName || ''));
     const settings = settingsStore.get();
     const dir = resolveExportDir();
     const result = await dialog.showSaveDialog(windowFor(event), {
-      title: '导出 H.264 MOV',
-      defaultPath: path.join(dir, defaultName || 'playback.mov'),
-      filters: [{ name: 'QuickTime 影片', extensions: ['mov'] }],
+      title: mp4 ? '导出 H.264 MP4' : '导出 H.264 MOV',
+      defaultPath: path.join(dir, defaultName || (mp4 ? 'playback.mp4' : 'playback.mov')),
+      filters: mp4 ? [{ name: 'MP4 影片', extensions: ['mp4'] }] : [{ name: 'QuickTime 影片', extensions: ['mov'] }],
     });
     if (result.canceled || !result.filePath) return null;
     const chosen = path.resolve(result.filePath);
