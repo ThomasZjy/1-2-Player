@@ -45,10 +45,18 @@
 
 隔离验证代码在 `demo/hdr/`，不进入主程序。
 
-1. 测试图：`testdata/hdr/hdr-highlight.exr`，320×180，`gbrpf32le` 线性 EXR；包含 16.0 超白窗、4.0 高光、0.18 中灰与 -0.2 负值块。
-2. 解码：`demo/hdr/convert-exr.mjs` 用 FFmpeg 输出 `gbrpf32le` 裸平面，Node 按 G/B/R 平面交织为 RGBA32F；统计得最大值 16.0、最小值 -0.2、超白像素 8050/57600、负值像素 2200。
+1. 测试图：`testdata/hdr/hdr-highlight.exr`，320×180，`gbrpf32le` 线性 EXR；包含 16.0 超白窗、4.0 高光、0.18 中灰、-0.2 负值块与 0.5→16.0 高光渐变。
+2. 解码：`demo/hdr/convert-exr.mjs` 用 FFmpeg 输出 `gbrpf32le` 裸平面，Node 按 G/B/R 平面交织为 RGBA32F；统计得最大值 16.0、最小值 -0.2、超白像素 12400/57600、负值像素 2200。
 3. 预览：`demo/hdr/index.html` 上传 RGBA32F 纹理；本机 WebGL2 的 `EXT_color_buffer_float` 与 `OES_texture_float_linear` 均可用。
-4. 视图变换：Narkowicz ACES 近似 + sRGB 传递函数；0–1 截断模式把 16.0 高光压成黑块，ACES 模式恢复青色高光，伪色模式标出超白红块与负值蓝块。
-5. 结论不变：HDR 需要浮点代理/解码、浮点合成器、OCIO 视图变换与 10/16 位导出一起改；仅把 WebP 代理换成 16 位 PNG 不能解决问题。
+4. 视图变换：Narkowicz ACES 近似 + sRGB 传递函数；0–1 截断把 16.0 高光压成纯白并丢掉层次，测试图加入 0.5→16.0 高光 ramp 后，0–1 截断只留下白块，降低曝光后 ACES 能显示完整渐变，伪色模式标出超白红块与负值蓝块。
+5. 导出：`demo/hdr/export-spike.mjs` 从 RGBA32F 出发，CPU 做 ACES+sRGB，输出 16 位 PNG、ProRes 4444 与 ProRes 422 HQ。
+6. 结论不变：HDR 需要浮点代理/解码、浮点合成器、OCIO 视图变换与 10/16 位导出一起改；仅把 WebP 代理换成 16 位 PNG 不能解决问题。
 
-尚未验证：16 位 half EXR 单独样本、OCIO 官方 ACES 配置与色度元数据、10 位 ProRes 4444 / 16 位 EXR 导出、主合成器迁移成本。
+### 16 位 PNG / ProRes 实测
+
+- 16 位 PNG：IHDR `bitDepth=16`、`colorType=2`，实际 `rgb48be`，120149 B；uniqueR 388，低 8 位非零比例 0.8481，确认不是 8 位上采样。
+- ProRes 4444：实际编码 `yuva444p12le`，profile 4444，20049 B，uniqueY 463。
+- ProRes 422 HQ：实际编码 `yuv422p10le`，profile HQ，16717 B，uniqueY 465。
+- 注意：这些都是从 CPU 生成的 SDR 色调映射帧编码，不是 HDR 母版；主合成器仍是 8 位 Canvas 2D。
+
+尚未验证：16 位 half EXR 单独样本、OCIO 官方 ACES 配置与色度元数据、主合成器迁移成本。

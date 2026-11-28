@@ -41,7 +41,7 @@ canvas{display:block;width:100%;height:auto;background:#000}
     <button data-mode="clip">只看 0–1 截断</button>
     <button data-mode="aces">只看 ACES</button>
     <button data-mode="false">高光伪色</button>
-    <label>曝光 <input id="exposure" type="range" min="-4" max="4" step="0.1" value="0" /> <span id="ev">0.0 EV</span></label>
+    <label>曝光 <input id="exposure" type="range" min="-8" max="4" step="0.1" value="0" /> <span id="ev">0.0 EV</span></label>
   </div>
   <div class="stage">
     <canvas id="view" width="960" height="540"></canvas>
@@ -63,7 +63,7 @@ const evLabel = document.getElementById('ev');
 const exposure = document.getElementById('exposure');
 let mode = ['split','clip','aces','false'].includes(params.get('mode')) ? params.get('mode') : 'split';
 const initEv = Number(params.get('ev'));
-if (Number.isFinite(initEv)) { exposure.value = String(Math.max(-4, Math.min(4, initEv))); evLabel.textContent = `${Number(exposure.value).toFixed(1)} EV`; }
+if (Number.isFinite(initEv)) { exposure.value = String(Math.max(-8, Math.min(4, initEv))); evLabel.textContent = `${Number(exposure.value).toFixed(1)} EV`; }
 let pixels = null, width = 0, height = 0;
 
 function fail(text){ const d=document.createElement('div'); d.className='err'; d.textContent=text; document.querySelector('.wrap').prepend(d); }
@@ -104,9 +104,11 @@ async function main(){
   uniform sampler2D uTex; uniform int uMode; uniform float uExposure; uniform float uAspect;
   in vec2 vUv; out vec4 outColor;
   vec3 srgb(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(vec3(0.0031308), c)); }
-  vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+  vec3 aces(vec3 x){ x = max(x, vec3(0.0)); return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
   void main(){
-    vec3 lin = texture(uTex, vUv).rgb;
+    vec2 fullUv = vec2(vUv.x, 1.0 - vUv.y);
+    vec2 uv = (uMode == 0) ? vec2(fract(vUv.x * 2.0), fullUv.y) : fullUv;
+    vec3 lin = texture(uTex, uv).rgb;
     vec3 exposed = lin * pow(2.0, uExposure);
     vec3 color;
     if (uMode == 1) color = srgb(clamp(lin, 0.0, 1.0));
