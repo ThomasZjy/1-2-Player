@@ -115,7 +115,7 @@ export default function QueueDialog({ onClose }: Props) {
       out: item.composite ? item.end - item.start : item.out,
       name: item.name,
       composite: item.composite,
-      transition: item.transitionType === 'none' ? undefined : { type: item.transitionType, duration: Math.max(1, Math.round(item.transitionDuration)) },
+      transition: item.composite || items[index - 1]?.composite || item.transitionType === 'none' ? undefined : { type: item.transitionType, duration: Math.max(1, Math.round(item.transitionDuration)) },
     })));
     setTick((value) => value + 1);
   };

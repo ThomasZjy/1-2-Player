@@ -188,6 +188,9 @@ export function buildReviewPlan(project: Project, legacyQueueEnabled = true): Re
     cursor += segment.length;
     return { ...segment, seqStart, seqEnd: cursor };
   });
+  for (let i = 1; i < planSegments.length; i += 1) {
+    if (planSegments[i].composite || planSegments[i - 1].composite) planSegments[i].transition = undefined;
+  }
   return { segments: planSegments, duration: cursor, source, invalid: invalid.count };
 }
 
