@@ -133,6 +133,8 @@ python scripts/make-icon.py
 
 ## Maya 2018–2024 接入
 
+Maya 端脚本会在播放器启动时自动复制到 `%APPDATA%\1-2-Player\maya`；设置页「复制命令」直接使用该用户目录。
+
 Maya 端使用官方 `commandPort`，播放器只发送固定格式的 `set_frame` 调用；Maya 在自身主线程执行，避免 Python 线程直接调用 `maya.cmds` 的崩溃风险。
 
 在 Maya 的 **Python 脚本编辑器**里运行一次：
@@ -160,6 +162,7 @@ p12_bridge.start(port=17891)
 Maya 时间线变化会推到播放器（按帧号偏移换算），播放器拖帧也会回传 `goto`；桥会抑制 250ms 内的回声，避免循环。Maya 未开时不影响播放器。
 
 - 已验证：用 mock TCP 客户端测试入站 `frame 42`（offset=2 → 显示第 40 帧）、出站 seek 到 63 → 发送 `goto 65`；`p12_bridge.py` 通过 `py_compile`。
+- 设置 → Maya 同步 →「脚本与诊断」可查看脚本路径、端口文件、拒绝连接次数与每个客户端空闲时间，并可复制 `p12_bridge.selfcheck()` 命令做端口诊断。
 - 未验证：真实 Maya 2018–2024 内的 `scriptJob` 回传与 `executeDeferred`，需在有 Maya 的机器上做一次实机联调。
 
 详见 [maya/README_中文.md](maya/README_中文.md)。

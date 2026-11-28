@@ -557,11 +557,22 @@ export interface MayaStatus {
   offset?: number;
 }
 
+export interface MayaBridgeClient {
+  remotePort?: number;
+  remoteAddress?: string;
+  lastSeenMs: number;
+  idleMs: number;
+}
+
 export interface MayaBridgeStatus {
   state: 'stopped' | 'starting' | 'listening' | 'disabled' | 'error' | string;
   message?: string;
   port?: number;
   clients?: number;
+  portFile?: string;
+  rejectCount?: number;
+  lastRejectAt?: number;
+  clientList?: MayaBridgeClient[];
   error?: string;
 }
 
@@ -577,6 +588,9 @@ export interface AppInfo {
   osVersion?: string;
   userDataWritable?: boolean;
   mayaDir: string;
+  mayaRepoDir?: string;
+  mayaScriptP12?: string;
+  mayaScriptCommandPort?: string;
   ffmpegPath: string;
   ffmpegVersion: string | null;
   capabilities: { libx264?: boolean; h264_nvenc?: boolean; libwebp?: boolean; prores?: boolean } | null;

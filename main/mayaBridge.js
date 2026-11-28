@@ -42,6 +42,7 @@ class MayaBridge {
     this.error = '';
     this.lastMessageAt = 0;
     this.lastRejectAt = 0;
+    this.rejectCount = 0;
     this.watchdog = null;
   }
 
@@ -51,6 +52,15 @@ class MayaBridge {
       message: this.message,
       port: this.port,
       clients: this.clients.size,
+      portFile: PORT_FILE,
+      rejectCount: this.rejectCount || 0,
+      lastRejectAt: this.lastRejectAt || 0,
+      clientList: Array.from(this.clients).map((socket) => ({
+        remotePort: socket.remotePort,
+        remoteAddress: socket.remoteAddress,
+        lastSeenMs: socket.__lastSeen || socket.__openedAt || 0,
+        idleMs: Date.now() - (socket.__lastSeen || socket.__openedAt || Date.now()),
+      })),
       error: this.error,
     };
   }
@@ -154,6 +164,7 @@ class MayaBridge {
       const lastSeen = existing.__lastSeen || existing.__openedAt || 0;
       if (now - lastSeen < 12000) {
         this.lastRejectAt = now;
+        this.rejectCount = (this.rejectCount || 0) + 1;
         logger.warn('maya.bridge.reject', { port: this.port, reason: 'already-connected', remotePort: socket.remotePort, activeRemotePort: existing.remotePort });
         try { socket.write(JSON.stringify({ type: 'error', reason: 'already-connected', message: '已有活跃的 Maya 双向桥连接' }) + '\n'); } catch {}
         socket.end();

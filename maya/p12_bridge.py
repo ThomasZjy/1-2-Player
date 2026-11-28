@@ -6,7 +6,7 @@
     import sys
     sys.path.append(r"D:\\dsh-bin\\playbacktool\\maya")
     import p12_bridge
-    p12_bridge.start(port=17891)
+    p12_bridge.start()
 
 播放器会监听 127.0.0.1:17891（设置 → Maya 同步 → 双向端口）。
 本脚本连接后：
@@ -291,6 +291,46 @@ def status():
         'host': _state.get('host'),
         'port': _state.get('port'),
     }
+
+def selfcheck(host=DEFAULT_HOST, port=None, verbose=True):
+    """打印并返回当前桥接/端口/脚本诊断信息（Maya 内运行）。"""
+    import sys
+    target = resolve_port(port)
+    info = {
+        'module': __name__,
+        'script': globals().get('__file__', ''),
+        'python': sys.version.split()[0],
+        'host': host or DEFAULT_HOST,
+        'port_file': PORT_FILE,
+        'port_file_value': None,
+        'port_source': _port_source,
+        'resolved_port': target,
+        'connected': _state.get('sock') is not None,
+        'maya_version': None,
+        'command_ports': [],
+    }
+    try:
+        handle = open(PORT_FILE, 'r')
+        try:
+            info['port_file_value'] = handle.read().strip()
+        finally:
+            handle.close()
+    except Exception:
+        pass
+    if cmds is not None:
+        try:
+            info['maya_version'] = cmds.about(version=True)
+        except Exception:
+            pass
+        try:
+            ports = cmds.commandPort(query=True, list=True)
+            info['command_ports'] = list(ports or [])
+        except Exception:
+            pass
+    if verbose:
+        print(json.dumps(info, ensure_ascii=False, indent=2, sort_keys=True))
+    return info
+
 
 
 if __name__ == '__main__':

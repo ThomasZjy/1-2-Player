@@ -1202,3 +1202,5 @@ input:focus, select:focus { border-color: var(--accent); }
 .p1-shell.immersive.peek-bottom .immersive-scrub .timecode { font-variant-numeric: tabular-nums; color: var(--text); }
 .p1-shell.immersive .viewport-select { display: none !important; }
 .p1-shell.immersive .viewport-label { display: none !important; }
+
+.maya-diag{display:grid;gap:4px;font-size:12px;color:var(--muted);line-height:1.45;word-break:break-all;}

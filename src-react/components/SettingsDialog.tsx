@@ -49,6 +49,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
   const [error, setError] = useState('');
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState<{ ok: boolean; port: number; detail: string } | null>(null);
+  const [bridgeDiag, setBridgeDiag] = useState<MayaBridgeStatus | undefined>(mayaBridge);
   const pendingZoom = useRef<number>(0);
   const zoomTimer = useRef<number>(0);
   const toast = (message: string) => { if (onNotify) onNotify(message); else setError(message); };
@@ -72,6 +73,13 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
     const port = Number(settings?.maya.port) || 17890;
     return `import sys\nsys.path.append(r"${dir}")\nimport playbacktool_bridge\nplaybacktool_bridge.start(${port})`;
   }, [info, settings?.maya.port]);
+
+  useEffect(() => { setBridgeDiag(mayaBridge); }, [mayaBridge]);
+
+  const selfcheckCommand = useMemo(() => {
+    const dir = info?.mayaDir || 'D:\\dsh-bin\\playbacktool\\maya';
+    return `import sys\nsys.path.append(r"${dir}")\nimport p12_bridge\np12_bridge.selfcheck()`;
+  }, [info]);
 
   const bridgeCommand = useMemo(() => {
     const dir = info?.mayaDir || 'D:\\dsh-bin\\playbacktool\\maya';
@@ -397,6 +405,21 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                   {mayaBridge?.state === 'listening' && (
                     <button className="mini-btn" onClick={() => { void window.api?.disconnectMayaBridge(); }}>{tx("断开")}</button>
                   )}
+                </Row>
+
+                <Row label={tx("脚本与诊断")} desc={tx("播放器会把 Maya 脚本复制到用户目录；这里可查看端口文件、连接与拒绝记录。")}>
+                  <div className="maya-diag">
+                    <div>{tx('脚本')}：{info?.mayaScriptP12 || info?.mayaDir || '—'}</div>
+                    <div>{tx('端口文件')}：{bridgeDiag?.portFile || '—'}</div>
+                    <div>{tx('拒绝连接')}：{bridgeDiag?.rejectCount || 0}{bridgeDiag?.lastRejectAt ? ` · ${new Date(bridgeDiag.lastRejectAt).toLocaleTimeString()}` : ''}</div>
+                    {(bridgeDiag?.clientList || []).map((client, index) => (
+                      <div key={index}>{tx('客户端')} {index + 1}：{client.remoteAddress || '127.0.0.1'}:{client.remotePort || '—'} · {Math.round(client.idleMs / 1000)}s</div>
+                    ))}
+                  </div>
+                  <div className="row-actions">
+                    <button className="mini-btn" onClick={() => { void navigator.clipboard.writeText(selfcheckCommand).then(() => onNotify('自检命令已复制', 'ok'), () => onNotify('复制失败', 'error')); }}>{tx("复制自检命令")}</button>
+                    <button className="mini-btn" onClick={() => { void window.api?.getMayaBridgeStatus().then((status) => setBridgeDiag(status ?? undefined)); }}>{tx("刷新诊断")}</button>
+                  </div>
                 </Row>
                 <Row label={tx("Maya 双向启动命令")} desc={tx("与上面的 commandPort 命令一起使用；脚本兼容 Maya 2018–2024。")}>
                   <pre className="maya-command">{bridgeCommand}</pre>

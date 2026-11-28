@@ -1189,6 +1189,20 @@ function registerIpc() {
 
   ipcMain.handle('maya:status', async () => (maya ? maya.status : null));
 
+  function syncMayaScripts() {
+    const dir = path.join(app.getPath('userData'), 'maya');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const name of ['p12_bridge.py', 'playbacktool_bridge.py']) {
+      const source = path.join(__dirname, '..', 'maya', name);
+      if (!fs.existsSync(source)) continue;
+      const target = path.join(dir, name);
+      let same = false;
+      try { same = fs.readFileSync(source).equals(fs.readFileSync(target)); } catch {}
+      if (!same) fs.copyFileSync(source, target);
+    }
+    return dir;
+  }
+
   ipcMain.handle('app:info', async () => {
     const settings = settingsStore.get();
     const info = {
@@ -1202,7 +1216,10 @@ function registerIpc() {
       osVersion: typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : process.version,
       userDataWritable: isWritableDirectory(app.getPath('userData'), true),
       safeMode: SAFE_MODE,
-      mayaDir: path.join(__dirname, '..', 'maya'),
+      mayaDir: syncMayaScripts(),
+      mayaRepoDir: path.join(__dirname, '..', 'maya'),
+      mayaScriptP12: path.join(syncMayaScripts(), 'p12_bridge.py'),
+      mayaScriptCommandPort: path.join(syncMayaScripts(), 'playbacktool_bridge.py'),
       ffmpegPath: ffmpeg.ffmpegPath(),
       ffmpegVersion: null,
       capabilities: null,
