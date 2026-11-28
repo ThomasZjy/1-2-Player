@@ -311,11 +311,11 @@ export function normalizeProject(project: Project): Project {
             in: Math.max(0, Math.round(Number(segment.in) || 0)),
             out: Math.max(0, Math.round(Number(segment.out) || 0)),
             name: segment.name ? String(segment.name) : undefined,
-            transition: segment.transition && (segment.transition.type === 'dissolve' || segment.transition.type === 'black')
+            transition: segment.transition && ['dissolve','black','slideLeft','slideRight','wipeLeft','white'].includes(segment.transition.type)
               ? { type: segment.transition.type, duration: Math.max(1, Math.round(Number(segment.transition.duration) || 12)) }
               : undefined,
             composite: segment.composite && (segment.composite.layout === 'h2' || segment.composite.layout === 'v2' || segment.composite.layout === 'grid2x2' || segment.composite.layout === 'grid3x3') && Array.isArray(segment.composite.cells) && segment.composite.cells.length >= (segment.composite.layout === 'grid3x3' ? 9 : segment.composite.layout === 'grid2x2' ? 4 : 2)
-              ? { layout: segment.composite.layout, cells: segment.composite.cells.filter((cell) => cell && typeof cell.clipId === 'string').map((cell, cellIndex) => ({ id: String(cell.id || `cell-${cellIndex}`), clipId: cell.clipId, in: Math.max(0, Math.round(Number(cell.in) || 0)), out: Math.max(1, Math.round(Number(cell.out) || 1)), name: cell.name ? String(cell.name) : undefined, scale: Number(cell.scale) || undefined, x: Number(cell.x) || undefined, y: Number(cell.y) || undefined })) }
+              ? { layout: segment.composite.layout, cells: segment.composite.cells.filter((cell) => cell && typeof cell.clipId === 'string').map((cell, cellIndex) => ({ id: String(cell.id || `cell-${cellIndex}`), clipId: cell.clipId, in: Math.max(0, Math.round(Number(cell.in) || 0)), out: Math.max(1, Math.round(Number(cell.out) || 1)), name: cell.name ? String(cell.name) : undefined, scale: Number(cell.scale) || undefined, x: Number(cell.x) || undefined, y: Number(cell.y) || undefined, volume: Number.isFinite(Number(cell.volume)) ? Math.max(0, Math.min(200, Math.round(Number(cell.volume)))) : undefined, fadeIn: Number.isFinite(Number(cell.fadeIn)) ? Math.max(0, Math.round(Number(cell.fadeIn))) : undefined, fadeOut: Number.isFinite(Number(cell.fadeOut)) ? Math.max(0, Math.round(Number(cell.fadeOut))) : undefined })) }
               : undefined,
           }))
       : undefined,

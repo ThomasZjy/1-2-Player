@@ -1,4 +1,4 @@
-import type { Clip, Project, ReviewComposite, ReviewCompositeCell, ReviewSegment, Track } from '../types';
+import type { Clip, Project, ReviewComposite, ReviewCompositeCell, ReviewSegment, ReviewTransition, Track } from '../types';
 
 export interface ReviewPlanSegment {
   id: string;
@@ -16,7 +16,7 @@ export interface ReviewPlanSegment {
   sourceEnd: number;
   clip: Clip;
   track: Track;
-  transition?: { type: 'dissolve' | 'black'; duration: number };
+  transition?: ReviewTransition;
   composite?: ReviewComposite;
 }
 
@@ -69,7 +69,7 @@ function normalizeSegment(
       const duration = Math.max(1, Math.round(cellFound.clip.duration));
       const inPoint = Math.max(0, Math.min(duration - 1, Math.round(raw.in || 0)));
       const outPoint = Math.max(inPoint + 1, Math.min(duration, Math.round(raw.out || duration)));
-      cells.push({ id: raw.id || `cell-${cells.length}`, clipId: cellFound.clip.id, in: inPoint, out: outPoint, name: raw.name || cellFound.clip.name, scale: raw.scale, x: raw.x, y: raw.y });
+      cells.push({ id: raw.id || `cell-${cells.length}`, clipId: cellFound.clip.id, in: inPoint, out: outPoint, name: raw.name || cellFound.clip.name, scale: raw.scale, x: raw.x, y: raw.y, volume: raw.volume, fadeIn: raw.fadeIn, fadeOut: raw.fadeOut });
     }
     if (cells.length < (layout === 'grid3x3' ? 9 : layout === 'grid2x2' ? 4 : 2)) { invalid.count += 1; return null; }
     const first = findClip(project, cells[0].clipId);
@@ -104,7 +104,7 @@ function normalizeSegment(
     invalid.count += 1;
     return null;
   }
-  const transition = segment.transition && (segment.transition.type === 'dissolve' || segment.transition.type === 'black')
+  const transition = segment.transition && ['dissolve','black','slideLeft','slideRight','wipeLeft','white'].includes(segment.transition.type)
     ? { type: segment.transition.type, duration: Math.max(2, Math.min(120, Math.round(segment.transition.duration || 12), outPoint - inPoint)) }
     : undefined;
   return {
@@ -240,6 +240,7 @@ export function compositeProjectForSegment(
   const cells = segment.composite.cells;
   const duration = Math.max(1, ...cells.map((cell) => cell.out - cell.in));
   const tracks: Track[] = [];
+  const seenClips = new Set<string>();
   cells.forEach((cell, index) => {
     const found = findClip(project, cell.clipId);
     if (!found) return;
@@ -272,7 +273,21 @@ export function compositeProjectForSegment(
         y: baseY + (cell.y ?? 0),
       },
     };
-    tracks.push({ ...found.track, id: `cell-${index}-${found.track.id}`, name: cell.name || found.track.name, muted: false, clips: [clip] });
+    const duplicate = seenClips.has(found.clip.id);
+    seenClips.add(found.clip.id);
+    tracks.push({
+      ...found.track,
+      id: `cell-${index}-${found.track.id}`,
+      name: cell.name || found.track.name,
+      muted: duplicate,
+      solo: false,
+      volume: Math.max(0, Math.min(200, Math.round(cell.volume ?? 100))),
+      clips: [{
+        ...clip,
+        fadeIn: Math.max(0, Math.min(clip.duration, Math.round(cell.fadeIn ?? 0))),
+        fadeOut: Math.max(0, Math.min(clip.duration, Math.round(cell.fadeOut ?? 0))),
+      }],
+    });
   });
   if (tracks.length < 2) return null;
   return {

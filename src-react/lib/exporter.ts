@@ -424,14 +424,34 @@ function reviewAudioPlan(project: Project, plan: ReviewPlan, masterVolume = 100,
   const fps = Math.max(1, project.fpsValue);
   const result: AudioExportItem[] = [];
   for (const segment of plan.segments) {
-    const solo = soloProjectForSegment(project, segment);
-    const part = buildAudioPlan(solo, segment.sourceStart, segment.sourceEnd, masterVolume, muted);
+    const composite = compositeProjectForSegment(project, segment);
+    const source = composite?.project ?? soloProjectForSegment(project, segment);
+    const start = composite ? 0 : segment.sourceStart;
+    const end = composite ? composite.duration : segment.sourceEnd;
+    const part = buildAudioPlan(source, start, end, masterVolume, muted);
+    const transitionSeconds = segment.transition ? Math.max(0, segment.transition.duration / fps) : 0;
+    if (transitionSeconds > 0.001) {
+      const boundary = segment.seqStart / fps;
+      for (const item of result) {
+        const itemEnd = item.delaySeconds + item.durationSeconds;
+        if (Math.abs(itemEnd - boundary) > 0.02 || item.durationSeconds <= 0.001) continue;
+        const fade = Math.min(transitionSeconds, item.durationSeconds);
+        item.fadeOutDuration = Math.max(item.fadeOutDuration || 0, fade);
+        item.fadeOutStart = Math.max(0, item.durationSeconds - item.fadeOutDuration);
+      }
+    }
     for (const item of part) {
-      result.push({
+      const next = {
         ...item,
         label: `${segment.name} / ${item.label}`,
         delaySeconds: item.delaySeconds + segment.seqStart / fps,
-      });
+      };
+      if (transitionSeconds > 0.001) {
+        const fade = Math.min(transitionSeconds, next.durationSeconds);
+        next.fadeInDuration = Math.max(next.fadeInDuration || 0, fade);
+        next.fadeInStart = 0;
+      }
+      result.push(next);
     }
   }
   return result;

@@ -137,7 +137,7 @@ export interface CropWindowPayload {
   fps: number;
 }
 
-export type TransitionType = 'dissolve' | 'black' | 'slideLeft' | 'slideRight';
+export type TransitionType = 'dissolve' | 'black' | 'slideLeft' | 'slideRight' | 'wipeLeft' | 'white';
 
 /** 片段入点转场：与前一个片段在 start 后的 duration 帧内完成过渡。 */
 export interface TransitionIn {
@@ -250,7 +250,7 @@ export interface Track {
 }
 
 /** 审片序列的一段：只引用时间线片段，不复制片段数据。 */
-export interface ReviewTransition { type: 'dissolve' | 'black'; duration: number; }
+export interface ReviewTransition { type: 'dissolve' | 'black' | 'slideLeft' | 'slideRight' | 'wipeLeft' | 'white'; duration: number; }
 
 export type ReviewCompositeLayout = 'h2' | 'v2' | 'grid2x2' | 'grid3x3';
 export interface ReviewCompositeCell {
@@ -262,6 +262,11 @@ export interface ReviewCompositeCell {
   scale?: number;
   x?: number;
   y?: number;
+  /** 该格音频音量，100 为原始音量。 */
+  volume?: number;
+  /** 该格音频淡入/淡出帧数。 */
+  fadeIn?: number;
+  fadeOut?: number;
 }
 export interface ReviewComposite {
   layout: ReviewCompositeLayout;

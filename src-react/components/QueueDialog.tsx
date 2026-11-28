@@ -14,7 +14,7 @@ export type QueueItem = {
   out: number;
   trackId: string;
   trackIndex: number;
-  transitionType: 'none' | 'dissolve' | 'black';
+  transitionType: 'none' | 'dissolve' | 'black' | 'slideLeft' | 'slideRight' | 'wipeLeft' | 'white';
   transitionDuration: number;
   composite?: ReviewComposite;
 };
@@ -228,13 +228,17 @@ export default function QueueDialog({ onClose }: Props) {
                           title={t('入点转场')}
                           disabled={!!item.composite}
                           onChange={(event) => {
-                            const next = ordered.map((row, i) => i === index ? { ...row, transitionType: event.target.value as 'none' | 'dissolve' | 'black' } : row);
+                            const next = ordered.map((row, i) => i === index ? { ...row, transitionType: event.target.value as 'none' | 'dissolve' | 'black' | 'slideLeft' | 'slideRight' | 'wipeLeft' | 'white' } : row);
                             apply(next);
                           }}
                         >
                           <option value="none">{t('无转场')}</option>
                           <option value="dissolve">{t('叠化')}</option>
                           <option value="black">{t('黑场')}</option>
+                          <option value="slideLeft">{t('左滑')}</option>
+                          <option value="slideRight">{t('右滑')}</option>
+                          <option value="wipeLeft">{t('划像')}</option>
+                          <option value="white">{t('白场')}</option>
                         </select>
                         <input
                           className="transition-frames"
@@ -285,6 +289,9 @@ export default function QueueDialog({ onClose }: Props) {
                   <label>{t('尺寸')}<input type="number" min={10} max={200} value={Math.round((cell.scale ?? 1) * 100)} onChange={(event) => patchCell(cellIndex, { scale: Math.max(0.1, Math.min(2, (Number(event.target.value) || 100) / 100)) })} />%</label>
                   <label>{t('水平')}<input type="number" min={-50} max={50} value={Math.round(cell.x ?? 0)} onChange={(event) => patchCell(cellIndex, { x: Math.max(-50, Math.min(50, Number(event.target.value) || 0)) })} /></label>
                   <label>{t('垂直')}<input type="number" min={-50} max={50} value={Math.round(cell.y ?? 0)} onChange={(event) => patchCell(cellIndex, { y: Math.max(-50, Math.min(50, Number(event.target.value) || 0)) })} /></label>
+                  <label>{t('音量')}<input type="number" min={0} max={200} value={Math.round(cell.volume ?? 100)} onChange={(event) => patchCell(cellIndex, { volume: Math.max(0, Math.min(200, Number(event.target.value) || 0)) })} />%</label>
+                  <label>{t('淡入')}<input type="number" min={0} max={480} value={Math.round(cell.fadeIn ?? 0)} onChange={(event) => patchCell(cellIndex, { fadeIn: Math.max(0, Math.min(480, Number(event.target.value) || 0)) })} />{t('帧')}</label>
+                  <label>{t('淡出')}<input type="number" min={0} max={480} value={Math.round(cell.fadeOut ?? 0)} onChange={(event) => patchCell(cellIndex, { fadeOut: Math.max(0, Math.min(480, Number(event.target.value) || 0)) })} />{t('帧')}</label>
                 </div>
               ))}
             </div>

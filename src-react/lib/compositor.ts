@@ -738,9 +738,27 @@ export class Compositor {
     } else if (transition.type === 'slideLeft') {
       ctx.drawImage(this.transA, -width * t, 0);
       ctx.drawImage(this.transB, width * (1 - t), 0);
-    } else {
+    } else if (transition.type === 'slideRight') {
       ctx.drawImage(this.transA, width * t, 0);
       ctx.drawImage(this.transB, -width * (1 - t), 0);
+    } else if (transition.type === 'wipeLeft') {
+      ctx.drawImage(this.transA, 0, 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width * t, this.full.height);
+      ctx.clip();
+      ctx.drawImage(this.transB, 0, 0);
+      ctx.restore();
+    } else {
+      if (t < 0.5) {
+        ctx.drawImage(this.transA, 0, 0);
+        ctx.globalAlpha = 1 - t * 2;
+      } else {
+        ctx.drawImage(this.transB, 0, 0);
+        ctx.globalAlpha = (t - 0.5) * 2;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, this.full.height);
     }
     ctx.restore();
   }
