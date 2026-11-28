@@ -838,6 +838,8 @@ const phrases: Record<string, { en: string; ja: string }> = {
   "嵌套序列片段可以像视频片段一样移动、裁剪和分割；序列内部保留原来的片段与轨道，最多嵌套两层。": { en: "Nested clips move, trim and split like video clips; inner clips and tracks are preserved, up to two levels.", ja: "ネストクリップは動画同様に移動・トリム・分割でき、内部のクリップとトラックを保持します（最大 2 階層）。" },
   "位置": { en: "Position", ja: "位置" },
   "入点转场": { en: "In-point transition", ja: "イン点トランジション" },
+  "无转场": { en: "No transition", ja: "トランジションなし" },
+  "转场帧数": { en: "Transition frames", ja: "トランジションフレーム" },
   "叠化": { en: "Dissolve", ja: "ディゾルブ" },
   "黑场": { en: "Dip to black", ja: "黒フェード" },
   "左滑": { en: "Slide left", ja: "左スライド" },

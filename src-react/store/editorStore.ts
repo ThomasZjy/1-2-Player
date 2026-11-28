@@ -311,6 +311,9 @@ export function normalizeProject(project: Project): Project {
             in: Math.max(0, Math.round(Number(segment.in) || 0)),
             out: Math.max(0, Math.round(Number(segment.out) || 0)),
             name: segment.name ? String(segment.name) : undefined,
+            transition: segment.transition && (segment.transition.type === 'dissolve' || segment.transition.type === 'black')
+              ? { type: segment.transition.type, duration: Math.max(1, Math.round(Number(segment.transition.duration) || 12)) }
+              : undefined,
           }))
       : undefined,
     annotations: (project.annotations || [])

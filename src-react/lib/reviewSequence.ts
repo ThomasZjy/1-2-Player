@@ -16,6 +16,7 @@ export interface ReviewPlanSegment {
   sourceEnd: number;
   clip: Clip;
   track: Track;
+  transition?: { type: 'dissolve' | 'black'; duration: number };
 }
 
 export interface ReviewPlan {
@@ -72,6 +73,9 @@ function normalizeSegment(
     invalid.count += 1;
     return null;
   }
+  const transition = segment.transition && (segment.transition.type === 'dissolve' || segment.transition.type === 'black')
+    ? { type: segment.transition.type, duration: Math.max(2, Math.min(120, Math.round(segment.transition.duration || 12), outPoint - inPoint)) }
+    : undefined;
   return {
     id: segment.id || `review-${index}-${found.clip.id}`,
     clipId: found.clip.id,
@@ -84,6 +88,7 @@ function normalizeSegment(
     sourceEnd: found.clip.start + outPoint,
     clip: found.clip,
     track: found.track,
+    transition,
   };
 }
 
@@ -166,11 +171,12 @@ export function segmentAtSourceFrame(plan: ReviewPlan, frame: number): { segment
   return null;
 }
 
-export function segmentAtSequenceFrame(plan: ReviewPlan, frame: number): { segment: ReviewPlanSegment; local: number; sourceFrame: number } | null {
-  for (const segment of plan.segments) {
+export function segmentAtSequenceFrame(plan: ReviewPlan, frame: number): { segment: ReviewPlanSegment; index: number; local: number; sourceFrame: number } | null {
+  for (let index = 0; index < plan.segments.length; index += 1) {
+    const segment = plan.segments[index];
     if (frame >= segment.seqStart && frame < segment.seqEnd) {
       const local = frame - segment.seqStart;
-      return { segment, local, sourceFrame: segment.sourceStart + local };
+      return { segment, index, local, sourceFrame: segment.sourceStart + local };
     }
   }
   return null;
@@ -188,5 +194,54 @@ export function soloProjectForSegment(project: Project, segment: ReviewPlanSegme
     playQueue: undefined,
     queueEnabled: false,
     currentFrame: segment.sourceStart,
+  };
+}
+
+/** 段间叠化：把上一段尾部与当前段头部放到同一轨，复用现有 clip transitionIn 双绘。 */
+export function transitionProjectForSegments(
+  project: Project,
+  previous: ReviewPlanSegment,
+  current: ReviewPlanSegment,
+): { project: Project; frame: number; duration: number } | null {
+  const transition = current.transition;
+  if (!transition) return null;
+  const duration = Math.max(1, Math.min(transition.duration, previous.length, current.length));
+  if (duration < 2) return null;
+  const a: Clip = {
+    ...previous.clip,
+    id: `${previous.clip.id}__trans_a`,
+    start: 0,
+    duration: previous.length,
+    inFrame: previous.clip.inFrame + previous.in,
+    outFrame: previous.clip.inFrame + previous.out,
+    transitionIn: undefined,
+    keyframes: [],
+    effectKeyframeIds: undefined,
+    effectPreset: undefined,
+  };
+  const b: Clip = {
+    ...current.clip,
+    id: `${current.clip.id}__trans_b`,
+    start: previous.length,
+    duration: current.length,
+    inFrame: current.clip.inFrame + current.in,
+    outFrame: current.clip.inFrame + current.out,
+    transitionIn: { type: transition.type, duration },
+    keyframes: [],
+    effectKeyframeIds: undefined,
+    effectPreset: undefined,
+  };
+  const track: Track = { ...current.track, muted: false, clips: [a, b] };
+  return {
+    project: {
+      ...project,
+      tracks: [track],
+      montage: undefined,
+      reviewSequence: undefined,
+      playQueue: undefined,
+      queueEnabled: false,
+    },
+    frame: previous.length,
+    duration,
   };
 }

@@ -9,7 +9,7 @@ import PaintOverlay from './PaintOverlay';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
 import { cropSize, timelineDuration } from '../lib/timeline';
-import { buildReviewPlan, segmentAtSourceFrame, soloProjectForSegment } from '../lib/reviewSequence';
+import { buildReviewPlan, segmentAtSourceFrame, soloProjectForSegment, transitionProjectForSegments } from '../lib/reviewSequence';
 import { comboLabel } from '../lib/shortcuts';
 import { useEditorStore } from '../store/editorStore';
 import type { AnnotationTool } from '../types';
@@ -372,6 +372,16 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       const reviewPlanNow = reviewActive ? buildReviewPlan(state.project, false) : null;
       const activeReview = reviewPlanNow ? segmentAtSourceFrame(reviewPlanNow, state.project.currentFrame) : null;
       const activeProject = activeReview ? soloProjectForSegment(state.project, activeReview.segment) : state.project;
+      let previewProject = activeProject;
+      let previewFrame = state.project.currentFrame;
+      if (activeReview && activeReview.index > 0 && activeReview.segment.transition) {
+        previewProject = activeProject;
+        const transition = transitionProjectForSegments(state.project, reviewPlanNow!.segments[activeReview.index - 1], activeReview.segment);
+        if (transition && activeReview.local < transition.duration) {
+          previewProject = transition.project;
+          previewFrame = transition.frame + activeReview.local;
+        }
+      }
       try {
         audioRef.current?.sync(
           activeProject,
@@ -404,8 +414,8 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               ctx,
               canvas.width,
               canvas.height,
-              activeProject,
-              state.project.currentFrame,
+              previewProject,
+              previewFrame,
               state.playing && state.playDirection === 'forward',
               viewRef.current,
             );

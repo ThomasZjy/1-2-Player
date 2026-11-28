@@ -14,6 +14,8 @@ export type QueueItem = {
   out: number;
   trackId: string;
   trackIndex: number;
+  transitionType: 'none' | 'dissolve' | 'black';
+  transitionDuration: number;
 };
 
 /** 把工程里所有可用片段摊平成串播候选（保持轨道顺序，用于「按时间线重排」）。 */
@@ -32,6 +34,8 @@ export function collectQueueItems(project: Project): QueueItem[] {
         out: Math.max(1, Math.round(clip.duration)),
         trackId: track.id,
         trackIndex,
+        transitionType: 'none',
+        transitionDuration: 12,
       });
     });
   });
@@ -74,6 +78,8 @@ export default function QueueDialog({ onClose }: Props) {
             in: segment.in,
             out: segment.out,
             trackId: segment.trackId || item.trackId,
+            transitionType: segment.transition?.type || 'none',
+            transitionDuration: segment.transition?.duration || 12,
           };
         })
         .filter((item): item is QueueItem => Boolean(item));
@@ -100,6 +106,7 @@ export default function QueueDialog({ onClose }: Props) {
       in: item.in,
       out: item.out,
       name: item.name,
+      transition: item.transitionType === 'none' ? undefined : { type: item.transitionType, duration: Math.max(1, Math.round(item.transitionDuration)) },
     })));
     setTick((value) => value + 1);
   };
@@ -178,6 +185,35 @@ export default function QueueDialog({ onClose }: Props) {
                     {item.trackName} · {(item.start + 1)}–{item.end} 帧 · {(item.end - item.start) / fps}s
                   </span>
                   <span className="queue-actions">
+                    {index > 0 && (
+                      <>
+                        <select
+                          className="transition-select"
+                          value={item.transitionType}
+                          title={t('入点转场')}
+                          onChange={(event) => {
+                            const next = ordered.map((row, i) => i === index ? { ...row, transitionType: event.target.value as 'none' | 'dissolve' | 'black' } : row);
+                            apply(next);
+                          }}
+                        >
+                          <option value="none">{t('无转场')}</option>
+                          <option value="dissolve">{t('叠化')}</option>
+                          <option value="black">{t('黑场')}</option>
+                        </select>
+                        <input
+                          className="transition-frames"
+                          type="number"
+                          min={2}
+                          max={120}
+                          value={item.transitionDuration}
+                          title={t('转场帧数')}
+                          onChange={(event) => {
+                            const next = ordered.map((row, i) => i === index ? { ...row, transitionDuration: Number(event.target.value) || 12 } : row);
+                            apply(next);
+                          }}
+                        />
+                      </>
+                    )}
                     <button className="mini-btn" title={t('上移')} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
                     <button className="mini-btn" title={t('下移')} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}>↓</button>
                     <button className="mini-btn" title={t('移出队列')} onClick={() => remove(index)}>✕</button>

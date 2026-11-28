@@ -250,6 +250,8 @@ export interface Track {
 }
 
 /** 审片序列的一段：只引用时间线片段，不复制片段数据。 */
+export interface ReviewTransition { type: 'dissolve' | 'black'; duration: number; }
+
 export interface ReviewSegment {
   id: string;
   clipId: string;
@@ -259,7 +261,7 @@ export interface ReviewSegment {
   /** 段内出点（不含），相对片段起点。 */
   out: number;
   /** 段名快照，仅用于 HUD/面板；片段改名后以片段为准。 */
-  name?: string;
+  name?: string;  transition?: ReviewTransition;
 }
 
 export interface Project {

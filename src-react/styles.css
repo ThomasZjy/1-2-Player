@@ -1159,4 +1159,6 @@ input:focus, select:focus { border-color: var(--accent); }
 .timeline-pane.mode-review .trim-handle, .timeline-pane.mode-effects .trim-handle { display: none; }
 .timeline-pane.mode-review .timeline-clip, .timeline-pane.mode-effects .timeline-clip { cursor: default; }
 
-.inspector.mode-review .clip-crop, .inspector.mode-review .clip-transition, .inspector.mode-review .hold-editor, .inspector.mode-review .clip-flags, .inspector.mode-effects .clip-crop, .inspector.mode-effects .clip-transition, .inspector.mode-effects .hold-editor, .inspector.mode-effects .clip-flags { opacity: .45; pointer-events: none; }
+.inspector.mode-review .clip-crop, .inspector.mode-review .clip-transition, .inspector.mode-review .hold-editor, .inspector.mode-review .clip-flags, .inspector.mode-effects .clip-crop, .inspector.mode-effects .clip-transition, .inspector.mode-effects .hold-editor, .inspector.mode-effects .clip-flags { opacity: .45; pointer-events: none; }
+.transition-select { width: 78px; height: 22px; font-size: 11px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
+.transition-frames { width: 52px; height: 22px; font-size: 11px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
