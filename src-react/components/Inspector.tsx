@@ -957,10 +957,10 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
                 {selected.linkGroupId ? (
                   <>
                     <b>{tx('与音频/视频同步')}</b>
-                    <button className="mini-btn" onClick={() => unlinkClip(selected.id)}>{tx('解除链接')}</button>
+                    <button className="mini-btn" disabled={editorMode !== 'edit'} onClick={() => unlinkClip(selected.id)}>{tx('解除链接')}</button>
                   </>
                 ) : selectedClipIds.length > 1 ? (
-                  <button className="mini-btn" onClick={() => linkClips(selectedClipIds)}>{tx('链接所选片段')}</button>
+                  <button className="mini-btn" disabled={editorMode !== 'edit'} onClick={() => linkClips(selectedClipIds)}>{tx('链接所选片段')}</button>
                 ) : (
                   <b>{tx('未链接')}</b>
                 )}
