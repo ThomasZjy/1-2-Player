@@ -585,6 +585,8 @@ export class Compositor {
     trackVolume: number,
     target: CanvasRenderingContext2D = this.fullCtx,
     box?: { x: number; y: number; w: number; h: number },
+    audioGain = 1,
+    forceSeek = false,
   ): Promise<void> {
     if (clip.type !== 'video') return;
     const local = frame - clip.start;
@@ -612,7 +614,10 @@ export class Compositor {
       // 新挂载的 <video> 在首帧解码完成前不要直接跳过，否则会闪黑。
       await this.waitEvent(video, 'loadeddata', 600);
     }
-    const gain = Math.max(0, Math.min(1, (this.masterVolume / 100) * (Math.max(0, Math.min(200, trackVolume)) / 100)));
+    let clipGain = 1;
+    if ((clip.fadeIn ?? 0) > 0) clipGain = Math.min(clipGain, Math.max(0, (local + 1) / Math.max(1, clip.fadeIn ?? 0)));
+    if ((clip.fadeOut ?? 0) > 0) clipGain = Math.min(clipGain, Math.max(0, (clip.duration - local) / Math.max(1, clip.fadeOut ?? 0)));
+    const gain = Math.max(0, Math.min(1, (this.masterVolume / 100) * (Math.max(0, Math.min(200, trackVolume)) / 100) * Math.max(0, audioGain) * clipGain));
     video.muted = this.muted || !!source.audioDetached || reversing || frozen;
     video.volume = gain;
     if (playing) video.playbackRate = this.playbackRate;
@@ -639,7 +644,7 @@ export class Compositor {
       }
     } else if (playing) {
       // 播放中只纠正明显漂移；频繁 seek 会让解码器丢帧并闪黑。
-      if (Math.abs(video.currentTime - time) > 0.5) {
+      if (forceSeek || Math.abs(video.currentTime - time) > 0.5) {
         try { video.currentTime = time; } catch {}
       }
       if (video.paused) {
@@ -709,16 +714,18 @@ export class Compositor {
       target.globalAlpha = 1;
       target.clearRect(0, 0, this.transA.width, this.transA.height);
     }
-    const drawInto = async (target: CanvasRenderingContext2D, item: Clip, itemSource: Source, itemFrame: number) => {
+    const t = Math.max(0, Math.min(1, (elapsed + 1) / duration));
+    const gainA = Math.cos((Math.PI / 2) * t);
+    const gainB = Math.sin((Math.PI / 2) * t);
+    const drawInto = async (target: CanvasRenderingContext2D, item: Clip, itemSource: Source, itemFrame: number, audioGain: number) => {
       if (itemSource.type === 'images' && item.type === 'images') {
         await this.drawImages(item, itemSource, itemFrame, forExport, target);
       } else if (itemSource.type === 'video' && item.type === 'video') {
-        await this.drawVideo(item, itemSource, project, itemFrame, forExport, playing, trackVolume, target);
+        await this.drawVideo(item, itemSource, project, itemFrame, forExport, playing, trackVolume, target, undefined, audioGain, elapsed === 0);
       }
     };
-    await drawInto(ctxA, previous, previousSource, beforeFrame);
-    await drawInto(ctxB, clip, source, frame);
-    const t = Math.max(0, Math.min(1, (elapsed + 1) / duration));
+    await drawInto(ctxA, previous, previousSource, beforeFrame, gainA);
+    await drawInto(ctxB, clip, source, frame, gainB);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -1057,6 +1064,14 @@ export class Compositor {
       for (const track of project.tracks) for (const clip of track.clips) liveIds.add(clip.id);
       for (const entry of this.videos.values()) {
         if (!liveIds.has(entry.key.split('|')[0])) entry.element.pause();
+      }
+    } else {
+      // 转场克隆只在转场工程里存在；切回正常工程后必须停掉，否则残留音轨会重复播放。
+      const liveIds = new Set<string>();
+      for (const track of project.tracks) for (const clip of track.clips) liveIds.add(clip.id);
+      for (const entry of this.videos.values()) {
+        const id = entry.key.split('|')[0];
+        if (id.includes('__trans_') && !liveIds.has(id)) entry.element.pause();
       }
     }
     if (includeAnnotations) this.drawAnnotations(project, frame, ctx);

@@ -117,6 +117,9 @@ export interface AudioExportItem {
   fadeInDuration?: number;
   fadeOutStart?: number;
   fadeOutDuration?: number;
+  /** 交叉淡化使用等功率曲线；缺省为线性。 */
+  fadeInCurve?: 'tri' | 'qsin';
+  fadeOutCurve?: 'tri' | 'qsin';
 }
 
 export interface ExportValidation {
@@ -430,14 +433,27 @@ function reviewAudioPlan(project: Project, plan: ReviewPlan, masterVolume = 100,
     const end = composite ? composite.duration : segment.sourceEnd;
     const part = buildAudioPlan(source, start, end, masterVolume, muted);
     const transitionSeconds = segment.transition ? Math.max(0, segment.transition.duration / fps) : 0;
+    const tails: AudioExportItem[] = [];
     if (transitionSeconds > 0.001) {
       const boundary = segment.seqStart / fps;
       for (const item of result) {
         const itemEnd = item.delaySeconds + item.durationSeconds;
         if (Math.abs(itemEnd - boundary) > 0.02 || item.durationSeconds <= 0.001) continue;
         const fade = Math.min(transitionSeconds, item.durationSeconds);
-        item.fadeOutDuration = Math.max(item.fadeOutDuration || 0, fade);
-        item.fadeOutStart = Math.max(0, item.durationSeconds - item.fadeOutDuration);
+        if (fade <= 0.001) continue;
+        // 与画面一致：转场期间重复上一段末尾 N 秒，并与下一段头部等功率交叉。
+        tails.push({
+          ...item,
+          label: `${item.label} / transition tail`,
+          delaySeconds: boundary,
+          sourceStartSeconds: item.sourceStartSeconds + item.durationSeconds - fade,
+          durationSeconds: fade,
+          fadeInStart: 0,
+          fadeInDuration: 0,
+          fadeOutStart: 0,
+          fadeOutDuration: fade,
+          fadeOutCurve: 'qsin',
+        });
       }
     }
     for (const item of part) {
@@ -450,9 +466,11 @@ function reviewAudioPlan(project: Project, plan: ReviewPlan, masterVolume = 100,
         const fade = Math.min(transitionSeconds, next.durationSeconds);
         next.fadeInDuration = Math.max(next.fadeInDuration || 0, fade);
         next.fadeInStart = 0;
+        next.fadeInCurve = 'qsin';
       }
       result.push(next);
     }
+    result.push(...tails);
   }
   return result;
 }

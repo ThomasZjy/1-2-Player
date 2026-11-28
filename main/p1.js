@@ -521,9 +521,9 @@ async function finishFrameExport(jobId, count) {
           'asetpts=PTS-STARTPTS,' +
           'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,' +
           `volume=${gain.toFixed(4)},`;
-        if (fadeIn > 0.001) chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)},`;
-        if (fadeOut > 0.001) chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)},`;
-        chain += `adelay=delays=${delayMs}:all=1,apad,atrim=0:${totalSeconds.toFixed(6)}[a${index}]`;
+        if (fadeIn > 0.001) chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)}${item.fadeInCurve === 'qsin' ? ':curve=qsin' : ''},`;
+        if (fadeOut > 0.001) chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)}${item.fadeOutCurve === 'qsin' ? ':curve=qsin' : ''},`;
+        chain += `adelay=delays=${delayMs}:all=1[a${index}]`;
         filters.push(chain);
         labels.push(`[a${index}]`);
       });
@@ -535,16 +535,13 @@ async function finishFrameExport(jobId, count) {
         filters.push(`[${silentInputIndex}:a]atrim=0:${totalSeconds.toFixed(6)},asetpts=PTS-STARTPTS[aout]`);
         audioOut = '[aout]';
       } else if (labels.length === 1) {
-        if (maxGain > 1) {
-          filters.push(`${labels[0]}alimiter=limit=0.95,atrim=0:${totalSeconds.toFixed(6)}[aout]`);
+        const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95` : labels[0];
+        filters.push(`${head},apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
           audioOut = '[aout]';
-        } else {
-          audioOut = labels[0];
-        }
       } else {
         filters.push(
           `${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,` +
-          `alimiter=limit=0.95,atrim=0:${totalSeconds.toFixed(6)}[aout]`,
+          `alimiter=limit=0.95,apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`,
         );
         audioOut = '[aout]';
       }
@@ -729,9 +726,9 @@ async function beginStreamExport(payload) {
       'asetpts=PTS-STARTPTS,' +
       'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,' +
       `volume=${gain.toFixed(4)},`;
-    if (fadeIn > 0.001) chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)},`;
-    if (fadeOut > 0.001) chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)},`;
-    chain += `adelay=delays=${delayMs}:all=1,apad,atrim=0:${totalSeconds.toFixed(6)}[a${index}]`;
+    if (fadeIn > 0.001) chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)}${item.fadeInCurve === 'qsin' ? ':curve=qsin' : ''},`;
+    if (fadeOut > 0.001) chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)}${item.fadeOutCurve === 'qsin' ? ':curve=qsin' : ''},`;
+    chain += `adelay=delays=${delayMs}:all=1[a${index}]`;
     filters.push(chain);
     labels.push(`[a${index}]`);
   });
@@ -741,12 +738,11 @@ async function beginStreamExport(payload) {
     filters.push(`[${silentInputIndex}:a]atrim=0:${totalSeconds.toFixed(6)},asetpts=PTS-STARTPTS[aout]`);
     audioOut = '[aout]';
   } else if (labels.length === 1) {
-    if (maxGain > 1) {
-      filters.push(`${labels[0]}alimiter=limit=0.95,atrim=0:${totalSeconds.toFixed(6)}[aout]`);
+    const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95` : labels[0];
+    filters.push(`${head},apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
       audioOut = '[aout]';
-    } else audioOut = labels[0];
   } else {
-    filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,atrim=0:${totalSeconds.toFixed(6)}[aout]`);
+    filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
     audioOut = '[aout]';
   }
   const useNvenc = !h264Stream && process.env.PT_FORCE_LIBX264 !== '1' && await ffmpeg.nvencAvailable();
