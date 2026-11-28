@@ -819,7 +819,7 @@ export default function App() {
       const combo = normalizeCombo(event);
       if (!combo) return;
       const action = (Object.keys(shortcuts) as (keyof typeof shortcuts)[]).find((key) => shortcuts[key] === combo)
-        ?? (combo === 'Ctrl+B' && shortcuts.split === 'B' ? 'split' : undefined);
+        ?? ((combo === 'Ctrl+B' && shortcuts.split === 'B') || (combo === 'B' && !Object.values(shortcuts).includes('B') && (shortcuts.split === 'B' || shortcuts.split === 'Ctrl+B')) ? 'split' : undefined);
       if (!action) return;
       // Frame step uses the OS key-repeat stream directly; a custom 320ms timer
       // could swallow fast taps or fire an extra step after the key was released.
