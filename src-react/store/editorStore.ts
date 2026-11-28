@@ -18,6 +18,7 @@ import type {
   KeyframeProperty,
   Project,
   ReviewSegment,
+  SequenceClip,
   Source,
   Track,
   VideoClip,
@@ -105,6 +106,7 @@ interface EditorState {
   clearAnnotations: () => void;
   /** 把选中的片段合并成一条嵌套序列，并用一个序列片段替换它们（最多两层）。 */
   nestClips: (clipIds: string[], name?: string) => string | null;
+  dissolveNestedSequence: (clipId: string) => boolean;
   loopPlayback: boolean;
   toggleLoop: () => void;
   /** 串播队列：按播放顺序排列的片段 id；为空时按时间线位置自动排列。 */
@@ -1023,6 +1025,32 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       });
       set({ selectedClipId: sequenceClipId, selectedClipIds: [sequenceClipId] });
       return sequenceClipId;
+    },
+    dissolveNestedSequence: (clipId) => {
+      const project = get().project;
+      let found: { clip: Clip; trackId: string } | null = null;
+      for (const track of project.tracks) {
+        const clip = track.clips.find((item) => item.id === clipId);
+        if (clip) found = { clip, trackId: track.id };
+      }
+      if (!found || found.clip.type !== 'sequence') return false;
+      const sequence = (project.sequences || []).find((item) => item.id === (found!.clip as SequenceClip).sequenceId);
+      if (!sequence) return false;
+      const offset = found.clip.start - ((found.clip as SequenceClip).inFrame || 0);
+      const restored = sequence.tracks.map((track) => ({
+        ...track,
+        id: makeId('track'),
+        name: `${sequence.name} / ${track.name}`,
+        clips: track.clips.map((clip) => ({ ...clip, start: Math.max(0, clip.start + offset) })),
+      })).filter((track) => track.clips.length > 0);
+      const innerIds = restored.flatMap((track) => track.clips.map((clip) => clip.id));
+      mutate('解散嵌套序列', (current) => ({
+        ...current,
+        tracks: [...current.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== clipId) })), ...restored],
+        sequences: (current.sequences || []).filter((item) => item.id !== sequence.id),
+      }));
+      set({ selectedClipId: innerIds[0] || null, selectedClipIds: innerIds.slice(0, 1) });
+      return true;
     },
     toggleLoop: () => set((state) => ({ loopPlayback: !state.loopPlayback })),
     setReviewSequence: (segments) => set((state) => ({
