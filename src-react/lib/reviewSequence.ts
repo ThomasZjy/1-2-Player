@@ -1,4 +1,4 @@
-import type { Clip, Project, ReviewSegment, Track } from '../types';
+import type { Clip, Project, ReviewComposite, ReviewCompositeCell, ReviewSegment, Track } from '../types';
 
 export interface ReviewPlanSegment {
   id: string;
@@ -17,6 +17,7 @@ export interface ReviewPlanSegment {
   clip: Clip;
   track: Track;
   transition?: { type: 'dissolve' | 'black'; duration: number };
+  composite?: ReviewComposite;
 }
 
 export interface ReviewPlan {
@@ -59,6 +60,36 @@ function normalizeSegment(
   index: number,
   invalid: { count: number },
 ): Omit<ReviewPlanSegment, 'seqStart' | 'seqEnd'> | null {
+  if (segment.composite) {
+    const layout = segment.composite.layout === 'v2' ? 'v2' : 'h2';
+    const cells: ReviewCompositeCell[] = [];
+    for (const raw of segment.composite.cells || []) {
+      const cellFound = findClip(project, raw.clipId);
+      if (!cellFound || cellFound.clip.type === 'audio' || cellFound.clip.disabled) continue;
+      const duration = Math.max(1, Math.round(cellFound.clip.duration));
+      const inPoint = Math.max(0, Math.min(duration - 1, Math.round(raw.in || 0)));
+      const outPoint = Math.max(inPoint + 1, Math.min(duration, Math.round(raw.out || duration)));
+      cells.push({ id: raw.id || `cell-${cells.length}`, clipId: cellFound.clip.id, in: inPoint, out: outPoint, name: raw.name || cellFound.clip.name, scale: raw.scale, x: raw.x, y: raw.y });
+    }
+    if (cells.length < 2) { invalid.count += 1; return null; }
+    const first = findClip(project, cells[0].clipId);
+    if (!first) { invalid.count += 1; return null; }
+    const length = Math.max(1, ...cells.map((cell) => cell.out - cell.in));
+    return {
+      id: segment.id || `review-${index}-${first.clip.id}`,
+      clipId: first.clip.id,
+      trackId: first.track.id,
+      name: segment.name ? String(segment.name) : `分屏 · ${cells.map((cell) => cell.name).join(' / ')}`,
+      in: 0,
+      out: length,
+      length,
+      sourceStart: first.clip.start,
+      sourceEnd: first.clip.start + length,
+      clip: first.clip,
+      track: first.track,
+      composite: { layout, cells },
+    };
+  }
   const found = findClip(project, segment.clipId);
   if (!found || found.clip.type === 'audio' || found.clip.disabled) {
     invalid.count += 1;
@@ -194,6 +225,50 @@ export function soloProjectForSegment(project: Project, segment: ReviewPlanSegme
     playQueue: undefined,
     queueEnabled: false,
     currentFrame: segment.sourceStart,
+  };
+}
+
+/** 把分屏复合段展开成多条轨道：每格一段，用 clip transform 摆到左/右或上/下。 */
+export function compositeProjectForSegment(
+  project: Project,
+  segment: ReviewPlanSegment,
+): { project: Project; frame: number; duration: number } | null {
+  if (!segment.composite) return null;
+  const cells = segment.composite.cells;
+  const duration = Math.max(1, ...cells.map((cell) => cell.out - cell.in));
+  const tracks: Track[] = [];
+  cells.forEach((cell, index) => {
+    const found = findClip(project, cell.clipId);
+    if (!found) return;
+    const horizontal = segment.composite!.layout === 'h2';
+    const baseX = horizontal ? (index === 0 ? -25 : 25) : 0;
+    const baseY = horizontal ? 0 : (index === 0 ? -25 : 25);
+    const scale = 0.5 * Math.max(0.05, cell.scale ?? 1);
+    const clip: Clip = {
+      ...found.clip,
+      id: `${found.clip.id}__cell_${index}`,
+      start: 0,
+      duration: Math.min(duration, cell.out - cell.in),
+      inFrame: found.clip.inFrame + cell.in,
+      outFrame: found.clip.inFrame + cell.out,
+      transitionIn: undefined,
+      keyframes: [],
+      effectPreset: undefined,
+      effectKeyframeIds: undefined,
+      transform: {
+        ...found.clip.transform,
+        scale,
+        x: baseX + (cell.x ?? 0),
+        y: baseY + (cell.y ?? 0),
+      },
+    };
+    tracks.push({ ...found.track, id: `cell-${index}-${found.track.id}`, name: cell.name || found.track.name, muted: false, clips: [clip] });
+  });
+  if (tracks.length < 2) return null;
+  return {
+    project: { ...project, tracks, montage: undefined, reviewSequence: undefined, playQueue: undefined, queueEnabled: false, currentFrame: 0 },
+    frame: 0,
+    duration,
   };
 }
 

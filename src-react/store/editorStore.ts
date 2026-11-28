@@ -314,6 +314,9 @@ export function normalizeProject(project: Project): Project {
             transition: segment.transition && (segment.transition.type === 'dissolve' || segment.transition.type === 'black')
               ? { type: segment.transition.type, duration: Math.max(1, Math.round(Number(segment.transition.duration) || 12)) }
               : undefined,
+            composite: segment.composite && (segment.composite.layout === 'h2' || segment.composite.layout === 'v2') && Array.isArray(segment.composite.cells) && segment.composite.cells.length >= 2
+              ? { layout: segment.composite.layout, cells: segment.composite.cells.filter((cell) => cell && typeof cell.clipId === 'string').map((cell, cellIndex) => ({ id: String(cell.id || `cell-${cellIndex}`), clipId: cell.clipId, in: Math.max(0, Math.round(Number(cell.in) || 0)), out: Math.max(1, Math.round(Number(cell.out) || 1)), name: cell.name ? String(cell.name) : undefined, scale: Number(cell.scale) || undefined, x: Number(cell.x) || undefined, y: Number(cell.y) || undefined })) }
+              : undefined,
           }))
       : undefined,
     annotations: (project.annotations || [])

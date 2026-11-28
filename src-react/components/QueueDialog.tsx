@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Project } from '../types';
+import type { Project, ReviewComposite } from '../types';
 import { useEditorStore } from '../store/editorStore';
 import { useT } from '../lib/i18n';
 
@@ -16,6 +16,7 @@ export type QueueItem = {
   trackIndex: number;
   transitionType: 'none' | 'dissolve' | 'black';
   transitionDuration: number;
+  composite?: ReviewComposite;
 };
 
 /** 把工程里所有可用片段摊平成串播候选（保持轨道顺序，用于「按时间线重排」）。 */
@@ -61,13 +62,16 @@ export default function QueueDialog({ onClose }: Props) {
   const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   const [tick, setTick] = useState(0);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [compositeLeft, setCompositeLeft] = useState('');
+  const [compositeRight, setCompositeRight] = useState('');
+  const [compositeLayout, setCompositeLayout] = useState<'h2' | 'v2'>('h2');
 
   // 队列里只保留仍然存在的片段；为空时用时间线顺序兜底展示。
   const ordered = useMemo(() => {
     const sequence = project.reviewSequence || [];
     if (sequence.length) {
       return sequence
-        .map((segment) => {
+        .map((segment): QueueItem | null => {
           const item = byId.get(segment.clipId);
           if (!item) return null;
           return {
@@ -80,9 +84,10 @@ export default function QueueDialog({ onClose }: Props) {
             trackId: segment.trackId || item.trackId,
             transitionType: segment.transition?.type || 'none',
             transitionDuration: segment.transition?.duration || 12,
+            composite: segment.composite,
           };
         })
-        .filter((item): item is QueueItem => Boolean(item));
+        .filter((item): item is QueueItem => item !== null);
     }
     return timelineOrder(allItems);
   }, [project.reviewSequence, byId, allItems, tick]);
@@ -101,11 +106,12 @@ export default function QueueDialog({ onClose }: Props) {
   const apply = (items: QueueItem[]) => {
     setReviewSequence(items.map((item, index) => ({
       id: `rv-${Date.now()}-${index}`,
-      clipId: item.id,
+      clipId: item.composite ? item.composite.cells[0].clipId : item.id,
       trackId: item.trackId,
-      in: item.in,
-      out: item.out,
+      in: item.composite ? 0 : item.in,
+      out: item.composite ? item.end - item.start : item.out,
       name: item.name,
+      composite: item.composite,
       transition: item.transitionType === 'none' ? undefined : { type: item.transitionType, duration: Math.max(1, Math.round(item.transitionDuration)) },
     })));
     setTick((value) => value + 1);
@@ -136,6 +142,31 @@ export default function QueueDialog({ onClose }: Props) {
   };
 
   const appendMissing = () => apply([...ordered, ...missing]);
+
+  const addComposite = () => {
+    const left = byId.get(compositeLeft);
+    const right = byId.get(compositeRight);
+    if (!left || !right || left.id === right.id) return;
+    const length = Math.max(1, Math.min(left.out - left.in, right.out - right.in));
+    const item: QueueItem = {
+      ...left,
+      id: `composite-${Date.now()}`,
+      name: `${t('分屏对比')} · ${left.name} / ${right.name}`,
+      trackName: t('分屏'),
+      start: 0,
+      end: length,
+      in: 0,
+      out: length,
+      composite: {
+        layout: compositeLayout,
+        cells: [
+          { id: 'cell-a', clipId: left.id, in: left.in, out: left.in + length, name: left.name },
+          { id: 'cell-b', clipId: right.id, in: right.in, out: right.in + length, name: right.name },
+        ],
+      },
+    };
+    apply([...ordered, item]);
+  };
 
   const play = () => {
     const first = ordered[0];
@@ -191,6 +222,7 @@ export default function QueueDialog({ onClose }: Props) {
                           className="transition-select"
                           value={item.transitionType}
                           title={t('入点转场')}
+                          disabled={!!item.composite}
                           onChange={(event) => {
                             const next = ordered.map((row, i) => i === index ? { ...row, transitionType: event.target.value as 'none' | 'dissolve' | 'black' } : row);
                             apply(next);
@@ -228,6 +260,22 @@ export default function QueueDialog({ onClose }: Props) {
               <button className="link-btn" onClick={appendMissing}>{t('全部追加到末尾')}</button>
             </p>
           )}
+        </div>
+        <div className="composite-builder">
+          <span>{t('分屏对比')}</span>
+          <select value={compositeLeft} onChange={(event) => setCompositeLeft(event.target.value)}>
+            <option value="">{t('左/上片段')}</option>
+            {allItems.map((item) => <option key={`l-${item.id}`} value={item.id}>{item.name}</option>)}
+          </select>
+          <select value={compositeRight} onChange={(event) => setCompositeRight(event.target.value)}>
+            <option value="">{t('右/下片段')}</option>
+            {allItems.map((item) => <option key={`r-${item.id}`} value={item.id}>{item.name}</option>)}
+          </select>
+          <select value={compositeLayout} onChange={(event) => setCompositeLayout(event.target.value as 'h2' | 'v2')}>
+            <option value="h2">{t('左右')}</option>
+            <option value="v2">{t('上下')}</option>
+          </select>
+          <button className="ghost-btn" onClick={addComposite} disabled={!compositeLeft || !compositeRight || compositeLeft === compositeRight}>{t('添加分屏')}</button>
         </div>
         <footer className="modal-footer queue-footer">
           <button className="ghost-btn" onClick={appendSelected} disabled={!selectedClipIds.length}>{t('加入选中片段')}</button>

@@ -3,7 +3,7 @@ import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
 import { Compositor, type PngExportOptions } from './compositor';
 import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
 import { SequentialFrameProvider } from './seqProvider';
-import { buildReviewPlan, segmentAtSequenceFrame, soloProjectForSegment, transitionProjectForSegments, type ReviewPlan } from './reviewSequence';
+import { buildReviewPlan, compositeProjectForSegment, segmentAtSequenceFrame, soloProjectForSegment, transitionProjectForSegments, type ReviewPlan } from './reviewSequence';
 
 interface ExportOptions {
   /** 导出加速：用顺序帧源替代逐帧 seek（默认开启，失败自动回退）。 */
@@ -487,9 +487,10 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
       const at = segmentAtSequenceFrame(plan, i);
       if (!at) throw new Error(`审片序列帧映射失败：序列第 ${i + 1} 帧`);
       onProgress(i, total, `审片 ${at.segment.name} ${i + 1} / ${total} 帧`);
-      let renderProject = soloProjectForSegment(project, at.segment);
-      let renderFrame = at.sourceFrame;
-      if (at.index > 0 && at.segment.transition) {
+      const composite = compositeProjectForSegment(project, at.segment);
+      let renderProject = composite?.project ?? soloProjectForSegment(project, at.segment);
+      let renderFrame = composite ? at.local : at.sourceFrame;
+      if (!composite && at.index > 0 && at.segment.transition) {
         const transition = transitionProjectForSegments(project, plan.segments[at.index - 1], at.segment);
         if (transition && at.local < transition.duration) {
           renderProject = transition.project;
