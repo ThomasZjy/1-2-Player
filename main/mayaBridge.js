@@ -41,6 +41,7 @@ class MayaBridge {
     this.message = '双向桥未启用';
     this.error = '';
     this.lastMessageAt = 0;
+    this.lastRejectAt = 0;
     this.watchdog = null;
   }
 
@@ -122,11 +123,12 @@ class MayaBridge {
     this.stopWatchdog();
     // 半开连接（Maya 强杀/切场景）不会立刻触发 close，静默 20s 就主动断开，让 Maya 重连。
     this.watchdog = setInterval(() => {
-      const idle = Date.now() - this.lastMessageAt;
+      const now = Date.now();
       for (const socket of this.clients) {
         if (socket.destroyed) continue;
+        const idle = now - (socket.__lastSeen || socket.__openedAt || now);
         if (idle > 20000) {
-          logger.warn('maya.bridge.watchdog', { port: this.port, idleMs: idle, clients: this.clients.size });
+          logger.warn('maya.bridge.watchdog', { port: this.port, idleMs: idle, remotePort: socket.remotePort, clients: this.clients.size });
           try { socket.destroy(); } catch {}
         }
       }
@@ -143,16 +145,32 @@ class MayaBridge {
 
   accept(socket) {
     socket.setNoDelay(true);
-    this.lastMessageAt = Date.now();
     socket.setEncoding('utf8');
-    socket.__openedAt = Date.now();
+    const now = Date.now();
+    // 同一时间只允许一个活跃 Maya。旧脚本被重复执行/换模块名加载时，
+    // 第二个连接会争抢 frame 推送，表现为 UI 反复 connected/disconnected。
+    for (const existing of this.clients) {
+      if (existing.destroyed) continue;
+      const lastSeen = existing.__lastSeen || existing.__openedAt || 0;
+      if (now - lastSeen < 12000) {
+        this.lastRejectAt = now;
+        logger.warn('maya.bridge.reject', { port: this.port, reason: 'already-connected', remotePort: socket.remotePort, activeRemotePort: existing.remotePort });
+        try { socket.write(JSON.stringify({ type: 'error', reason: 'already-connected', message: '已有活跃的 Maya 双向桥连接' }) + '\n'); } catch {}
+        socket.end();
+        return;
+      }
+    }
+    socket.__openedAt = now;
+    socket.__lastSeen = now;
+    this.lastMessageAt = now;
     this.clients.add(socket);
     this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（' + this.clients.size + ' 个 Maya 连接）');
     socket.write(JSON.stringify({ type: 'welcome', app: '1-2-Player', port: this.port }) + '\n');
-    logger.info('maya.bridge.open', { port: this.port, count: this.clients.size });
+    logger.info('maya.bridge.open', { port: this.port, count: this.clients.size, remotePort: socket.remotePort, remoteAddress: socket.remoteAddress });
     let buffer = '';
     socket.on('data', (chunk) => {
       this.lastMessageAt = Date.now();
+      socket.__lastSeen = this.lastMessageAt;
       buffer += chunk;
       if (buffer.length > 65536) {
         buffer = '';
@@ -171,6 +189,8 @@ class MayaBridge {
         port: this.port,
         reason,
         livedMs: Date.now() - (socket.__openedAt || Date.now()),
+        remotePort: socket.remotePort,
+        idleMs: Date.now() - (socket.__lastSeen || socket.__openedAt || Date.now()),
         remaining: this.clients.size,
       });
       this.clients.delete(socket);

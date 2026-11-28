@@ -38,17 +38,18 @@ except Exception:
 
 DEFAULT_HOST = '127.0.0.1'
 DEFAULT_PORT = 17891
+_port_source = 'default'
 # 播放器启动时把实际监听端口写在这里：17891 被占用时会自动顺延到 17900+。
 PORT_FILE = os.path.join(tempfile.gettempdir(), 'playbacktool_bridgeport.txt')
 
 
 def resolve_port(port=None):
-    """显式传入优先；否则读播放器写的端口文件；最后回退 17891。"""
-    try:
-        if port:
-            return int(port)
-    except Exception:
-        pass
+    """播放器写入的端口文件优先；显式 port 只在文件缺失/非法时使用。
+
+    旧脚本常写死 17891，而播放器的端口被占用时会顺延到 17900+；
+    以端口文件为准可以避免两边各连一个端口、反复重连。
+    """
+    global _port_source
     try:
         handle = open(PORT_FILE, 'r')
         try:
@@ -57,9 +58,19 @@ def resolve_port(port=None):
             handle.close()
         value = int(text)
         if 1 <= value <= 65535:
+            _port_source = 'file'
             return value
     except Exception:
         pass
+    try:
+        if port:
+            value = int(port)
+            if 1 <= value <= 65535:
+                _port_source = 'explicit'
+                return value
+    except Exception:
+        pass
+    _port_source = 'default'
     return DEFAULT_PORT
 
 _state = {
@@ -254,7 +265,7 @@ def start(host=DEFAULT_HOST, port=None):
     _state['thread'] = thread
     mode = _register_time_events()
     _log('time events: %s' % (mode or 'none'))
-    _log('bridge starting -> %s:%d (port file: %s)' % (_state['host'], _state['port'], PORT_FILE))
+    _log('bridge starting -> %s:%d (port source: %s, file: %s, module: %s)' % (_state['host'], _state['port'], _port_source, PORT_FILE, __name__))
     return True
 
 

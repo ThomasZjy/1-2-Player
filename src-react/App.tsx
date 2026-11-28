@@ -106,7 +106,13 @@ export default function App() {
   const [singleImageHold, setSingleImageHold] = useState(48);
   const [annotationDuration, setAnnotationDuration] = useState(1);
   const importPsdRef = useRef<(filePath?: string) => void>(() => {});
-  const [showStats, setShowStats] = useState(false);
+  const [showStats, setShowStats] = useState(false);
+  const [fbxVisible, setFbxVisible] = useState(() => {
+    try { return window.localStorage.getItem('p12.fbxVisible') !== '0'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem('p12.fbxVisible', fbxVisible ? '1' : '0'); } catch {}
+  }, [fbxVisible]);
   const [proxyMode, setProxyMode] = useState<'auto' | 'all' | 'off'>('auto');
   const toggleFullscreenWindow = () => {
     void window.api?.toggleFullscreen?.().then((next) => { if (next) setWinState(next); }).catch(() => undefined);
@@ -1440,16 +1446,6 @@ export default function App() {
               </div>
             )}
           </div>
-          <button
-            className={`mini-btn icon-btn${showTimeline ? ' active' : ''}`}
-            title={tx('显示/隐藏时间线')}
-            onClick={toggleTimeline}
-          >时</button>
-          <button
-            className={`mini-btn icon-btn${showInspector ? ' active' : ''}`}
-            title={tx('显示/隐藏检查器')}
-            onClick={toggleInspector}
-          >查</button>
           <button className="mini-btn" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
         </div>
         <div className="win-controls">
@@ -1489,6 +1485,12 @@ export default function App() {
             annotationDuration={annotationDuration}
           compositor={compositor}
           onExport={() => setExporting(true)}
+          timelineVisible={showTimeline}
+          fbxVisible={fbxVisible}
+          onToggleFbx={() => setFbxVisible((value) => !value)}
+          inspectorVisible={showInspector}
+          onToggleTimeline={toggleTimeline}
+          onToggleInspector={toggleInspector}
           shortcuts={shortcuts}
           doubleClickSeekSeconds={doubleClickSeekSeconds}
           showStats={showStats}

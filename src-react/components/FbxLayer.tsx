@@ -10,6 +10,8 @@ interface Props {
   slot: number;
   /** 手动指定的片段（对比视口下拉选择），为空时按轨道顺序自动取。 */
   clipId?: string | null;
+  /** 显示/隐藏整个 FBX 参考层；隐藏时暂停渲染。 */
+  visible?: boolean;
 }
 
 function findFbxClip(slot: number, clipId?: string | null): { clip: FbxClip; source: FbxSource } | null {
@@ -78,12 +80,19 @@ function makeCamera(preset: FbxClip['camera'], aspect: number, box: THREE.Box3):
   return camera;
 }
 
-export default function FbxLayer({ slot, clipId }: Props) {
+export default function FbxLayer({ slot, clipId, visible = true }: Props) {
   const [orbit, setOrbit] = useState(false);
   const [hasActive, setHasActive] = useState(false);
   const orbitRef = useRef(false);
   const orbitApi = useRef<((next: boolean) => void) | null>(null);
   const hasActiveRef = useRef(false);
+  const visibleRef = useRef(visible);
+
+  useEffect(() => {
+    visibleRef.current = visible;
+    const host = hostRef.current;
+    if (host) host.style.display = visible ? '' : 'none';
+  }, [visible]);
 
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

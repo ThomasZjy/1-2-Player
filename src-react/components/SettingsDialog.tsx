@@ -75,9 +75,8 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
 
   const bridgeCommand = useMemo(() => {
     const dir = info?.mayaDir || 'D:\\dsh-bin\\playbacktool\\maya';
-    const port = Number(settings?.maya.bridgePort) || 17891;
-    return `import sys\nsys.path.append(r"${dir}")\nimport p12_bridge\np12_bridge.start(port=${port})`;
-  }, [info, settings?.maya.bridgePort]);
+    return `import sys\nsys.path.append(r"${dir}")\nimport p12_bridge\np12_bridge.start()`;
+  }, [info]);
 
   const formatBytes = (value: number) => value >= 1024 * 1024 * 1024 ? `${(value / 1024 / 1024 / 1024).toFixed(2)} GB` : value >= 1024 * 1024 ? `${(value / 1024 / 1024).toFixed(1)} MB` : value >= 1024 ? `${Math.round(value / 1024)} KB` : `${value} B`;
   const clearCache = async (keys: string[]) => { const result = await window.api?.p1.clearCache(keys); if (result) setCacheInfo(result); };

@@ -27,6 +27,12 @@ interface Props {
   onHideStats?: () => void;
   annotationDuration?: number;
   immersive?: boolean;
+  timelineVisible?: boolean;
+  inspectorVisible?: boolean;
+  onToggleTimeline?: () => void;
+  onToggleInspector?: () => void;
+  fbxVisible?: boolean;
+  onToggleFbx?: () => void;
 }
 
 function formatTimecode(frame: number, fps: number): string {
@@ -113,7 +119,7 @@ function constrainCornerCrop(
   };
 }
 
-export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false }: Props) {
+export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false, timelineVisible = true, inspectorVisible = true, onToggleTimeline, onToggleInspector, fbxVisible = true, onToggleFbx }: Props) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -774,7 +780,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         >
           <div className="viewport-cell main">
             <canvas ref={canvasRef} />
-            <FbxLayer slot={0} clipId={viewports[0] || null} />
+            <FbxLayer slot={0} clipId={viewports[0] || null} visible={fbxVisible} />
             <PaintOverlay
               project={project}
               active={paintActive && !cropEditing && !clipCropEditing}
@@ -851,7 +857,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
                   onPointerUp={onExtraPointerUp}
                   onPointerCancel={onExtraPointerUp}
                 />
-                <FbxLayer slot={slot} clipId={viewports[slot] || null} />
+                <FbxLayer slot={slot} clipId={viewports[slot] || null} visible={fbxVisible} />
                 <span className="viewport-label">{tr('viewer.compare')} {slot} · {videoTracksTop[slot]?.name || '无对应轨道'}</span>
                 <select
                   className="viewport-select"
@@ -897,6 +903,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           >{tx('性能')}</button>
           <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
             {tx('画笔')}
+          </button>
+          <button className={`mini-btn${fbxVisible ? ' active' : ''}`} onClick={onToggleFbx} title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}>
+            FBX
           </button>
         </div>
 
@@ -1073,6 +1082,16 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           <span className="volume-label">{muted ? tx('静音') : `${masterVolume}%`}</span>
         </div>
         <div className="transport-spacer" />
+        <button
+          className={`mini-btn icon-btn${timelineVisible ? ' active' : ''}`}
+          title={tx('显示/隐藏时间线')}
+          onClick={onToggleTimeline}
+        >时</button>
+        <button
+          className={`mini-btn icon-btn${inspectorVisible ? ' active' : ''}`}
+          title={tx('显示/隐藏检查器')}
+          onClick={onToggleInspector}
+        >查</button>
         <button className="primary-btn" onClick={onExport}>{tx('导出')}</button>
       </div>
     </section>

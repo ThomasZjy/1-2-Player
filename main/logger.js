@@ -47,6 +47,10 @@ function append(level, operation, message, extra) {
   }
 }
 
+function warn(operation, extra) {
+  return append('warn', operation, extra && extra.message ? extra.message : '', extra || {});
+}
+
 function info(operation, extra) {
   return append('info', operation, extra && extra.message ? extra.message : '', extra || {});
 }
@@ -99,4 +103,4 @@ function open() {
   } catch {}
 }
 
-module.exports = { logPath, info, error: logError, tail, open };
+module.exports = { logPath, info, warn, error: logError, tail, open };
