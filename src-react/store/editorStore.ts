@@ -1036,6 +1036,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
               in: Math.max(0, Math.round(segment.in)),
               out: Math.max(0, Math.round(segment.out)),
               name: segment.name,
+              transition: segment.transition,
+              composite: segment.composite,
             }))
           : undefined,
       },

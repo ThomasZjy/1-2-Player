@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Project, ReviewComposite } from '../types';
+import type { Project, ReviewComposite, ReviewCompositeCell } from '../types';
 import { useEditorStore } from '../store/editorStore';
 import { useT } from '../lib/i18n';
 
@@ -65,6 +65,7 @@ export default function QueueDialog({ onClose }: Props) {
   const [compositeLeft, setCompositeLeft] = useState('');
   const [compositeRight, setCompositeRight] = useState('');
   const [compositeLayout, setCompositeLayout] = useState<'h2' | 'v2'>('h2');
+  const [editingComposite, setEditingComposite] = useState('');
 
   // 队列里只保留仍然存在的片段；为空时用时间线顺序兜底展示。
   const ordered = useMemo(() => {
@@ -246,6 +247,7 @@ export default function QueueDialog({ onClose }: Props) {
                         />
                       </>
                     )}
+                    {item.composite && (<button className={`mini-btn${editingComposite===item.id?' active':''}`} title={t('单格调节')} onClick={() => setEditingComposite(editingComposite===item.id?'':item.id)}>{t('调节')}</button>)}
                     <button className="mini-btn" title={t('上移')} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
                     <button className="mini-btn" title={t('下移')} disabled={index === ordered.length - 1} onClick={() => move(index, 1)}>↓</button>
                     <button className="mini-btn" title={t('移出队列')} onClick={() => remove(index)}>✕</button>
@@ -261,6 +263,30 @@ export default function QueueDialog({ onClose }: Props) {
             </p>
           )}
         </div>
+        {(() => {
+          const editing = ordered.find((row) => row.id === editingComposite);
+          if (!editing?.composite) return null;
+          const patchCell = (cellIndex: number, patch: Partial<ReviewCompositeCell>) => {
+            const next = ordered.map((row) => row.id !== editing.id || !row.composite ? row : {
+              ...row,
+              composite: { ...row.composite, cells: row.composite.cells.map((cell, i) => i === cellIndex ? { ...cell, ...patch } : cell) },
+            });
+            apply(next);
+          };
+          return (
+            <div className="composite-editor">
+              <div className="composite-editor-head"><span>{t('单格调节')}</span><span className="muted">{editing.name}</span><button className="mini-btn" onClick={() => setEditingComposite('')}>✕</button></div>
+              {editing.composite.cells.map((cell, cellIndex) => (
+                <div className="composite-cell-row" key={cell.id}>
+                  <span className="composite-cell-name">{cell.name || `${t('格子')} ${cellIndex + 1}`}</span>
+                  <label>{t('尺寸')}<input type="number" min={10} max={200} value={Math.round((cell.scale ?? 1) * 100)} onChange={(event) => patchCell(cellIndex, { scale: Math.max(0.1, Math.min(2, (Number(event.target.value) || 100) / 100)) })} />%</label>
+                  <label>{t('水平')}<input type="number" min={-50} max={50} value={Math.round(cell.x ?? 0)} onChange={(event) => patchCell(cellIndex, { x: Math.max(-50, Math.min(50, Number(event.target.value) || 0)) })} /></label>
+                  <label>{t('垂直')}<input type="number" min={-50} max={50} value={Math.round(cell.y ?? 0)} onChange={(event) => patchCell(cellIndex, { y: Math.max(-50, Math.min(50, Number(event.target.value) || 0)) })} /></label>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
         <div className="composite-builder">
           <span>{t('分屏对比')}</span>
           <select value={compositeLeft} onChange={(event) => setCompositeLeft(event.target.value)}>
