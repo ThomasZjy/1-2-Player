@@ -61,7 +61,7 @@ function normalizeSegment(
   invalid: { count: number },
 ): Omit<ReviewPlanSegment, 'seqStart' | 'seqEnd'> | null {
   if (segment.composite) {
-    const layout = segment.composite.layout === 'v2' ? 'v2' : 'h2';
+    const rawLayout = segment.composite.layout;const layout = rawLayout === 'v2' ? 'v2' : rawLayout === 'grid2x2' ? 'grid2x2' : 'h2';
     const cells: ReviewCompositeCell[] = [];
     for (const raw of segment.composite.cells || []) {
       const cellFound = findClip(project, raw.clipId);
@@ -71,7 +71,7 @@ function normalizeSegment(
       const outPoint = Math.max(inPoint + 1, Math.min(duration, Math.round(raw.out || duration)));
       cells.push({ id: raw.id || `cell-${cells.length}`, clipId: cellFound.clip.id, in: inPoint, out: outPoint, name: raw.name || cellFound.clip.name, scale: raw.scale, x: raw.x, y: raw.y });
     }
-    if (cells.length < 2) { invalid.count += 1; return null; }
+    if (cells.length < (layout === 'grid2x2' ? 4 : 2)) { invalid.count += 1; return null; }
     const first = findClip(project, cells[0].clipId);
     if (!first) { invalid.count += 1; return null; }
     const length = Math.max(1, ...cells.map((cell) => cell.out - cell.in));
@@ -240,9 +240,13 @@ export function compositeProjectForSegment(
   cells.forEach((cell, index) => {
     const found = findClip(project, cell.clipId);
     if (!found) return;
-    const horizontal = segment.composite!.layout === 'h2';
-    const baseX = horizontal ? (index === 0 ? -25 : 25) : 0;
-    const baseY = horizontal ? 0 : (index === 0 ? -25 : 25);
+    const layout = segment.composite!.layout;
+    const positions: Array<[number, number]> = layout === 'h2'
+      ? [[-25, 0], [25, 0]]
+      : layout === 'v2'
+        ? [[0, -25], [0, 25]]
+        : [[-25, -25], [25, -25], [-25, 25], [25, 25]];
+    const [baseX, baseY] = positions[index] || [0, 0];
     const scale = 0.5 * Math.max(0.05, cell.scale ?? 1);
     const clip: Clip = {
       ...found.clip,

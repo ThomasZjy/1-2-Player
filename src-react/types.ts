@@ -252,7 +252,7 @@ export interface Track {
 /** 审片序列的一段：只引用时间线片段，不复制片段数据。 */
 export interface ReviewTransition { type: 'dissolve' | 'black'; duration: number; }
 
-export type ReviewCompositeLayout = 'h2' | 'v2';
+export type ReviewCompositeLayout = 'h2' | 'v2' | 'grid2x2';
 export interface ReviewCompositeCell {
   id: string;
   clipId: string;

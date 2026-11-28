@@ -64,7 +64,9 @@ export default function QueueDialog({ onClose }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [compositeLeft, setCompositeLeft] = useState('');
   const [compositeRight, setCompositeRight] = useState('');
-  const [compositeLayout, setCompositeLayout] = useState<'h2' | 'v2'>('h2');
+  const [compositeThird, setCompositeThird] = useState('');
+  const [compositeFourth, setCompositeFourth] = useState('');
+  const [compositeLayout, setCompositeLayout] = useState<'h2' | 'v2' | 'grid2x2'>('h2');
   const [editingComposite, setEditingComposite] = useState('');
 
   // 队列里只保留仍然存在的片段；为空时用时间线顺序兜底展示。
@@ -145,14 +147,15 @@ export default function QueueDialog({ onClose }: Props) {
   const appendMissing = () => apply([...ordered, ...missing]);
 
   const addComposite = () => {
-    const left = byId.get(compositeLeft);
-    const right = byId.get(compositeRight);
-    if (!left || !right || left.id === right.id) return;
-    const length = Math.max(1, Math.min(left.out - left.in, right.out - right.in));
+    const picked = [compositeLeft, compositeRight, compositeThird, compositeFourth].map((id) => byId.get(id)).filter((item): item is QueueItem => !!item);
+    const need = compositeLayout === 'grid2x2' ? 4 : 2;
+    if (picked.length < need || new Set(picked.map((item) => item.id)).size !== picked.length) return;
+    const cells = picked.slice(0, need);
+    const length = Math.max(1, Math.min(...cells.map((item) => item.out - item.in)));
     const item: QueueItem = {
-      ...left,
+      ...cells[0],
       id: `composite-${Date.now()}`,
-      name: `${t('分屏对比')} · ${left.name} / ${right.name}`,
+      name: `${t('分屏对比')} · ${cells.map((cell) => cell.name).join(' / ')}`,
       trackName: t('分屏'),
       start: 0,
       end: length,
@@ -160,10 +163,7 @@ export default function QueueDialog({ onClose }: Props) {
       out: length,
       composite: {
         layout: compositeLayout,
-        cells: [
-          { id: 'cell-a', clipId: left.id, in: left.in, out: left.in + length, name: left.name },
-          { id: 'cell-b', clipId: right.id, in: right.in, out: right.in + length, name: right.name },
-        ],
+        cells: cells.map((cell, index) => ({ id: `cell-${index}`, clipId: cell.id, in: cell.in, out: cell.in + length, name: cell.name })),
       },
     };
     apply([...ordered, item]);
@@ -297,11 +297,24 @@ export default function QueueDialog({ onClose }: Props) {
             <option value="">{t('右/下片段')}</option>
             {allItems.map((item) => <option key={`r-${item.id}`} value={item.id}>{item.name}</option>)}
           </select>
-          <select value={compositeLayout} onChange={(event) => setCompositeLayout(event.target.value as 'h2' | 'v2')}>
+          {compositeLayout === 'grid2x2' && (
+            <>
+              <select value={compositeThird} onChange={(event) => setCompositeThird(event.target.value)}>
+                <option value="">{t('第三片段')}</option>
+                {allItems.map((item) => <option key={`t-${item.id}`} value={item.id}>{item.name}</option>)}
+              </select>
+              <select value={compositeFourth} onChange={(event) => setCompositeFourth(event.target.value)}>
+                <option value="">{t('第四片段')}</option>
+                {allItems.map((item) => <option key={`f-${item.id}`} value={item.id}>{item.name}</option>)}
+              </select>
+            </>
+          )}
+          <select value={compositeLayout} onChange={(event) => setCompositeLayout(event.target.value as 'h2' | 'v2' | 'grid2x2')}>
             <option value="h2">{t('左右')}</option>
             <option value="v2">{t('上下')}</option>
+            <option value="grid2x2">{t('四宫格')}</option>
           </select>
-          <button className="ghost-btn" onClick={addComposite} disabled={!compositeLeft || !compositeRight || compositeLeft === compositeRight}>{t('添加分屏')}</button>
+          <button className="ghost-btn" onClick={addComposite} disabled={compositeLayout === 'grid2x2' ? (!compositeLeft || !compositeRight || !compositeThird || !compositeFourth) : (!compositeLeft || !compositeRight || compositeLeft === compositeRight)}>{t('添加分屏')}</button>
         </div>
         <footer className="modal-footer queue-footer">
           <button className="ghost-btn" onClick={appendSelected} disabled={!selectedClipIds.length}>{t('加入选中片段')}</button>
