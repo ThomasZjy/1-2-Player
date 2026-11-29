@@ -812,10 +812,10 @@ function registerIpc() {
     }
     const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
     const win = new BrowserWindow({
-      width: 286,
-      height: 430,
-      minWidth: 250,
-      minHeight: 360,
+      width: 320,
+      height: 600,
+      minWidth: 280,
+      minHeight: 420,
       title: '画笔工具箱',
       backgroundColor: '#15171b',
       alwaysOnTop: true,

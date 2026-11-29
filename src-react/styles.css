@@ -2457,6 +2457,9 @@ input:focus, select:focus { border-color: var(--accent); }
 .brush-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .brush-tools .mini-btn { justify-content: center; height: 26px; font-size: 12px; }
 .brush-tools .mini-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #101216); }
+.brush-layer-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.brush-layer-seg .mini-btn { justify-content: center; height: 26px; font-size: 12px; }
+.brush-layer-seg .mini-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #101216); }
 .brush-row { display: flex; align-items: center; gap: 7px; min-height: 24px; }
 .brush-label { width: 32px; color: var(--muted); font-size: 11px; flex: none; }
 .brush-row input[type='color'] { width: 30px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: none; cursor: pointer; }
@@ -2527,7 +2530,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .brush-os-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .brush-os-head b { font-size: 13px; }
 .brush-os-head span { color: var(--muted); font-size: 10px; }
-.brush-os-body { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.brush-os-body { display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: auto; }
 .brush-os-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .brush-os-tools .mini-btn { height: 30px; }
 .brush-os-tools .mini-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #101216); }

@@ -13,10 +13,14 @@ import { cropSize, timelineDuration } from '../lib/timeline';
 import { buildReviewPlan, compositeProjectForSegment, segmentAtSourceFrame, soloProjectForSegment, transitionProjectForSegments } from '../lib/reviewSequence';
 import { comboLabel } from '../lib/shortcuts';
 import { useEditorStore } from '../store/editorStore';
-import type { AnnotationTool } from '../types';
+import type { AnnotationLayer, AnnotationTool } from '../types';
 import { useT } from '../lib/i18n';
 import { translatePhrase } from '../lib/i18n';
 const tx = translatePhrase;
+
+function loadBrushState(): Record<string, unknown> {
+  try { return JSON.parse(window.localStorage.getItem('p12.brushState') || '{}') as Record<string, unknown>; } catch { return {}; }
+}
 
 interface Props {
   compositor: Compositor;
@@ -161,17 +165,32 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [viewZoom, setViewZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [viewMode, setViewMode] = useState(() => window.localStorage.getItem('p12.viewMode') !== '0');
+  const brushDefaults = useRef(loadBrushState()).current;
   const [paintActive, setPaintActive] = useState(false);
-  const [paintTool, setPaintTool] = useState<AnnotationTool>('pen');
-  const [paintColor, setPaintColor] = useState('#ff4d4f');
-  const [paintWidth, setPaintWidth] = useState(6);
+  const [paintTool, setPaintTool] = useState<AnnotationTool>((brushDefaults.tool as AnnotationTool) || 'pen');
+  const [paintColor, setPaintColor] = useState(String(brushDefaults.color || '#ff4d4f'));
+  const [paintWidth, setPaintWidth] = useState(Number(brushDefaults.width) || 6);
+  const [paintLayer, setPaintLayer] = useState<AnnotationLayer>((brushDefaults.layer as AnnotationLayer) || 'foreground');
+  const [paintOpacity, setPaintOpacity] = useState(Number.isFinite(Number(brushDefaults.opacity)) ? Math.max(0, Math.min(100, Number(brushDefaults.opacity))) : 100);
+  const [paintDuration, setPaintDuration] = useState(Math.max(1, Number(brushDefaults.duration) || annotationDuration));
+  const [paintOnion, setPaintOnion] = useState(!!(project.annotationView?.onion ?? brushDefaults.onion));
+  const [paintOnionCount, setPaintOnionCount] = useState(Math.max(1, Math.min(6, Number(project.annotationView?.onionCount ?? brushDefaults.onionCount) || 2)));
   const [brushDetached, setBrushDetached] = useState(false);
   const addAnnotation = useEditorStore((state) => state.addAnnotation);
-  const undo = useEditorStore((state) => state.undo);
+  const setAnnotationView = useEditorStore((state) => state.setAnnotationView);
+  const undoAnnotationAtFrame = useEditorStore((state) => state.undoAnnotationAtFrame);
 
   useEffect(() => {
-    window.localStorage.setItem('p12.brushState', JSON.stringify({ tool: paintTool, color: paintColor, width: paintWidth }));
-  }, [paintTool, paintColor, paintWidth]);
+    window.localStorage.setItem('p12.brushState', JSON.stringify({ tool: paintTool, color: paintColor, width: paintWidth, layer: paintLayer, opacity: paintOpacity, duration: paintDuration, onion: paintOnion, onionCount: paintOnionCount }));
+  }, [paintTool, paintColor, paintWidth, paintLayer, paintOpacity, paintDuration, paintOnion, paintOnionCount]);
+
+  useEffect(() => {
+    const view = project.annotationView;
+    if (!view) return;
+    if (typeof view.onion === 'boolean') setPaintOnion(view.onion);
+    if (view.onionCount != null) setPaintOnionCount(Math.max(1, Math.min(6, Number(view.onionCount) || 2)));
+  }, [project.annotationView?.onion, project.annotationView?.onionCount]);
+
 
   useEffect(() => {
     const off = window.api?.on('p1:brush-command', (data) => {
@@ -179,7 +198,20 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       if (command?.type === 'tool') setPaintTool(command.value as AnnotationTool);
       else if (command?.type === 'color') setPaintColor(String(command.value || '#ff4d4f'));
       else if (command?.type === 'width') setPaintWidth(Math.max(1, Math.min(24, Number(command.value) || 6)));
-      else if (command?.type === 'undo') undo();
+      else if (command?.type === 'layer') setPaintLayer(command.value === 'background' ? 'background' : 'foreground');
+      else if (command?.type === 'opacity') setPaintOpacity(Math.max(0, Math.min(100, Number(command.value) || 0)));
+      else if (command?.type === 'duration') setPaintDuration(Math.max(1, Math.min(48, Number(command.value) || 1)));
+      else if (command?.type === 'onion') {
+        const value = !!command.value;
+        setPaintOnion(value);
+        setAnnotationView({ onion: value, onionCount: paintOnionCount });
+      }
+      else if (command?.type === 'onionCount') {
+        const value = Math.max(1, Math.min(6, Number(command.value) || 2));
+        setPaintOnionCount(value);
+        setAnnotationView({ onion: paintOnion, onionCount: value });
+      }
+      else if (command?.type === 'undo') undoAnnotationAtFrame(project.currentFrame, paintLayer);
       else if (command?.type === 'active') setPaintActive(!!command.value);
       else if (command?.type === 'detached') {
         setBrushDetached(!!command.value);
@@ -187,7 +219,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       }
     });
     return off;
-  }, [undo]);
+  }, [undoAnnotationAtFrame, project.currentFrame, paintLayer]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -746,14 +778,16 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               tool={paintTool}
               color={paintColor}
               width={paintWidth}
-              duration={annotationDuration}
+              duration={paintDuration}
               view={viewRef.current}
               onCommit={(points) => addAnnotation({
                 tool: paintTool,
                 color: paintColor,
                 width: paintWidth,
                 frame: project.currentFrame,
-                duration: Math.max(1, Math.round(annotationDuration || 1)),
+                duration: Math.max(1, Math.round(paintDuration || 1)),
+                layer: paintLayer,
+                opacity: paintOpacity,
                 points,
               })}
             />
@@ -875,12 +909,21 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           width={paintWidth}
           frame={project.currentFrame}
           total={total}
-          duration={annotationDuration}
+          duration={paintDuration}
+          layer={paintLayer}
+          opacity={paintOpacity}
+          onion={paintOnion}
+          onionCount={paintOnionCount}
           tx={tx}
           onTool={setPaintTool}
           onColor={setPaintColor}
           onWidth={setPaintWidth}
-          onUndo={undo}
+          onLayer={setPaintLayer}
+          onOpacity={setPaintOpacity}
+          onDuration={setPaintDuration}
+          onOnion={(value) => { setPaintOnion(value); setAnnotationView({ onion: value, onionCount: paintOnionCount }); }}
+          onOnionCount={(value) => { setPaintOnionCount(value); setAnnotationView({ onion: paintOnion, onionCount: value }); }}
+          onUndo={() => undoAnnotationAtFrame(project.currentFrame, paintLayer)}
           onClose={() => setPaintActive(false)}
           onDetach={() => { void window.api?.p1.openBrushToolbox(); }}
         />}

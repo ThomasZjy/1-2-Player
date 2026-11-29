@@ -1101,22 +1101,25 @@ export class Compositor {
         if (id.includes('__trans_') && !liveIds.has(id)) entry.element.pause();
       }
     }
-    if (includeAnnotations) this.drawAnnotations(project, frame, ctx);
+    if (includeAnnotations) this.drawAnnotations(project, frame, ctx, forExport, playing);
     if (frameChanged) this.captureLastFrame();
     return this.full;
   }
 
-  private drawAnnotations(project: Project, frame: number, ctx: CanvasRenderingContext2D): void {
-    const items = (project.annotations || []).filter((item) => frame >= item.frame && frame < item.frame + Math.max(1, item.duration));
+  private drawAnnotations(project: Project, frame: number, ctx: CanvasRenderingContext2D, forExport: boolean, playing: boolean): void {
+    const items = project.annotations || [];
     if (items.length === 0) return;
     const width = this.full.width;
     const height = this.full.height;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (const item of items) {
+
+    const stroke = (item: NonNullable<Project['annotations']>[number], alpha: number) => {
       const points = item.points.map((point) => ({ x: point.x * width, y: point.y * height }));
-      if (points.length === 0) continue;
+      if (points.length === 0) return;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       ctx.strokeStyle = item.color;
       ctx.fillStyle = item.color;
       ctx.lineWidth = Math.max(1, item.width * (width / Math.max(1, project.width)));
@@ -1153,6 +1156,33 @@ export class Compositor {
           ctx.beginPath();
           ctx.ellipse(x + w / 2, y + h / 2, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2);
           ctx.stroke();
+        }
+      }
+      ctx.restore();
+    };
+
+    const activeAt = (item: NonNullable<Project['annotations']>[number], at: number) => {
+      const itemLayer = item.layer || 'foreground';
+      if (itemLayer === 'background') return true;
+      return at >= item.frame && at < item.frame + Math.max(1, item.duration);
+    };
+    const opacity = (item: NonNullable<Project['annotations']>[number]) => Math.max(0, Math.min(1, (item.opacity ?? 100) / 100));
+
+    for (const item of items) {
+      if ((item.layer || 'foreground') === 'background') stroke(item, opacity(item));
+    }
+    for (const item of items) {
+      if ((item.layer || 'foreground') !== 'background' && activeAt(item, frame)) stroke(item, opacity(item));
+    }
+
+    const onion = project.annotationView;
+    if (!forExport && !playing && onion?.onion) {
+      const count = Math.max(1, Math.min(12, Math.round(onion.onionCount ?? 2)));
+      for (let delta = count; delta >= 1; delta -= 1) {
+        const alpha = 0.42 / delta;
+        for (const item of items) {
+          if ((item.layer || 'foreground') === 'background') continue;
+          if (activeAt(item, frame - delta) || activeAt(item, frame + delta)) stroke(item, alpha * opacity(item));
         }
       }
     }

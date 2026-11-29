@@ -124,6 +124,8 @@ interface EditorState {
   updateAnnotation: (id: string, patch: Partial<Omit<import('../types').Annotation, 'id'>>) => void;
   removeAnnotation: (id: string) => void;
   clearAnnotations: () => void;
+  setAnnotationView: (patch: Partial<import('../types').AnnotationView>) => void;
+  undoAnnotationAtFrame: (frame: number, layer?: import('../types').AnnotationLayer) => void;
   /** 把选中的片段合并成一条嵌套序列，并用一个序列片段替换它们（最多两层）。 */
   nestClips: (clipIds: string[], name?: string) => string | null;
   createMontageCollection: (clipIds: string[]) => string | null;
@@ -344,6 +346,10 @@ export function normalizeProject(project: Project): Project {
               : undefined,
           }))
       : undefined,
+    annotationView: {
+      onion: !!project.annotationView?.onion,
+      onionCount: Math.max(1, Math.min(12, Math.round(Number(project.annotationView?.onionCount) || 2))),
+    },
     annotations: (project.annotations || [])
       .filter((item) => item && Array.isArray(item.points) && item.points.length > 0)
       .map((item) => ({
@@ -353,6 +359,8 @@ export function normalizeProject(project: Project): Project {
         width: Math.max(1, Math.min(40, Number(item.width) || 4)),
         frame: Math.max(0, Math.round(item.frame || 0)),
         duration: Math.max(1, Math.round(item.duration || 1)),
+        layer: (item.layer === 'background' ? 'background' : 'foreground') as import('../types').AnnotationLayer,
+        opacity: Math.max(0, Math.min(100, Math.round(Number(item.opacity ?? 100)))),
         points: item.points
           .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
           .map((point) => ({ x: Math.max(0, Math.min(1, point.x)), y: Math.max(0, Math.min(1, point.y)) })),
@@ -1103,6 +1111,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
             ...annotation,
             id,
             duration: Math.max(1, Math.round(annotation.duration || 1)),
+            layer: annotation.layer || 'foreground',
+            opacity: Math.max(0, Math.min(100, Math.round(annotation.opacity ?? 100))),
             points: annotation.points.map((point) => ({
               x: Math.max(0, Math.min(1, point.x)),
               y: Math.max(0, Math.min(1, point.y)),
@@ -1121,6 +1131,22 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       annotations: (project.annotations || []).filter((item) => item.id !== id),
     })),
     clearAnnotations: () => mutate('清空画笔标注', (project) => ({ ...project, annotations: [] })),
+    setAnnotationView: (patch) => mutate('调整标注显示', (project) => ({
+      ...project,
+      annotationView: { ...(project.annotationView || {}), ...patch },
+    })),
+    undoAnnotationAtFrame: (frame, layer) => mutate('撤销当前帧标注', (project) => {
+      const annotations = project.annotations || [];
+      let index = -1;
+      for (let i = annotations.length - 1; i >= 0; i -= 1) {
+        const item = annotations[i];
+        const itemLayer = item.layer || 'foreground';
+        if (layer && itemLayer !== layer) continue;
+        if (itemLayer === 'background' || item.frame === frame) { index = i; break; }
+      }
+      if (index < 0) return project;
+      return { ...project, annotations: annotations.filter((_, i) => i !== index) };
+    }),
     nestClips: (clipIds, name) => {
       const wanted = new Set(clipIds);
       const picked: { id: string; trackId: string; start: number; duration: number }[] = [];

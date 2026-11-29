@@ -314,6 +314,8 @@ export interface Project {
   markers?: Marker[];
   /** 画面画笔标注：矢量坐标（0–1 归一化），按帧区间显示。 */
   annotations?: Annotation[];
+  /** 标注预览选项：洋葱皮只在预览生效，导出始终关闭。 */
+  annotationView?: AnnotationView;
   /** 串播队列（片段 id 顺序）与开关：只影响播放，不写进导出。 */
   playQueue?: string[];
   queueEnabled?: boolean;
@@ -411,6 +413,8 @@ export interface MontageWindowPayload {
 }
 
 export type AnnotationTool = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse';
+export type AnnotationLayer = 'foreground' | 'background';
+export interface AnnotationView { onion?: boolean; onionCount?: number; }
 
 export interface AnnotationPoint { x: number; y: number; }
 
@@ -423,6 +427,10 @@ export interface Annotation {
   duration: number;
   /** 归一化到画面 0–1，视频/图片缩放不影响标注位置。 */
   points: AnnotationPoint[];
+  /** 前景跟随帧区间；背景始终显示。旧数据缺省按前景。 */
+  layer?: AnnotationLayer;
+  /** 不透明度 0–100，旧数据缺省 100。 */
+  opacity?: number;
 }
 
 export interface ScanGroup {

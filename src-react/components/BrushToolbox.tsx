@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { AnnotationTool } from '../types';
+import type { AnnotationLayer, AnnotationTool } from '../types';
 
 type Dock = 'left' | 'right' | 'float';
 interface PanelState {
@@ -18,10 +18,19 @@ interface Props {
   frame: number;
   total: number;
   duration: number;
+  layer: AnnotationLayer;
+  opacity: number;
+  onion: boolean;
+  onionCount: number;
   tx: (value: string) => string;
   onTool: (tool: AnnotationTool) => void;
   onColor: (color: string) => void;
   onWidth: (width: number) => void;
+  onLayer: (layer: AnnotationLayer) => void;
+  onOpacity: (opacity: number) => void;
+  onDuration: (duration: number) => void;
+  onOnion: (onion: boolean) => void;
+  onOnionCount: (count: number) => void;
   onUndo: () => void;
   onClose: () => void;
   onDetach: () => void;
@@ -72,7 +81,7 @@ function clampPosition(left: number, top: number, width: number, height: number)
   };
 }
 
-export default function BrushToolbox({ active, tool, color, width, frame, total, duration, tx, onTool, onColor, onWidth, onUndo, onClose, onDetach }: Props) {
+export default function BrushToolbox({ active, tool, color, width, frame, total, duration, layer, opacity, onion, onionCount, tx, onTool, onColor, onWidth, onLayer, onOpacity, onDuration, onOnion, onOnionCount, onUndo, onClose, onDetach }: Props) {
   const [panel, setPanel] = useState<PanelState>(loadPanel);
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null);
@@ -151,6 +160,9 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
       data-brush-dock={panel.dock}
       data-brush-frame={frame}
       data-brush-duration={duration}
+      data-brush-layer={layer}
+      data-brush-opacity={opacity}
+      data-brush-onion={onion ? 1 : 0}
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div
@@ -189,6 +201,10 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
       </div>
       {!panel.collapsed && (
         <div className="brush-body">
+          <div className="brush-layer-seg">
+            <button className={`mini-btn${layer === 'foreground' ? ' active' : ''}`} onClick={() => onLayer('foreground')} title={tx('前景标注只显示在落笔帧和持续帧内')}>{tx('前景')}</button>
+            <button className={`mini-btn${layer === 'background' ? ' active' : ''}`} onClick={() => onLayer('background')} title={tx('背景标注在所有帧显示')}>{tx('背景')}</button>
+          </div>
           <div className="brush-tools">
             {TOOLS.map(([value, label]) => (
               <button
@@ -236,10 +252,21 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
             />
             <span className="brush-value">{width}px</span>
           </div>
+          <div className="brush-row">
+            <span className="brush-label">{tx('不透明')}</span>
+            <input className="brush-width" type="range" min={0} max={100} value={opacity} onChange={(event) => onOpacity(Number(event.target.value))} title={tx('标注不透明度')} />
+            <span className="brush-value">{opacity}%</span>
+          </div>
           <div className="brush-row brush-duration-row">
             <span className="brush-label">{tx('持续')}</span>
-            <span className="brush-duration">{duration} {tx('帧')}</span>
-            <span className="brush-hint">{tx('当前帧落笔')}</span>
+            <input className="brush-width" type="range" min={1} max={48} value={Math.max(1, Math.min(48, duration))} onChange={(event) => onDuration(Number(event.target.value))} title={tx('标注在当前帧之后保持的帧数')} />
+            <span className="brush-value">{duration}f</span>
+          </div>
+          <div className="brush-row">
+            <span className="brush-label">{tx('洋葱')}</span>
+            <button className={`mini-btn${onion ? ' active' : ''}`} onClick={() => onOnion(!onion)} title={tx('暂停时显示前后帧标注，导出不包含')}>{onion ? tx('开') : tx('关')}</button>
+            <input className="brush-width" type="range" min={1} max={6} value={onionCount} disabled={!onion} onChange={(event) => onOnionCount(Number(event.target.value))} />
+            <span className="brush-value">{onionCount}f</span>
           </div>
           <div className="brush-footer">
             <span className="brush-hint">F8</span>
@@ -247,7 +274,7 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
               className="mini-btn"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={onUndo}
-              title={tx('撤销（Ctrl+Z）')}
+              title={tx('撤销当前层的最后一笔，Ctrl+Z 为全局撤销')}
             >{tx('撤销')}</button>
           </div>
         </div>
