@@ -63,5 +63,6 @@ const dropTest=await main.ev(`(()=>{const lane=document.querySelector('.lane[dat
 await shot(main,'t2-track-drop');
 const s4=JSON.parse(fs.readFileSync(path.join(userData,'session-cache','session.json'),'utf8'));
 const v2Drop=s4.project.tracks.find(t=>t.id==='video-2').clips.map(c=>({id:c.id,effect:c.effectPreset||null,strength:c.effectStrength}));
-const v1AfterAudio=s3.project.tracks.find(t=>t.id==='video-1').clips.map(c=>({id:c.id,fadeIn:c.fadeIn||0,fadeOut:c.fadeOut||0}));console.log(JSON.stringify({tab,labels,headers,undoTitles,trackSelect,scopeTrack,targetText,blur,v1,v2,undoClick,v1Undo,v1AfterAudio,dropTest,v2Drop,aud:audRes,problems:main.problems},null,2));
+const scrollMetrics=await main.ev(`(()=>{const s=document.querySelector('.timeline-scroll');if(!s)return null;const before=s.scrollTop;const h=s.scrollHeight,w=s.clientHeight;s.scrollTop=h;return {h,w,before,after:s.scrollTop,overflow:getComputedStyle(s).overflowY,scrollbar:getComputedStyle(s).scrollbarWidth}})()`);await sleep(300);await shot(main,'t2-track-scroll');
+const v1AfterAudio=s3.project.tracks.find(t=>t.id==='video-1').clips.map(c=>({id:c.id,fadeIn:c.fadeIn||0,fadeOut:c.fadeOut||0}));console.log(JSON.stringify({tab,labels,headers,undoTitles,trackSelect,scopeTrack,targetText,blur,v1,v2,undoClick,v1Undo,v1AfterAudio,dropTest,v2Drop,aud:audRes,scrollMetrics,problems:main.problems},null,2));
 app.kill();
