@@ -1150,7 +1150,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         : picked.length === 3
           ? [{ x: 1 / 6, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 5 / 6, y: 0.5 }]
           : [{ x: 0.25, y: 0.25 }, { x: 0.75, y: 0.25 }, { x: 0.25, y: 0.75 }, { x: 0.75, y: 0.75 }];
-      const regions = picked.map((item, index) => ({ id: makeId('region'), clipId: item.clip.id, anchor: anchors[index] }));
+      const regions = picked.map((item, index) => ({ id: makeId('region'), clipId: item.clip.id, anchor: anchors[index], volume: 100, fadeIn: 0, fadeOut: 0 }));
       const name = `多画面集合 ${(get().project.sequences?.length || 0) + 1}`;
       const sequenceClip: Clip = {
         id: sequenceClipId, sourceId: '', name, type: 'sequence', sequenceId,

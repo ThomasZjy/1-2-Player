@@ -148,6 +148,16 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
   const setMontageConfig = useEditorStore((state) => state.setMontageConfig);
   const nestClips = useEditorStore((state) => state.nestClips);
   const createMontageCollection = useEditorStore((state) => state.createMontageCollection);
+  const updateSequence = useEditorStore((state) => state.updateSequence);
+  const setMontageRegionAudio = (sequenceId: string, regionId: string, patch: { volume?: number; fadeIn?: number; fadeOut?: number }) => {
+    updateSequence(sequenceId, (sequence) => sequence.montage ? {
+      ...sequence,
+      montage: {
+        ...sequence.montage,
+        regions: (sequence.montage.regions || []).map((region) => region.id === regionId ? { ...region, ...patch } : region),
+      },
+    } : sequence, `montage-audio-${regionId}`);
+  };
   const selectedSequence = selected?.type === 'sequence'
     ? (project.sequences || []).find((sequence) => sequence.id === selected.sequenceId)
     : undefined;
@@ -923,6 +933,31 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
               <b>{Math.round(selected.opacity * 100)}%</b>
             </div>
             <p className="muted small">{tx('嵌套序列片段可以像视频片段一样移动、裁剪和分割；序列内部保留原来的片段与轨道，最多嵌套两层。')}</p>
+            {selectedSequence?.montage?.regions?.length ? (
+              <div className="montage-audio">
+                <div className="montage-audio-head">{tx('多画面音频')}</div>
+                {selectedSequence.montage.regions.map((region, index) => {
+                  const inner = selectedSequence.tracks.flatMap((track) => track.clips).find((clip) => clip.id === region.clipId);
+                  return (
+                    <div className="montage-audio-row" key={region.id}>
+                      <div className="montage-audio-name">{index + 1} · {inner?.name || tx('空')}</div>
+                      <label>{tx('音量')}
+                        <input type="range" min={0} max={200} value={region.volume ?? 100} onChange={(event) => setMontageRegionAudio(selectedSequence.id, region.id, { volume: Number(event.target.value) })} />
+                        <b>{region.volume ?? 100}%</b>
+                      </label>
+                      <label>{tx('淡入')}
+                        <input type="number" min={0} max={120} value={region.fadeIn ?? 0} onChange={(event) => setMontageRegionAudio(selectedSequence.id, region.id, { fadeIn: Math.max(0, Number(event.target.value) || 0) })} />
+                        <em>{tx('帧')}</em>
+                      </label>
+                      <label>{tx('淡出')}
+                        <input type="number" min={0} max={120} value={region.fadeOut ?? 0} onChange={(event) => setMontageRegionAudio(selectedSequence.id, region.id, { fadeOut: Math.max(0, Number(event.target.value) || 0) })} />
+                        <em>{tx('帧')}</em>
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         )}
         {selected && source && (

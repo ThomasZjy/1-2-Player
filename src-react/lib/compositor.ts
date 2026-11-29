@@ -213,6 +213,8 @@ export class Compositor {
   private background = '#000000';
   private masterVolume = 100;
   private muted = false;
+  /** 集合内部音轨由 AudioEngine 统一混音时，视频元素只出画面不出声。 */
+  private suppressVideoAudio = false;
   private playbackRate = 1;
   /** 导出时 seek 未到位（浏览器把 seeked 派发给上一次请求等）的次数，用于诊断画面冻结。 */
   exportSeekMisses = 0;
@@ -618,7 +620,7 @@ export class Compositor {
     if ((clip.fadeIn ?? 0) > 0) clipGain = Math.min(clipGain, Math.max(0, (local + 1) / Math.max(1, clip.fadeIn ?? 0)));
     if ((clip.fadeOut ?? 0) > 0) clipGain = Math.min(clipGain, Math.max(0, (clip.duration - local) / Math.max(1, clip.fadeOut ?? 0)));
     const gain = Math.max(0, Math.min(1, (this.masterVolume / 100) * (Math.max(0, Math.min(200, trackVolume)) / 100) * Math.max(0, audioGain) * clipGain));
-    video.muted = this.muted || !!source.audioDetached || reversing || frozen;
+    video.muted = this.muted || this.suppressVideoAudio || !!source.audioDetached || reversing || frozen;
     video.volume = gain;
     if (playing) video.playbackRate = this.playbackRate;
     if (forExport && this.exportFrameProvider) {
@@ -798,7 +800,10 @@ export class Compositor {
     surface.globalAlpha = 1;
     surface.clearRect(0, 0, this.nestedCanvas.width, this.nestedCanvas.height);
     const localFrame = clip.inFrame + Math.max(0, frame - clip.start);
-    if (sequence.montage) {
+    const previousSuppressAudio = this.suppressVideoAudio;
+    if (!forExport) this.suppressVideoAudio = true;
+    try {
+      if (sequence.montage) {
       await this.drawMontageNew(surface, { ...project, tracks: sequence.tracks, montage: sequence.montage }, sequence.montage, localFrame, forExport, playing);
     } else {
       const items = activeClips(sequence.tracks, localFrame);
@@ -811,6 +816,9 @@ export class Compositor {
           await this.drawVideo(item.clip, source, project, localFrame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, localFrame), surface);
         }
       }
+    }
+    } finally {
+      this.suppressVideoAudio = previousSuppressAudio;
     }
     try {
       const sampled = sampleClip(clip, frame - clip.start);

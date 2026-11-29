@@ -1,4 +1,4 @@
-import type { Project } from '../types';
+import type { Montage, Project, Track } from '../types';
 import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
 import { Compositor, type PngExportOptions } from './compositor';
 import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
@@ -151,50 +151,72 @@ function buildAudioPlan(project: Project, startFrame: number, endFrame: number, 
   if (muted) return plan;
   const master = Math.max(0, Math.min(100, masterVolume)) / 100;
   if (master <= 0) return plan;
-  const anySolo = project.tracks.some((track) => track.solo);
-  for (const track of project.tracks) {
-    if (track.muted || (anySolo && !track.solo)) continue;
-    const gain = (Math.max(0, Math.min(200, track.volume ?? 100)) / 100) * master;
-    if (gain <= 0) continue;
-    for (const clip of track.clips) {
-      if (clip.disabled) continue;
-      if (clip.type !== 'audio' && clip.type !== 'video') continue;
-      if (clip.type === 'video' && (clip.reverse || clip.freezeFrame)) continue;
-      const source = project.sources.find((item) => item.id === clip.sourceId);
-      if (!source) continue;
-      let audioPath = '';
-      if (clip.type === 'video') {
-        if (source.type !== 'video' || source.audioDetached) continue;
-        audioPath = source.path;
-      } else if (clip.type === 'audio') {
-        if (source.type !== 'audio') continue;
-        audioPath = source.path;
-      } else {
-        continue;
+  const addTracks = (
+    tracks: Track[],
+    rangeStart: number,
+    rangeEnd: number,
+    offsetFrames: number,
+    gainScale: number,
+    parentSilenced: boolean,
+    montage?: Montage,
+  ) => {
+    const anySolo = tracks.some((track) => track.solo);
+    for (const track of tracks) {
+      const trackSilenced = parentSilenced || track.muted || (anySolo && !track.solo);
+      const trackGain = gainScale * (Math.max(0, Math.min(200, track.volume ?? 100)) / 100);
+      for (const clip of track.clips) {
+        if (clip.disabled) continue;
+        if (clip.type === 'sequence') {
+          const sequence = (project.sequences || []).find((item) => item.id === clip.sequenceId);
+          if (!sequence) continue;
+          const overlapStart = Math.max(clip.start, rangeStart);
+          const overlapEnd = Math.min(clip.start + clip.duration, rangeEnd);
+          if (overlapEnd <= overlapStart) continue;
+          const localStart = clip.inFrame + (overlapStart - clip.start);
+          const localEnd = clip.inFrame + (overlapEnd - clip.start);
+          addTracks(sequence.tracks, localStart, localEnd, offsetFrames + overlapStart - clip.inFrame, trackGain, trackSilenced, sequence.montage);
+          continue;
+        }
+        if (clip.type !== 'audio' && clip.type !== 'video') continue;
+        if (clip.type === 'video' && (clip.reverse || clip.freezeFrame)) continue;
+        const source = project.sources.find((item) => item.id === clip.sourceId);
+        if (!source) continue;
+        let audioPath = '';
+        if (clip.type === 'video') {
+          if (source.type !== 'video' || source.audioDetached) continue;
+          audioPath = source.path;
+        } else if (clip.type === 'audio') {
+          if (source.type !== 'audio') continue;
+          audioPath = source.path;
+        } else {
+          continue;
+        }
+        const region = montage?.regions?.find((item) => item.clipId === clip.id);
+        const gain = trackGain * (Math.max(0, Math.min(200, region?.volume ?? 100)) / 100) * master;
+        if (gain <= 0) continue;
+        const overlapStart = Math.max(clip.start, rangeStart);
+        const overlapEnd = Math.min(clip.start + clip.duration, rangeEnd);
+        if (overlapEnd <= overlapStart) continue;
+        const sourceOffset = clip.inFrame + (overlapStart - clip.start);
+        const fadeIn = region?.fadeIn ?? clip.fadeIn ?? 0;
+        const fadeOut = region?.fadeOut ?? clip.fadeOut ?? 0;
+        plan.push({
+          path: audioPath,
+          kind: clip.type === 'audio' ? 'audio' : 'video',
+          label: `${track.name} / ${clip.name}`,
+          delaySeconds: (overlapStart + offsetFrames - startFrame) / fps,
+          sourceStartSeconds: sourceOffset / fps,
+          durationSeconds: (overlapEnd - overlapStart) / fps,
+          gain: trackSilenced ? 0 : gain,
+          fadeInStart: 0,
+          fadeInDuration: Math.max(0, fadeIn / fps - (overlapStart - clip.start) / fps),
+          fadeOutStart: Math.max(0, clip.duration / fps - fadeOut / fps - (overlapStart - clip.start) / fps),
+          fadeOutDuration: Math.min(fadeOut / fps, (overlapEnd - overlapStart) / fps),
+        });
       }
-      const clipStart = clip.start;
-      const clipEnd = clip.start + clip.duration;
-      const overlapStart = Math.max(clipStart, startFrame);
-      const overlapEnd = Math.min(clipEnd, endFrame);
-      if (overlapEnd <= overlapStart) continue;
-      const sourceOffset = clip.type === 'audio' || clip.type === 'video'
-        ? clip.inFrame + (overlapStart - clipStart)
-        : 0;
-      plan.push({
-        path: audioPath,
-        kind: clip.type === 'audio' ? 'audio' : 'video',
-        label: `${track.name} / ${clip.name}`,
-        delaySeconds: (overlapStart - startFrame) / fps,
-        sourceStartSeconds: sourceOffset / fps,
-        durationSeconds: (overlapEnd - overlapStart) / fps,
-        gain,
-        fadeInStart: 0,
-        fadeInDuration: Math.max(0, (clip.fadeIn ?? 0) / fps - (overlapStart - clipStart) / fps),
-        fadeOutStart: Math.max(0, (clipEnd - clip.start) / fps - (clip.fadeOut ?? 0) / fps - (overlapStart - clipStart) / fps),
-        fadeOutDuration: Math.min((clip.fadeOut ?? 0) / fps, (overlapEnd - overlapStart) / fps),
-      });
     }
-  }
+  };
+  addTracks(project.tracks, startFrame, endFrame, 0, 1, false);
   return plan;
 }
 

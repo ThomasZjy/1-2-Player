@@ -355,6 +355,11 @@ export interface MontageRegion {
   clipId: string | null;
   /** 区域内部锚点（0–1），用于在线条移动后仍能判断归属。 */
   anchor: { x: number; y: number };
+  /** 该格音频音量，100 为原始音量。 */
+  volume?: number;
+  /** 该格音频淡入/淡出帧数。 */
+  fadeIn?: number;
+  fadeOut?: number;
 }
 
 export interface MontagePip {

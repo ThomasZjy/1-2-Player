@@ -539,8 +539,8 @@ async function finishFrameExport(jobId, count) {
         filters.push(`[${silentInputIndex}:a]atrim=0:${totalSeconds.toFixed(6)},asetpts=PTS-STARTPTS[aout]`);
         audioOut = '[aout]';
       } else if (labels.length === 1) {
-        const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95` : labels[0];
-        filters.push(`${head},apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
+        const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95,` : labels[0];
+        filters.push(`${head}apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
           audioOut = '[aout]';
       } else {
         filters.push(
@@ -773,8 +773,8 @@ async function beginStreamExport(payload) {
     filters.push(`[${silentInputIndex}:a]atrim=0:${totalSeconds.toFixed(6)},asetpts=PTS-STARTPTS[aout]`);
     audioOut = '[aout]';
   } else if (labels.length === 1) {
-    const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95` : labels[0];
-    filters.push(`${head},apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
+    const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95,` : labels[0];
+    filters.push(`${head}apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
       audioOut = '[aout]';
   } else {
     filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);

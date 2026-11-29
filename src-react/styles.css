@@ -1402,3 +1402,13 @@ input:focus, select:focus { border-color: var(--accent); }
 .brush-os-note { color: var(--muted); font-size: 10px; line-height: 1.45; border-top: 1px dashed var(--line); padding-top: 8px; }
 .brush-os-actions { display: flex; gap: 6px; }
 .brush-os-actions .mini-btn { flex: 1; height: 28px; }
+
+.montage-audio { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 7px; }
+.montage-audio-head { font-size: 11px; font-weight: 600; color: var(--text); }
+.montage-audio-row { display: flex; flex-direction: column; gap: 3px; padding: 6px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+.montage-audio-name { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.montage-audio-row label { display: grid; grid-template-columns: 30px 1fr 38px; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); }
+.montage-audio-row label input[type="range"] { width: 100%; }
+.montage-audio-row label input[type="number"] { width: 100%; height: 20px; font-size: 10px; padding: 0 4px; }
+.montage-audio-row label b { font-size: 10px; color: var(--text); font-weight: 500; text-align: right; }
+.montage-audio-row label em { font-style: normal; font-size: 9px; color: var(--faint); text-align: right; }

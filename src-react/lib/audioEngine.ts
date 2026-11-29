@@ -1,4 +1,4 @@
-import type { AudioClip, AudioSource, Project } from '../types';
+import type { AudioSource, Clip, Project, Source, Track, VideoSource } from '../types';
 
 interface AudioEntry {
   element: HTMLAudioElement;
@@ -7,20 +7,35 @@ interface AudioEntry {
   sourceNode: MediaElementAudioSourceNode | null;
 }
 
-function fadeFactor(clip: { start: number; duration: number; fadeIn?: number; fadeOut?: number }, frame: number): number {
-  const local = frame - clip.start;
+interface AudioItem {
+  key: string;
+  clip: Clip;
+  source: AudioSource | VideoSource;
+  /** 相对片段起点的本段帧号。 */
+  frame: number;
+  start: number;
+  duration: number;
+  fadeIn: number;
+  fadeOut: number;
+  /** 轨道/格子音量，1 为原始音量。 */
+  gain: number;
+  silenced: boolean;
+}
+
+function fadeFactor(item: AudioItem): number {
+  const local = item.frame - item.start;
   let factor = 1;
-  if (clip.fadeIn && clip.fadeIn > 0) factor = Math.min(factor, Math.max(0, (local + 1) / clip.fadeIn));
-  if (clip.fadeOut && clip.fadeOut > 0) factor = Math.min(factor, Math.max(0, (clip.duration - local) / clip.fadeOut));
+  if (item.fadeIn > 0) factor = Math.min(factor, Math.max(0, (local + 1) / item.fadeIn));
+  if (item.fadeOut > 0) factor = Math.min(factor, Math.max(0, (item.duration - local) / item.fadeOut));
   return Math.max(0, Math.min(1, factor));
 }
 
 /**
  * 预览音频引擎：
- * - 音频轨走 WebAudio：master → 每个片段 gain；
+ * - 音频轨与嵌套集合内的音频/视频片段都走 WebAudio；
  * - 任一轨 Solo 时非 Solo 轨静音，Mute 优先；
  * - 片段 fadeIn/fadeOut 按帧包络，30ms 斜坡避免爆音；
- * - 视频素材自带音频由 Compositor 的 video 元素播放，音量同样受 Solo/Mute/淡入淡出影响。
+ * - 集合内每格音量与淡入淡出来自 MontageRegion；没有时回退到内部轨道/片段。
  */
 export class AudioEngine {
   private entries = new Map<string, AudioEntry>();
@@ -49,12 +64,12 @@ export class AudioEngine {
     }
   }
 
-  private ensure(clip: AudioClip, source: AudioSource): AudioEntry {
-    const existing = this.entries.get(clip.id);
-    if (existing && existing.url === source.url) return existing;
+  private ensure(key: string, url: string): AudioEntry {
+    const existing = this.entries.get(key);
+    if (existing && existing.url === url) return existing;
     if (existing) this.disposeEntry(existing);
     const element = document.createElement('audio');
-    element.src = source.url;
+    element.src = url;
     element.preload = 'auto';
     element.crossOrigin = 'anonymous';
     element.style.display = 'none';
@@ -73,8 +88,8 @@ export class AudioEngine {
         sourceNode = null;
       }
     }
-    const entry: AudioEntry = { element, url: source.url, gain, sourceNode };
-    this.entries.set(clip.id, entry);
+    const entry: AudioEntry = { element, url, gain, sourceNode };
+    this.entries.set(key, entry);
     return entry;
   }
 
@@ -101,58 +116,92 @@ export class AudioEngine {
       const now = this.context.currentTime;
       this.masterGain.gain.setTargetAtTime(master, now, 0.03);
     }
-    const active = new Set<string>();
+    const items: AudioItem[] = [];
+    const addClip = (clip: Clip, source: Source, track: Track, localFrame: number, start: number, duration: number, gain: number, silenced: boolean, fadeIn: number, fadeOut: number, keyPrefix = '') => {
+      if (clip.disabled) return;
+      if (clip.type !== 'audio' && clip.type !== 'video') return;
+      if (source.type !== 'audio' && source.type !== 'video') return;
+      if (clip.type === 'audio' && source.type !== 'audio') return;
+      if (clip.type === 'video' && (source.type !== 'video' || source.audioDetached)) return;
+      if (localFrame < start || localFrame >= start + duration) return;
+      if (!source.url) return;
+      items.push({
+        key: `${keyPrefix}${clip.id}`,
+        clip,
+        source,
+        frame: localFrame,
+        start,
+        duration,
+        fadeIn,
+        fadeOut,
+        gain,
+        silenced,
+      });
+    };
+
     for (const track of project.tracks) {
-      if (track.type !== 'audio') continue;
-      for (const clip of track.clips) {
-        if (clip.type !== 'audio') continue;
-        if (clip.disabled) continue;
-        if (frame < clip.start || frame >= clip.start + clip.duration) continue;
-        const source = project.sources.find((item) => item.id === clip.sourceId);
-        if (!source || source.type !== 'audio') continue;
-        active.add(clip.id);
-        const entry = this.ensure(clip, source);
-        const target = (clip.inFrame + (frame - clip.start)) / Math.max(1, project.fpsValue);
-        const silenced = muted || track.muted || (anySolo && !track.solo);
-        const factor = silenced ? 0 : fadeFactor(clip, frame);
-        const gainValue = factor * (Math.max(0, Math.min(200, track.volume ?? 100)) / 100);
-        if (entry.gain && this.context) {
-          entry.gain.gain.setTargetAtTime(Math.max(0, Math.min(2, gainValue)), this.context.currentTime, 0.03);
-        } else if (entry.element) {
-          entry.element.volume = Math.max(0, Math.min(1, gainValue));
-        }
-        const delta = Math.abs(entry.element.currentTime - target);
-        if (playing) {
-          if (this.context && this.context.state === 'suspended') void this.context.resume().catch(() => undefined);
-          if (delta > 0.2) {
-            try { entry.element.currentTime = Math.max(0, target); } catch {}
-          }
-          entry.element.playbackRate = Math.max(0.25, Math.min(4, rate || 1));
-          if (entry.element.paused) entry.element.play().catch(() => undefined);
-        } else {
-          if (!entry.element.paused) entry.element.pause();
-          if (delta > 0.04) {
-            try { entry.element.currentTime = Math.max(0, target); } catch {}
-          }
-        }
-      }
-    }
-    // 串播/跳转时提前把「即将开始」的音频片段挂上 preload，避免切段瞬间的空档。
-    if (playing) {
-      const fps = Math.max(1, project.fpsValue || 24);
-      const lookahead = frame + Math.round(fps * 1.5);
-      for (const track of project.tracks) {
-        if (track.type !== 'audio' || track.muted) continue;
+      const trackSilenced = muted || track.muted || (anySolo && !track.solo);
+      if (track.type === 'audio') {
         for (const clip of track.clips) {
-          if (clip.type !== 'audio' || clip.disabled) continue;
-          if (clip.start <= frame || clip.start > lookahead) continue;
+          if (clip.type !== 'audio') continue;
           const source = project.sources.find((item) => item.id === clip.sourceId);
-          if (source && source.type === 'audio') this.ensure(clip, source);
+          if (!source) continue;
+          addClip(clip, source, track, frame, clip.start, clip.duration, (track.volume ?? 100) / 100,
+            trackSilenced, clip.fadeIn ?? 0, clip.fadeOut ?? 0);
+        }
+      }
+      for (const clip of track.clips) {
+        if (clip.type !== 'sequence') continue;
+        if (frame < clip.start || frame >= clip.start + clip.duration) continue;
+        const sequence = (project.sequences || []).find((item) => item.id === clip.sequenceId);
+        if (!sequence) continue;
+        const local = clip.inFrame + (frame - clip.start);
+        const seqSolo = sequence.tracks.some((item) => item.solo);
+        for (const innerTrack of sequence.tracks) {
+          const innerSilenced = trackSilenced || innerTrack.muted || (seqSolo && !innerTrack.solo);
+          for (const inner of innerTrack.clips) {
+            const source = project.sources.find((item) => item.id === inner.sourceId);
+            if (!source) continue;
+            const region = sequence.montage?.regions?.find((item) => item.clipId === inner.id);
+            const gain = (track.volume ?? 100) / 100 * (innerTrack.volume ?? 100) / 100 * ((region?.volume ?? 100) / 100);
+            addClip(inner, source, innerTrack, local, inner.start, inner.duration, gain,
+              innerSilenced, region?.fadeIn ?? inner.fadeIn ?? 0, region?.fadeOut ?? inner.fadeOut ?? 0,
+              `${sequence.id}:`);
+          }
         }
       }
     }
-    for (const [clipId, entry] of this.entries) {
-      if (!active.has(clipId)) {
+
+    const active = new Set<string>();
+    const fps = Math.max(1, project.fpsValue || 24);
+    for (const item of items) {
+      active.add(item.key);
+      const entry = this.ensure(item.key, item.source.url);
+      const target = (('inFrame' in item.clip ? item.clip.inFrame : 0) + (item.frame - item.start)) / fps;
+      const factor = item.silenced ? 0 : fadeFactor(item);
+      const gainValue = factor * item.gain;
+      if (entry.gain && this.context) {
+        entry.gain.gain.setTargetAtTime(Math.max(0, Math.min(2, gainValue)), this.context.currentTime, 0.03);
+      } else if (entry.element) {
+        entry.element.volume = Math.max(0, Math.min(1, gainValue));
+      }
+      const delta = Math.abs(entry.element.currentTime - target);
+      if (playing) {
+        if (this.context && this.context.state === 'suspended') void this.context.resume().catch(() => undefined);
+        if (delta > 0.2) {
+          try { entry.element.currentTime = Math.max(0, target); } catch {}
+        }
+        entry.element.playbackRate = Math.max(0.25, Math.min(4, rate || 1));
+        if (entry.element.paused) entry.element.play().catch(() => undefined);
+      } else {
+        if (!entry.element.paused) entry.element.pause();
+        if (delta > 0.04) {
+          try { entry.element.currentTime = Math.max(0, target); } catch {}
+        }
+      }
+    }
+    for (const [key, entry] of this.entries) {
+      if (!active.has(key)) {
         if (!entry.element.paused) entry.element.pause();
       }
     }
