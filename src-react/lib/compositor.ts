@@ -490,8 +490,12 @@ export class Compositor {
     video.addEventListener('loadeddata', () => {
       this.captureEntryFrame(entry);
       this.scheduleVideoCapture(entry, loop);
+      this.previewDirty = true;
     });
-    video.addEventListener('seeked', () => this.captureEntryFrame(entry));
+    video.addEventListener('seeked', () => {
+      this.captureEntryFrame(entry);
+      this.previewDirty = true;
+    });
     this.scheduleVideoCapture(entry, loop);
     return entry;
   }
@@ -772,8 +776,8 @@ export class Compositor {
     ctx.restore();
   }
 
-  private nestedCanvas: HTMLCanvasElement | null = null;
-  private nestedCtx: CanvasRenderingContext2D | null = null;
+  private nestedCanvases: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D | null }[] = [];
+  private nestedDepth = 0;
 
   /** 递归渲染嵌套序列：先画到离屏画布，再按片段自身的不透明度/裁剪/变换叠到目标画布。 */
   private async drawSequence(
@@ -787,42 +791,53 @@ export class Compositor {
   ): Promise<void> {
     const sequence = (project.sequences || []).find((item) => item.id === clip.sequenceId);
     if (!sequence) return;
-    if (!this.nestedCanvas) this.nestedCanvas = document.createElement('canvas');
-    if (this.nestedCanvas.width !== this.full.width || this.nestedCanvas.height !== this.full.height) {
-      this.nestedCanvas.width = this.full.width;
-      this.nestedCanvas.height = this.full.height;
-      this.nestedCtx = null;
+    const depth = this.nestedDepth;
+    this.nestedDepth += 1;
+    let slot = this.nestedCanvases[depth];
+    if (!slot) {
+      slot = { canvas: document.createElement('canvas'), ctx: null };
+      this.nestedCanvases[depth] = slot;
     }
-    if (!this.nestedCtx) this.nestedCtx = this.nestedCanvas.getContext('2d');
-    const surface = this.nestedCtx;
-    if (!surface) return;
+    if (slot.canvas.width !== this.full.width || slot.canvas.height !== this.full.height) {
+      slot.canvas.width = this.full.width;
+      slot.canvas.height = this.full.height;
+      slot.ctx = null;
+    }
+    if (!slot.ctx) slot.ctx = slot.canvas.getContext('2d');
+    const surface = slot.ctx;
+    if (!surface) { this.nestedDepth -= 1; return; }
     surface.setTransform(1, 0, 0, 1, 0, 0);
     surface.globalAlpha = 1;
-    surface.clearRect(0, 0, this.nestedCanvas.width, this.nestedCanvas.height);
+    surface.clearRect(0, 0, slot.canvas.width, slot.canvas.height);
     const localFrame = clip.inFrame + Math.max(0, frame - clip.start);
     const previousSuppressAudio = this.suppressVideoAudio;
     if (!forExport) this.suppressVideoAudio = true;
     try {
       if (sequence.montage) {
-      await this.drawMontageNew(surface, { ...project, tracks: sequence.tracks, montage: sequence.montage }, sequence.montage, localFrame, forExport, playing);
-    } else {
-      const items = activeClips(sequence.tracks, localFrame);
-      for (const item of items) {
-        const source = this.source(project, item.clip);
-        if (!source) continue;
-        if (source.type === 'images' && item.clip.type === 'images') {
-          await this.drawImages(item.clip, source, localFrame, forExport, surface);
-        } else if (source.type === 'video' && item.clip.type === 'video') {
-          await this.drawVideo(item.clip, source, project, localFrame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, localFrame), surface);
+        await this.drawMontageNew(surface, { ...project, tracks: sequence.tracks, montage: sequence.montage }, sequence.montage, localFrame, forExport, playing);
+      } else {
+        const items = activeClips(sequence.tracks, localFrame);
+        for (const item of items) {
+          if (item.clip.type === 'sequence') {
+            await this.drawSequence(surface, project, item.clip, localFrame, forExport, playing);
+            continue;
+          }
+          const source = this.source(project, item.clip);
+          if (!source) continue;
+          if (source.type === 'images' && item.clip.type === 'images') {
+            await this.drawImages(item.clip, source, localFrame, forExport, surface);
+          } else if (source.type === 'video' && item.clip.type === 'video') {
+            await this.drawVideo(item.clip, source, project, localFrame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, localFrame), surface);
+          }
         }
       }
-    }
     } finally {
       this.suppressVideoAudio = previousSuppressAudio;
+      this.nestedDepth -= 1;
     }
     try {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, this.nestedCanvas, this.nestedCanvas.width, this.nestedCanvas.height, sampled.opacity, clip.crop, 'automatic', sampled, clip.blendMode, box);
+      this.drawContain(target, slot.canvas, slot.canvas.width, slot.canvas.height, sampled.opacity, clip.crop, 'automatic', sampled, clip.blendMode, box);
     } catch {
       // 序列片段本身不可绘制时跳过。
     }

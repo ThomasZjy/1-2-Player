@@ -71,6 +71,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const scopeClipId = useEditorStore((state) => state.scopeClipId);
   const scopeSequenceId = useEditorStore((state) => state.scopeSequenceId);
   const scopeFrame = useEditorStore((state) => state.scopeFrame);
+  const scopeStack = useEditorStore((state) => state.scopeStack);
   const enterSequence = useEditorStore((state) => state.enterSequence);
   const exitSequence = useEditorStore((state) => state.exitSequence);
   const scopeSequence = useMemo(
@@ -177,7 +178,6 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const kfClipboard = useRef<Keyframe | null>(null);
   const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
-  const nestedSequence = scopeSequence;
   const viewWidth = Math.max(1, scroll.width);
   // PR 式横向滚动条：zoom 表示每帧像素数，内容宽度严格等于总帧数×zoom，不留额外尾部。
   const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH);
@@ -853,13 +853,29 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     >
       <div className="timeline-tools">
         <div className="timeline-tabs" role="tablist" aria-label={tx('时间线标签')}>
-          <button className={`timeline-tab${!scopeSequenceId ? ' active' : ''}`} role="tab" aria-selected={!scopeSequenceId} onClick={exitSequence}>{tx('主时间线')}</button>
-          {scopeSequenceId && (
-            <div className="timeline-tab active" role="tab" aria-selected="true">
-              <span>{tx('集合')} · {nestedSequence?.name || tx('未命名')}</span>
-              <button className="timeline-tab-close" title={tx('关闭集合标签')} onClick={exitSequence}>×</button>
-            </div>
-          )}
+          <button className={`timeline-tab${!scopeSequenceId ? ' active' : ''}`} role="tab" aria-selected={!scopeSequenceId} onClick={() => exitSequence(scopeStack.length)}>{tx('主时间线')}</button>
+          {scopeStack.map((entry, index) => {
+            const active = index === scopeStack.length - 1;
+            const name = (rootProject.sequences || []).find((sequence) => sequence.id === entry.sequenceId)?.name || tx('未命名');
+            return (
+              <div
+                key={`${entry.sequenceId}-${entry.clipId}`}
+                className={`timeline-tab${active ? ' active' : ''}`}
+                role="tab"
+                aria-selected={active}
+                onClick={() => { if (!active) exitSequence(scopeStack.length - 1 - index); }}
+              >
+                <span>{tx('集合')} · {name}</span>
+                {active && (
+                  <button
+                    className="timeline-tab-close"
+                    title={tx('返回上一层')}
+                    onClick={(event) => { event.stopPropagation(); exitSequence(1); }}
+                  >×</button>
+                )}
+              </div>
+            );
+          })}
           <span className="spacer" />
         </div>
         <span className="timeline-title">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 片段 · ${total} 帧`)}</span>

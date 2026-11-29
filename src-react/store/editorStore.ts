@@ -49,14 +49,27 @@ interface HistoryState {
   lastTime: number;
 }
 
+interface ScopeEntry {
+  clipId: string;
+  sequenceId: string;
+  /** 在本级时间线里的起点。 */
+  start: number;
+  /** 集合素材入点。 */
+  inFrame: number;
+  /** 该级时间线第 0 帧对应的根工程帧。 */
+  rootStart: number;
+}
+
 interface EditorState {
   project: Project;
   scopeClipId: string | null;
   scopeSequenceId: string | null;
   scopeSequenceStart: number;
+  scopeInFrame: number;
   scopeFrame: number;
+  scopeStack: ScopeEntry[];
   enterSequence: (clipId: string) => void;
-  exitSequence: () => void;
+  exitSequence: (levels?: number) => void;
   selectedClipId: string | null;
   selectedClipIds: string[];
   selectedTrackId: string;
@@ -659,7 +672,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     if (state.scopeSequenceId) {
       const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
       if (!sequence) {
-        set({ scopeClipId: null, scopeSequenceId: null, scopeSequenceStart: 0, scopeFrame: 0 });
+        set({ scopeClipId: null, scopeSequenceId: null, scopeSequenceStart: 0, scopeInFrame: 0, scopeFrame: 0, scopeStack: [] });
         return;
       }
       const scoped = { ...state.project, tracks: sequence.tracks, currentFrame: state.scopeFrame };
@@ -668,7 +681,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const project = {
         ...state.project,
         sequences: (state.project.sequences || []).map((item) => item.id === sequence.id ? { ...item, tracks: nextScoped.tracks } : item),
-        currentFrame: Math.max(0, state.scopeSequenceStart + state.scopeFrame),
+        currentFrame: Math.max(0, state.scopeSequenceStart + (state.scopeFrame - state.scopeInFrame)),
       };
       const now = Date.now();
       const same = !!coalesceKey && state.history.lastKey === coalesceKey && now - state.history.lastTime < COALESCE_MS;
@@ -706,7 +719,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     scopeClipId: null,
     scopeSequenceId: null,
     scopeSequenceStart: 0,
+    scopeInFrame: 0,
     scopeFrame: 0,
+    scopeStack: [],
     selectedClipId: null,
     selectedClipIds: [],
     timeDisplay: window.localStorage.getItem('p12.timeDisplay') === 'timecode' ? 'timecode' : 'frames',
@@ -747,7 +762,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         scopeClipId: null,
         scopeSequenceId: null,
         scopeSequenceStart: 0,
+        scopeInFrame: 0,
         scopeFrame: 0,
+        scopeStack: [],
         selectedClipId: null,
         selectedTrackId: normalized.tracks.find((track) => track.type === 'video')?.id || 'video-1',
         playing: false,
@@ -761,7 +778,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         scopeClipId: null,
         scopeSequenceId: null,
         scopeSequenceStart: 0,
+        scopeInFrame: 0,
         scopeFrame: 0,
+        scopeStack: [],
         selectedClipId: null,
         selectedTrackId: 'video-1',
         playing: false,
@@ -774,11 +793,13 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
           if (sequence) {
             const max = Math.max(1, timelineDuration(sequence.tracks));
-            const local = state.playing ? Math.round(frame) - state.scopeSequenceStart : Math.round(frame);
+            const local = state.playing
+              ? state.scopeInFrame + Math.round(frame) - state.scopeSequenceStart
+              : Math.round(frame);
             const nextFrame = Math.max(0, Math.min(max - 1, local));
             return {
               scopeFrame: nextFrame,
-              project: { ...state.project, currentFrame: Math.max(0, state.scopeSequenceStart + nextFrame) },
+              project: { ...state.project, currentFrame: Math.max(0, state.scopeSequenceStart + (nextFrame - state.scopeInFrame)) },
             };
           }
         }
@@ -787,16 +808,25 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }),
     enterSequence: (clipId) => {
       const state = get();
-      const clip = state.project.tracks.flatMap((track) => track.clips).find((item) => item.id === clipId && item.type === 'sequence') as SequenceClip | undefined;
+      const tracks = state.scopeSequenceId
+        ? ((state.project.sequences || []).find((item) => item.id === state.scopeSequenceId)?.tracks || [])
+        : state.project.tracks;
+      const clip = tracks.flatMap((track) => track.clips).find((item) => item.id === clipId && item.type === 'sequence') as SequenceClip | undefined;
       if (!clip) return;
       const sequence = (state.project.sequences || []).find((item) => item.id === clip.sequenceId);
       if (!sequence) return;
+      const parent = state.scopeStack[state.scopeStack.length - 1];
+      const inFrame = clip.inFrame ?? 0;
+      const rootStart = parent ? parent.rootStart + (clip.start - parent.inFrame) : clip.start;
+      const entry: ScopeEntry = { clipId: clip.id, sequenceId: sequence.id, start: clip.start, inFrame, rootStart };
       set({
         scopeClipId: clip.id,
         scopeSequenceId: sequence.id,
-        scopeSequenceStart: clip.start,
-        scopeFrame: 0,
-        project: { ...state.project, currentFrame: clip.start },
+        scopeSequenceStart: rootStart,
+        scopeInFrame: inFrame,
+        scopeFrame: inFrame,
+        scopeStack: [...state.scopeStack, entry],
+        project: { ...state.project, currentFrame: rootStart },
         selectedClipId: null,
         selectedClipIds: [],
         selectedTrackId: sequence.tracks.find((track) => track.type === 'video')?.id || sequence.tracks[0]?.id || 'video-1',
@@ -804,19 +834,42 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         cropEditing: false,
       });
     },
-    exitSequence: () => {
+    exitSequence: (levels = 1) => {
       const state = get();
-      if (!state.scopeSequenceId) return;
-      const frame = state.scopeSequenceStart + state.scopeFrame;
-      const rootClipId = state.scopeClipId;
+      const stack = state.scopeStack;
+      if (!stack.length) return;
+      const count = Math.max(1, Math.min(levels, stack.length));
+      const target = stack.length - count - 1;
+      let local = state.scopeFrame;
+      for (let i = stack.length - 1; i > target; i -= 1) {
+        local = stack[i].start + (local - stack[i].inFrame);
+      }
+      if (target < 0) {
+        const rootClipId = stack[0].clipId;
+        set({
+          scopeClipId: null,
+          scopeSequenceId: null,
+          scopeSequenceStart: 0,
+          scopeInFrame: 0,
+          scopeFrame: 0,
+          scopeStack: [],
+          project: { ...state.project, currentFrame: Math.max(0, local) },
+          selectedClipId: rootClipId,
+          selectedClipIds: rootClipId ? [rootClipId] : [],
+        });
+        return;
+      }
+      const parent = stack[target];
       set({
-        scopeClipId: null,
-        scopeSequenceId: null,
-        scopeSequenceStart: 0,
-        scopeFrame: 0,
-        project: { ...state.project, currentFrame: frame },
-        selectedClipId: rootClipId,
-        selectedClipIds: rootClipId ? [rootClipId] : [],
+        scopeClipId: parent.clipId,
+        scopeSequenceId: parent.sequenceId,
+        scopeSequenceStart: parent.rootStart,
+        scopeInFrame: parent.inFrame,
+        scopeFrame: local,
+        scopeStack: stack.slice(0, target + 1),
+        project: { ...state.project, currentFrame: Math.max(0, parent.rootStart + (local - parent.inFrame)) },
+        selectedClipId: null,
+        selectedClipIds: [],
       });
     },
     setPlaying: (playing) => set({ playing }),

@@ -1,4 +1,4 @@
-import type { AudioSource, Clip, Project, Source, Track, VideoSource } from '../types';
+import type { AudioSource, Clip, Project, Sequence, Source, Track, VideoSource } from '../types';
 
 interface AudioEntry {
   element: HTMLAudioElement;
@@ -150,25 +150,36 @@ export class AudioEngine {
             trackSilenced, clip.fadeIn ?? 0, clip.fadeOut ?? 0);
         }
       }
+      const addSequence = (sequence: Sequence, localFrame: number, parentGain: number, parentSilenced: boolean, prefix: string) => {
+        const seqSolo = sequence.tracks.some((item) => item.solo);
+        for (const innerTrack of sequence.tracks) {
+          const innerSilenced = parentSilenced || innerTrack.muted || (seqSolo && !innerTrack.solo);
+          const trackGain = parentGain * ((innerTrack.volume ?? 100) / 100);
+          for (const inner of innerTrack.clips) {
+            if (inner.type === 'sequence') {
+              const child = (project.sequences || []).find((item) => item.id === inner.sequenceId);
+              if (!child) continue;
+              if (localFrame < inner.start || localFrame >= inner.start + inner.duration) continue;
+              addSequence(child, inner.inFrame + (localFrame - inner.start), trackGain, innerSilenced, `${prefix}${sequence.id}:`);
+              continue;
+            }
+            const source = project.sources.find((item) => item.id === inner.sourceId);
+            if (!source) continue;
+            const region = sequence.montage?.regions?.find((item) => item.clipId === inner.id);
+            const gain = trackGain * ((region?.volume ?? 100) / 100);
+            addClip(inner, source, innerTrack, localFrame, inner.start, inner.duration, gain,
+              innerSilenced, region?.fadeIn ?? inner.fadeIn ?? 0, region?.fadeOut ?? inner.fadeOut ?? 0,
+              `${prefix}${sequence.id}:`);
+          }
+        }
+      };
       for (const clip of track.clips) {
         if (clip.type !== 'sequence') continue;
         if (frame < clip.start || frame >= clip.start + clip.duration) continue;
         const sequence = (project.sequences || []).find((item) => item.id === clip.sequenceId);
         if (!sequence) continue;
         const local = clip.inFrame + (frame - clip.start);
-        const seqSolo = sequence.tracks.some((item) => item.solo);
-        for (const innerTrack of sequence.tracks) {
-          const innerSilenced = trackSilenced || innerTrack.muted || (seqSolo && !innerTrack.solo);
-          for (const inner of innerTrack.clips) {
-            const source = project.sources.find((item) => item.id === inner.sourceId);
-            if (!source) continue;
-            const region = sequence.montage?.regions?.find((item) => item.clipId === inner.id);
-            const gain = (track.volume ?? 100) / 100 * (innerTrack.volume ?? 100) / 100 * ((region?.volume ?? 100) / 100);
-            addClip(inner, source, innerTrack, local, inner.start, inner.duration, gain,
-              innerSilenced, region?.fadeIn ?? inner.fadeIn ?? 0, region?.fadeOut ?? inner.fadeOut ?? 0,
-              `${sequence.id}:`);
-          }
-        }
+        addSequence(sequence, local, (track.volume ?? 100) / 100, trackSilenced, '');
       }
     }
 
