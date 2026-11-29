@@ -476,8 +476,9 @@ async function finishFrameExport(jobId, count) {
       let output = job.outputPath;
       if (!/\.(mov|mp4|mxf)$/i.test(output)) output += job.format === 'mp4' ? '.mp4' : job.format === 'dnxhr' ? '.mxf' : '.mov';
       fs.mkdirSync(path.dirname(output), { recursive: true });
-      // FFmpeg 直接写桌面/受控文件夹可能被 Windows 拦截；先写缓存临时文件，再由 Node 复制。
-      const part = path.join(job.dir, job.format === 'mp4' ? 'output.part.mp4' : job.format === 'dnxhr' ? 'output.part.mxf' : 'output.part.mov');
+      // FFmpeg 写缓存目录会被 Windows 拦截；临时文件放到目标目录，成功后由 Node 改名。
+      const partName = `.p12-tmp-${job.id}.${job.format === 'mp4' ? 'mp4' : job.format === 'dnxhr' ? 'mxf' : 'mov'}`;
+      const part = path.join(path.dirname(output), partName);
       if (fs.existsSync(part)) fs.unlinkSync(part);
       const totalSeconds = Math.max(0.001, total / Math.max(1, job.fpsValue || 24));
       let audioPlan = Array.isArray(job.audioPlan) ? job.audioPlan.slice() : [];
@@ -550,7 +551,9 @@ async function finishFrameExport(jobId, count) {
       }
 
       const audioArgs = job.includeAudio
-        ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
+        ? dnxhr
+          ? ['-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2']
+          : ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
         : ['-an'];
       const tagArgs = prores ? ['-vendor', 'apl0'] : dnxhr ? [] : ['-tag:v', 'avc1'];
       const caps = prores ? {} : await ffmpeg.capabilities().catch(() => ({}));
@@ -581,7 +584,8 @@ async function finishFrameExport(jobId, count) {
           '-frames:v', String(total),
           '-t', totalSeconds.toFixed(6),
           ...buildCodec(useNvenc),
-          '-pix_fmt', pixelFormat, '-movflags', '+faststart',
+          '-pix_fmt', pixelFormat,
+          ...(job.format === 'mov' || job.format === 'mp4' ? ['-movflags', '+faststart'] : []),
           ...audioArgs,
           ...tagArgs, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
           '-f', job.format === 'mp4' ? 'mp4' : job.format === 'dnxhr' ? 'mxf' : 'mov', part,

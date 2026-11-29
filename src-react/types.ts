@@ -223,6 +223,8 @@ export interface Sequence {
   id: string;
   name: string;
   tracks: Track[];
+  /** 集合自身的多画面构图；为空时按内部轨道叠加。 */
+  montage?: Montage;
 }
 
 export type FbxCamera = 'persp' | 'front' | 'side' | 'top';

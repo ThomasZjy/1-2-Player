@@ -52,7 +52,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const [pipeline, setPipeline] = useState<'auto' | 'webcodecs' | 'jpeg'>('auto');
   const cancelRef = useRef({ cancelled: false });
   const crop = useMemo(() => cropSize(project), [project]);
-  const movName = project.name.replace(/[\\/:*?"<>|]/g, '_') + (format === 'mp4' ? '.mp4' : '.mov');
+  const movName = project.name.replace(/[\\/:*?"<>|]/g, '_') + (format === 'mp4' ? '.mp4' : format === 'dnxhr' ? '.mxf' : '.mov');
 
   useEffect(() => {
     let active = true;
@@ -197,10 +197,11 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
         <div className="modal-body">
           <div className="form-grid">
             <label>{tx('格式')}</label>
-            <select value={format} onChange={(event) => { const next = event.target.value as 'mov' | 'mp4' | 'prores' | 'dnxhr' | 'png' | 'exr' | 'tiff'; setFormat(next); setOutputPath(''); const sequence = next === 'png' || next === 'exr' || next === 'tiff'; const request = sequence ? window.api?.defaultPngDir() : window.api?.defaultMovPath(project.name.replace(/[\\/:*?"<>|]/g, '_') + (next === 'mp4' ? '.mp4' : '.mov')); if (request) void request.then((p) => { if (p) setOutputPath(p); }); }}>
+            <select value={format} onChange={(event) => { const next = event.target.value as 'mov' | 'mp4' | 'prores' | 'dnxhr' | 'png' | 'exr' | 'tiff'; setFormat(next); setOutputPath(''); const sequence = next === 'png' || next === 'exr' || next === 'tiff'; const request = sequence ? window.api?.defaultPngDir() : window.api?.defaultMovPath(project.name.replace(/[\\/:*?"<>|]/g, '_') + (next === 'mp4' ? '.mp4' : next === 'dnxhr' ? '.mxf' : '.mov')); if (request) void request.then((p) => { if (p) setOutputPath(p); }); }}>
               <option value="mov">{tx("H.264 MOV")}</option>
               <option value="mp4">{tx("H.264 MP4")}</option>
               <option value="prores">{tx("ProRes MOV")}</option>
+              <option value="dnxhr">{tx("DNxHR HQX MXF")}</option>
               <option value="png">{tx("PNG 序列")}</option>
               <option value="exr">{tx("EXR 序列（16-bit 浮点）")}</option>
               <option value="tiff">{tx("TIFF 序列（16-bit）")}</option>
@@ -350,7 +351,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                 className="text-input"
                 value={outputPath}
                 onChange={(event) => setOutputPath(event.target.value)}
-                placeholder={tx((format === 'png' || format === 'exr' || format === 'tiff') ? '选择或输入序列输出目录' : format === 'mp4' ? '选择或输入 .mp4 路径' : '选择或输入 .mov 路径')}
+                placeholder={tx((format === 'png' || format === 'exr' || format === 'tiff') ? '选择或输入序列输出目录' : format === 'mp4' ? '选择或输入 .mp4 路径' : format === 'dnxhr' ? '选择或输入 .mxf 路径' : '选择或输入 .mov 路径')}
               />
               <button className="mini-btn" onClick={() => void choosePath()}>{tx('浏览…')}</button>
             </div>

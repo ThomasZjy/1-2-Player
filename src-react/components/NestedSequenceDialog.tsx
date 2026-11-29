@@ -91,7 +91,7 @@ export default function NestedSequenceDialog({ clipId, onClose, embedded = false
     if (!canvas) return;
     let cancelled = false;
     const compositor = compositorRef.current || (compositorRef.current = new Compositor());
-    const temp = { ...project, tracks: sequence.tracks, currentFrame: frame } as Project;
+    const temp = { ...project, montage: sequence.montage, tracks: sequence.tracks, currentFrame: frame } as Project;
     void compositor.renderFull(temp, frame, false, false).then((full) => {
       if (cancelled) return;
       const ctx = canvas.getContext('2d');

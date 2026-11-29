@@ -794,7 +794,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     window.addEventListener('pointerup', up);
   };
 
-  const paneStyle = height ? { height, flexBasis: height } : undefined;
+  const paneStyle = nestedClipId ? { height: 320, flexBasis: 320 } : height ? { height, flexBasis: height } : undefined;
   const menuClip = clipMenu
     ? project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipMenu.clipId) || null
     : null;

@@ -147,6 +147,7 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
   const setMontageSlot = useEditorStore((state) => state.setMontageSlot);
   const setMontageConfig = useEditorStore((state) => state.setMontageConfig);
   const nestClips = useEditorStore((state) => state.nestClips);
+  const createMontageCollection = useEditorStore((state) => state.createMontageCollection);
   const selectedSequence = selected?.type === 'sequence'
     ? (project.sequences || []).find((sequence) => sequence.id === selected.sequenceId)
     : undefined;
@@ -230,6 +231,7 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
     });
   };
   const [bulkHold, setBulkHold] = useState(3);
+  const [montageCollectionMsg, setMontageCollectionMsg] = useState('');
   const [csvMessage, setCsvMessage] = useState('');
   const [checkedFrames, setCheckedFrames] = useState<number[]>([]);
   const [activeFrame, setActiveFrame] = useState<number | null>(null);
@@ -670,6 +672,11 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
         </div>
         <button className="mini-btn" onClick={() => openMontageWindow(false)}>{tx("编辑构图…")}</button>
         <button className="mini-btn" disabled={selectedMontageClips.length < 2} onClick={() => openMontageWindow(true)} title={tx('只用当前选中的视频片段拼接')}>{tx('用选中片段拼接…')}</button>
+        <button className="mini-btn" disabled={selectedMontageClips.length < 2 || selectedMontageClips.length > 4} onClick={() => {
+          const id = createMontageCollection(selectedMontageClips.map((item) => item.id));
+          setMontageCollectionMsg(id ? '已生成多画面集合单轨；双击该集合可进入二级编辑。' : '请选择 2–4 个视频/图片片段。');
+        }} title={tx('把 2–4 个选中片段生成一条可进入编辑的多画面集合轨')}>{tx('生成集合单轨')}</button>
+        {montageCollectionMsg && <p className="muted small">{montageCollectionMsg}</p>}
         {project.montage && !project.montage.mode && (
           <p className="muted small">{tx("旧版预设布局仍可预览/导出；点“编辑构图”可重建为自由分割或画中画。")}</p>
         )}

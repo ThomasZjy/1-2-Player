@@ -107,6 +107,7 @@ interface EditorState {
   clearAnnotations: () => void;
   /** 把选中的片段合并成一条嵌套序列，并用一个序列片段替换它们（最多两层）。 */
   nestClips: (clipIds: string[], name?: string) => string | null;
+  createMontageCollection: (clipIds: string[]) => string | null;
   dissolveNestedSequence: (clipId: string) => boolean;
   /** 在二级集合编辑器里更新某条 sequence 的轨道；coalesceKey 用于拖动时合并撤销历史。 */
   updateSequence: (sequenceId: string, updater: (sequence: Sequence) => Sequence, coalesceKey?: string) => void;
@@ -1026,6 +1027,65 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         const sequence = { id: sequenceId, name: sequenceClip.name, tracks: sequenceTracks };
         return { ...project, tracks, sequences: [...(project.sequences || []), sequence] };
       });
+      set({ selectedClipId: sequenceClipId, selectedClipIds: [sequenceClipId] });
+      return sequenceClipId;
+    },
+    createMontageCollection: (clipIds) => {
+      const wanted = new Set(clipIds);
+      const picked: { clip: Clip; track: Track }[] = [];
+      for (const track of get().project.tracks) {
+        if (track.type !== 'video') continue;
+        for (const clip of track.clips) {
+          if (!wanted.has(clip.id) || clip.type === 'sequence') continue;
+          if (clip.type !== 'video' && clip.type !== 'images' && clip.type !== 'fbx') continue;
+          picked.push({ clip, track });
+        }
+      }
+      if (picked.length < 2 || picked.length > 4) return null;
+      const first = picked[0];
+      const rangeStart = Math.min(...picked.map((item) => item.clip.start));
+      const maxDuration = Math.max(...picked.map((item) => item.clip.duration));
+      const sequenceId = makeId('seq');
+      const sequenceClipId = makeId('clip');
+      const lines = picked.length === 2
+        ? [{ id: makeId('line'), x1: 0.5, y1: 0, x2: 0.5, y2: 1 }]
+        : picked.length === 3
+          ? [{ id: makeId('line'), x1: 1 / 3, y1: 0, x2: 1 / 3, y2: 1 }, { id: makeId('line'), x1: 2 / 3, y1: 0, x2: 2 / 3, y2: 1 }]
+          : [{ id: makeId('line'), x1: 0.5, y1: 0, x2: 0.5, y2: 1 }, { id: makeId('line'), x1: 0, y1: 0.5, x2: 1, y2: 0.5 }];
+      const anchors = picked.length === 2
+        ? [{ x: 0.25, y: 0.5 }, { x: 0.75, y: 0.5 }]
+        : picked.length === 3
+          ? [{ x: 1 / 6, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 5 / 6, y: 0.5 }]
+          : [{ x: 0.25, y: 0.25 }, { x: 0.75, y: 0.25 }, { x: 0.25, y: 0.75 }, { x: 0.75, y: 0.75 }];
+      const regions = picked.map((item, index) => ({ id: makeId('region'), clipId: item.clip.id, anchor: anchors[index] }));
+      const name = `多画面集合 ${(get().project.sequences?.length || 0) + 1}`;
+      const sequenceClip: Clip = {
+        id: sequenceClipId, sourceId: '', name, type: 'sequence', sequenceId,
+        start: rangeStart, duration: maxDuration, inFrame: 0, outFrame: maxDuration - 1,
+        opacity: 1, crop: zeroCrop(), transform: { scale: 1, x: 0, y: 0, rotation: 0 }, keyframes: [],
+      };
+      const sequence: Sequence = {
+        id: sequenceId, name,
+        tracks: picked.map((item, index) => ({
+          ...item.track,
+          id: makeId('ntrack'),
+          name: `画面 ${index + 1}`,
+          clips: [{
+            ...item.clip,
+            start: 0,
+            duration: maxDuration,
+            ...('inFrame' in item.clip ? { outFrame: item.clip.inFrame + maxDuration - 1 } : {}),
+          } as Clip],
+        })),
+        montage: { mode: 'split', lines, regions },
+      };
+      mutate('生成多画面集合', (project) => ({
+        ...project,
+        tracks: [{
+          id: makeId('track'), type: 'video', name: '多画面集合', muted: false, volume: 100, clips: [sequenceClip],
+        }, ...project.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => !wanted.has(clip.id)) })).filter((track) => track.clips.length > 0)],
+        sequences: [...(project.sequences || []), sequence],
+      }));
       set({ selectedClipId: sequenceClipId, selectedClipIds: [sequenceClipId] });
       return sequenceClipId;
     },

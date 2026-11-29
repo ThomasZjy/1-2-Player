@@ -798,14 +798,18 @@ export class Compositor {
     surface.globalAlpha = 1;
     surface.clearRect(0, 0, this.nestedCanvas.width, this.nestedCanvas.height);
     const localFrame = clip.inFrame + Math.max(0, frame - clip.start);
-    const items = activeClips(sequence.tracks, localFrame);
-    for (const item of items) {
-      const source = this.source(project, item.clip);
-      if (!source) continue;
-      if (source.type === 'images' && item.clip.type === 'images') {
-        await this.drawImages(item.clip, source, localFrame, forExport, surface);
-      } else if (source.type === 'video' && item.clip.type === 'video') {
-        await this.drawVideo(item.clip, source, project, localFrame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, localFrame), surface);
+    if (sequence.montage) {
+      await this.drawMontageNew(surface, { ...project, tracks: sequence.tracks, montage: sequence.montage }, sequence.montage, localFrame, forExport, playing);
+    } else {
+      const items = activeClips(sequence.tracks, localFrame);
+      for (const item of items) {
+        const source = this.source(project, item.clip);
+        if (!source) continue;
+        if (source.type === 'images' && item.clip.type === 'images') {
+          await this.drawImages(item.clip, source, localFrame, forExport, surface);
+        } else if (source.type === 'video' && item.clip.type === 'video') {
+          await this.drawVideo(item.clip, source, project, localFrame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, localFrame), surface);
+        }
       }
     }
     try {

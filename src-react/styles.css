@@ -1466,3 +1466,9 @@ input:focus, select:focus { border-color: var(--accent); }
 .nested-editor.embedded .nested-breadcrumb-actions { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
 .nested-editor.embedded .nested-breadcrumb-actions .mini-btn { padding: 1px 6px; font-size: 10px; }
 .nested-editor.embedded .nested-breadcrumb-meta { display: none; }
+
+/* 嵌入时间线标签时优先给轨道高度；主查看器仍显示集合内容。 */
+.nested-editor.embedded .nested-editor-body { grid-template-columns: minmax(0, 1fr); }
+.nested-editor.embedded .nested-preview { display: none; }
+
+.timeline-pane.nested-open { height: 320px !important; flex: 0 0 320px; }
