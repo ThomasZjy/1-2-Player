@@ -267,6 +267,12 @@ export class Compositor {
     this.background = color && /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000';
   }
 
+  /** 强制下一帧重绘：进入/退出集合层级时 project/currentFrame 可能不变，缓存键会误判为未变化。 */
+  invalidatePreview(): void {
+    this.previewDirty = true;
+    this.lastDrawKey = '';
+  }
+
   setAudioState(volume: number, muted: boolean): void {
     this.masterVolume = Math.max(0, Math.min(100, Number(volume) || 0));
     this.muted = !!muted;
@@ -498,15 +504,30 @@ export class Compositor {
       this.scheduleVideoCapture(entry, loop);
     };
     video.addEventListener('loadeddata', () => {
-      this.captureEntryFrame(entry);
+      void this.waitPresentedFrame(video, 180).then(() => {
+        if (this.videos.get(entry.key) !== entry) return;
+        this.captureEntryFrame(entry);
+        this.previewDirty = true;
+      });
       this.scheduleVideoCapture(entry, loop);
-      this.previewDirty = true;
     });
     video.addEventListener('seeked', () => {
-      this.captureEntryFrame(entry);
-      this.previewDirty = true;
+      // seeked 时解码器还没把目标帧交给合成器，立即截图会缓存黑帧。
+      void this.waitPresentedFrame(video, 180).then(() => {
+        if (this.videos.get(entry.key) !== entry) return;
+        this.captureEntryFrame(entry);
+        this.previewDirty = true;
+      });
     });
     this.scheduleVideoCapture(entry, loop);
+    // 缓存命中的视频可能在监听器挂上之前就完成 loadeddata，导致首帧永远不进 cache。
+    if (video.readyState >= 2) {
+      void this.waitPresentedFrame(video, 180).then(() => {
+        if (this.videos.get(entry.key) !== entry) return;
+        this.captureEntryFrame(entry);
+        this.previewDirty = true;
+      });
+    }
     return entry;
   }
 
@@ -579,7 +600,8 @@ export class Compositor {
     });
   }
 
-  private async seekVideo(video: HTMLVideoElement, time: number, tolerance = 0.02): Promise<boolean> {    const target = Math.max(0, time);
+  private async seekVideo(video: HTMLVideoElement, time: number, tolerance = 0.02): Promise<boolean> {
+    const target = Math.max(0, time);
     if (video.readyState < 1) await this.waitEvent(video, 'loadeddata');
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (Math.abs(video.currentTime - target) <= 0.002) return true;
@@ -670,6 +692,17 @@ export class Compositor {
       video.pause();
       if (Math.abs(video.currentTime - time) > 0.03) {
         try { video.currentTime = time; } catch {}
+        // 暂停态必须等 seeked 再截图，否则首帧/跨帧会拿到旧画面或黑帧。
+        await this.waitEvent(video, 'seeked', 500);
+        // seeked 只代表定位完成，真正呈现给合成器还要一帧；否则会缓存黑帧。
+        await this.waitPresentedFrame(video, 160);
+      } else if (!entry.hasFrame && video.readyState >= 2) {
+        await this.waitPresentedFrame(video, 120);
+      }
+      if (!entry.hasFrame) {
+        if (video.readyState < 2) await this.waitEvent(video, 'loadeddata', 400);
+        if (video.readyState >= 2) await this.waitPresentedFrame(video, 160);
+        this.captureEntryFrame(entry);
       }
     }
     entry.lastUsedAt = performance.now();
@@ -788,6 +821,25 @@ export class Compositor {
 
   private nestedCanvases: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D | null }[] = [];
   private nestedDepth = 0;
+
+  /** 集合内部的视频元素同样需要预热；根层判断 pending 时必须递归，否则会先把 full 清黑。 */
+  private hasPendingVideo(project: Project, tracks: Project['tracks'], frame: number): boolean {
+    for (const item of activeClips(tracks, frame)) {
+      if (item.clip.type === 'sequence') {
+        const sequence = (project.sequences || []).find((entry) => entry.id === (item.clip as Extract<Clip, { type: 'sequence' }>).sequenceId);
+        if (!sequence) continue;
+        const localFrame = item.clip.inFrame + Math.max(0, frame - item.clip.start);
+        if (this.hasPendingVideo(project, sequence.tracks, localFrame)) return true;
+        continue;
+      }
+      if (item.clip.type !== 'video') continue;
+      const source = this.source(project, item.clip);
+      if (source?.type !== 'video') continue;
+      const entry = this.videos.get(this.videoKey(item.clip, source, false));
+      if (!entry || !entry.hasFrame) return true;
+    }
+    return false;
+  }
 
   /** 递归渲染嵌套序列：先画到离屏画布，再按片段自身的不透明度/裁剪/变换叠到目标画布。 */
   private async drawSequence(
@@ -987,6 +1039,13 @@ export class Compositor {
     let videoPending = false;
     if (!forExport) {
       for (const item of renderItems) {
+        if (item.clip.type === 'sequence') {
+          const sequence = (project.sequences || []).find((entry) => entry.id === (item.clip as Extract<Clip, { type: 'sequence' }>).sequenceId);
+          if (!sequence) continue;
+          const localFrame = item.clip.inFrame + Math.max(0, frame - item.clip.start);
+          if (this.hasPendingVideo(project, sequence.tracks, localFrame)) { videoPending = true; break; }
+          continue;
+        }
         if (item.clip.type !== 'video') continue;
         const pendingSource = this.source(project, item.clip);
         if (pendingSource?.type !== 'video') continue;
@@ -1112,7 +1171,8 @@ export class Compositor {
       }
     }
     if (includeAnnotations) this.drawAnnotations(project, frame, ctx, forExport, playing);
-    if (frameChanged) this.captureLastFrame();
+    // 视频首帧未就绪时 full 只有上一帧或背景，不能把黑帧写成新的兜底帧。
+    if (frameChanged && !videoPending) this.captureLastFrame();
     return this.full;
   }
 
@@ -1226,7 +1286,9 @@ export class Compositor {
     }
     const drawKey = `${frame}|${playing ? 1 : 0}|${viewWidth}x${viewHeight}|${view?.zoom || 1}|${view?.panX || 0}|${view?.panY || 0}|${project.width}x${project.height}|${videoClock.toFixed(3)}`;
     const projectChanged = project !== this.lastProjectRef;
-    if (!projectChanged && drawKey === this.lastDrawKey && !this.previewDirty) return;
+    if (!projectChanged && drawKey === this.lastDrawKey && !this.previewDirty) {
+      return;
+    }
     this.previewDirty = false;
     this.lastProjectRef = project;
     this.lastDrawKey = drawKey;

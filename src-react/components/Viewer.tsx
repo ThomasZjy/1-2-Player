@@ -155,6 +155,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const setViewportTransform = useEditorStore((state) => state.setViewportTransform);
   const swapViewportClips = useEditorStore((state) => state.swapViewportClips);
   const endInteraction = useEditorStore((state) => state.endInteraction);
+  const scopeSequenceId = useEditorStore((state) => state.scopeSequenceId);
+  const scopeInFrame = useEditorStore((state) => state.scopeInFrame);
+  const scopeDepth = useEditorStore((state) => state.scopeStack.length);
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const extraCanvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
@@ -183,6 +186,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   useEffect(() => {
     window.localStorage.setItem('p12.brushState', JSON.stringify({ tool: paintTool, color: paintColor, width: paintWidth, layer: paintLayer, opacity: paintOpacity, duration: paintDuration, onion: paintOnion, onionCount: paintOnionCount }));
   }, [paintTool, paintColor, paintWidth, paintLayer, paintOpacity, paintDuration, paintOnion, paintOnionCount]);
+
+  useEffect(() => {
+    // 进入/退出集合层级时根工程与帧号可能都不变，清空预览缓存键强制重绘。
+    compositor.invalidatePreview();
+  }, [compositor, scopeSequenceId, scopeInFrame, scopeDepth]);
 
   useEffect(() => {
     const view = project.annotationView;
