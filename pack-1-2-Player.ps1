@@ -118,12 +118,16 @@ if (Test-Path -LiteralPath $rcedit) {
   Write-Warning "未找到 rcedit，跳过版本信息写入。"
 }
 
-Write-Host "[6/7] 修正可执行文件完整性级别"
+Write-Host "[6/8] 修正可执行文件完整性级别"
 # 工作区 ACL 为兼容受限进程带 Low 标签，会随继承落到新生成的 exe 上；
 # Windows 会按镜像标签降低进程完整性，导致应用无法写入 %APPDATA%。这里统一改回 Medium。
+# 若当前进程缺少 SeRelabelPrivilege，icacls 会拒绝；此时文件通常已是默认 Medium，不应中断打包。
+$oldEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 Get-ChildItem -LiteralPath $target -Recurse -File -Include *.exe, *.dll -ErrorAction SilentlyContinue | ForEach-Object {
-  icacls $_.FullName /setintegritylevel M | Out-Null
+  try { icacls $_.FullName /setintegritylevel M 2>$null | Out-Null } catch { Write-Warning "跳过完整性设置：$($_.Exception.Message)" }
 }
+$ErrorActionPreference = $oldEap
 
 Write-Host "[7/8] 生成构建信息"
 $bundleName = (Get-ChildItem -LiteralPath (Join-Path $packedApp "dist-react\assets") -Filter "index-*.js" -ErrorAction SilentlyContinue | Select-Object -First 1).Name
