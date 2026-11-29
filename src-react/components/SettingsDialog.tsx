@@ -630,13 +630,14 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                 </Row>
                 <Row label={tr('settings.theme')} desc={tr('settings.themeDesc')}>
                   <select
-                    value={settings.ui.theme || 'dark'}
+                    value={settings.ui.theme || 'orbit'}
                     onChange={(event) => {
-                      const theme = event.target.value as 'dark' | 'maya' | 'light';
+                      const theme = event.target.value as 'orbit' | 'dark' | 'maya' | 'light';
                       patch('ui', { theme });
                       document.documentElement.dataset.theme = theme;
                     }}
                   >
+                    <option value="orbit">Glass Orbit</option>
                     <option value="dark">{tr('theme.dark')}</option>
                     <option value="maya">{tr('theme.maya')}</option>
                     <option value="light">{tr('theme.light')}</option>

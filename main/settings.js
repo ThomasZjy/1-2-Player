@@ -82,7 +82,7 @@ const DEFAULTS = {
     alwaysOnTop: false,
     lastImportDir: '',
     scale: 1,
-    theme: 'dark',
+    theme: 'orbit',
     timeDisplay: 'frames',
     preset: 'standard',
     // 阶段 4 配置收敛：布局量值也进设置，预设与设置共用同一来源。

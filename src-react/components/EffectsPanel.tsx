@@ -38,9 +38,8 @@ export default function EffectsPanel() {
   const [strength, setStrength] = useState(70);
   const [active, setActive] = useState<string>('');
   const [notice, setNotice] = useState('');
-  const [scope, setScope] = useState<'clip' | 'track'>('clip');
-  const trackWins = !!selectedTrackId && (!selected || selected.track.id !== selectedTrackId);
-  const useTrack = !!selectedTrack && (scope === 'track' || trackWins);
+  const trackWins = !!selectedTrack && (!selected || selected.track.id !== selectedTrack.id);
+  const useTrack = trackWins;
 
   const apply = (id: string) => {
     if (useTrack && selectedTrack) {
@@ -92,10 +91,9 @@ export default function EffectsPanel() {
       <div className="effects-target">
         <span className="muted small">{tx('当前')}</span>
         <b>{useTrack ? (selectedTrack?.name || tx('未选择轨道')) : (selected?.clip.name || tx('未选择'))}</b>
-        <button className={`mini-btn${!useTrack ? ' active' : ''}`} disabled={!selected} onClick={() => { setScope('clip'); setNotice(''); }}>{tx('片段')}</button>
-        <button className={`mini-btn${useTrack ? ' active' : ''}`} disabled={!selectedTrack} onClick={() => { setScope('track'); setNotice(''); }}>{tx('轨道')}</button>
         {useTrack && selectedTrack && <span className="muted small">{selectedTrack.clips.length} {tx('片段')}</span>}
         {!useTrack && selected && <span className="muted small">{selected.track.name} · {selected.clip.duration} {tx('帧')}</span>}
+        <span className="effects-target-hint muted small">{useTrack ? tx('作用于整条轨道') : tx('作用于当前片段')}</span>
       </div>
       <div className="effects-grid">
         {category === 'visual' && EFFECT_PRESETS.filter((item) => item.id !== 'none').map((item) => (
@@ -123,7 +121,7 @@ export default function EffectsPanel() {
       )}
       <div className="effects-panel-foot">
         <span className="muted small">{notice || tx('双击卡片应用；也可拖到时间线片段上')}</span>
-        <button className="primary-btn" disabled={(!selected && !useTrack) || !active || category === 'transition'} onClick={() => apply(active)}>{tx('应用')}</button>
+        <button className="primary-btn" disabled={(!selected && !useTrack) || !active || category === 'transition'} onClick={() => apply(active)}>{useTrack ? tx('应用到整轨') : tx('应用到片段')}</button>
       </div>
     </div>
   );

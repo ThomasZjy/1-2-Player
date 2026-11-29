@@ -51,7 +51,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function applyTheme(theme: string | undefined): void {
-  const next = theme === 'maya' || theme === 'light' ? theme : 'dark';
+  const next = theme === 'maya' || theme === 'light' || theme === 'orbit' ? theme : 'orbit';
   document.documentElement.dataset.theme = next;
 }
 
@@ -177,7 +177,7 @@ export default function App() {
   const [inspectorWidth, setInspectorWidth] = useState(() => {
     const ratio = storedNumber('p12.inspectorRatio', 0);
     if (ratio >= 0.15 && ratio <= 0.45) return clamp(Math.round(window.innerWidth * ratio), 240, 560);
-    return clamp(storedNumber('p12.inspectorWidth', 360), 240, 560);
+    return clamp(storedNumber('p12.inspectorWidth', 318), 240, 560);
   });
   const [timelineHeight, setTimelineHeight] = useState(() => clamp(storedNumber('p12.timelineHeight', 400), 160, 800));
   const [timelineManual, setTimelineManual] = useState(() => window.localStorage.getItem('p12.timelineManual') === '1');
@@ -253,14 +253,13 @@ export default function App() {
   });
   const [workspace, setWorkspace] = useState<WorkspaceMode>(() => {
     const stored = window.localStorage.getItem('p12.workspace');
-    return stored === 'review' || stored === 'edit' ? stored : 'custom';
+    return stored === 'review' ? 'review' : 'edit';
   });
   useEffect(() => {
     useEditorStore.getState().setEditorMode(workspace === 'review' ? 'review' : 'edit');
   }, [workspace]);
   const [uiScale, setUiScale] = useState(1);
   const [importMenu, setImportMenu] = useState(false);
-  const [effectsRequest, setEffectsRequest] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const total = Math.max(1, timelineDuration(project.tracks));
   const toastTimer = useRef<number | null>(null);
@@ -348,55 +347,15 @@ export default function App() {
     if (!inspectorOpen) setCropEditing(false);
     if (mode === 'edit') {
       setTimelineHeight(400);
-      setInspectorWidth(360);
+      setInspectorWidth(318);
       setTimelineManual(true);
       window.localStorage.setItem('p12.timelineHeight', '400');
-      window.localStorage.setItem('p12.inspectorWidth', '360');
+      window.localStorage.setItem('p12.inspectorWidth', '318');
       window.localStorage.setItem('p12.timelineManual', '1');
     }
   };
 
-  const saveCustomWorkspace = () => {
-    window.localStorage.setItem('p12.workspace.custom', JSON.stringify({
-      showTimeline,
-      showInspector,
-      inspectorWidth,
-      timelineHeight,
-      timelineManual,
-    }));
-    setWorkspace('custom');
-    window.localStorage.setItem('p12.workspace', 'custom');
-    notify('当前工作区布局已保存', 'ok');
-  };
-
-  const applyCustomWorkspace = () => {
-    try {
-      const raw = window.localStorage.getItem('p12.workspace.custom');
-      if (raw) {
-        const layout = JSON.parse(raw) as {
-          showTimeline?: boolean;
-          showInspector?: boolean;
-          inspectorWidth?: number;
-          timelineHeight?: number;
-          timelineManual?: boolean;
-        };
-        setShowTimeline(!!layout.showTimeline);
-        setShowInspector(!!layout.showInspector);
-        if (layout.inspectorWidth) setInspectorWidth(clamp(layout.inspectorWidth, 240, 560));
-        if (layout.timelineHeight) setTimelineHeight(clamp(layout.timelineHeight, 160, 800));
-        if (layout.timelineManual != null) setTimelineManual(!!layout.timelineManual);
-        if (layout.timelineManual) window.localStorage.setItem('p12.timelineManual', '1');
-        else window.localStorage.removeItem('p12.timelineManual');
-        window.localStorage.setItem('p12.showTimeline', layout.showTimeline ? '1' : '0');
-        window.localStorage.setItem('p12.showInspector', layout.showInspector ? '1' : '0');
-      }
-    } catch {
-      notify('自定义工作区读取失败', 'error');
-      return;
-    }
-    setWorkspace('custom');
-    window.localStorage.setItem('p12.workspace', 'custom');
-  };
+;
 
   useEffect(() => {
     if (!importMenu) return;
@@ -686,14 +645,39 @@ export default function App() {
   useEffect(() => {
     window.api?.getSettings().then((settings) => {
       const loaded = settings as AppSettings;
-      setAppSettings(loaded);
-      if (loaded?.ui?.inspectorWidth) setInspectorWidth(clamp(loaded.ui.inspectorWidth, 240, 560));
+      const migrated = !window.localStorage.getItem('p12.orbitMigrated');
+      const useOrbit = migrated && (!loaded?.ui?.theme || loaded.ui.theme === 'dark');
+      const effective: AppSettings = useOrbit ? { ...loaded, ui: { ...(loaded.ui || {}), theme: 'orbit' } } : loaded;
+      if (migrated) {
+        window.localStorage.setItem('p12.orbitMigrated', '1');
+        if (useOrbit) void window.api?.updateSettings({ ui: { theme: 'orbit' } });
+      }
+      setAppSettings(effective);
+      if (effective?.ui?.inspectorWidth) setInspectorWidth(clamp(effective.ui.inspectorWidth, 240, 560));
       if (loaded?.ui?.scale) {
         const scale = clamp(loaded.ui.scale, 0.8, 1.5);
         setUiScale(scale);
         void window.api?.setZoom(scale).catch(() => undefined);
       }
-      applyTheme(loaded?.ui?.theme);
+      applyTheme(effective?.ui?.theme);
+      if (effective?.ui?.theme === 'orbit') {
+        if (window.localStorage.getItem('p12.showTimeline') === null) {
+          setShowTimeline(true);
+          window.localStorage.setItem('p12.showTimeline', '1');
+        }
+        if (!window.localStorage.getItem('p12.workspace') || window.localStorage.getItem('p12.workspace') === 'custom') {
+          setWorkspace('edit');
+          window.localStorage.setItem('p12.workspace', 'edit');
+        }
+        if (window.localStorage.getItem('p12.showInspector') === null) {
+          setShowInspector(true);
+          window.localStorage.setItem('p12.showInspector', '1');
+        }
+        if (!window.localStorage.getItem('p12.orbitInspectorApplied')) {
+          setInspectorWidth(318);
+          window.localStorage.setItem('p12.orbitInspectorApplied', '1');
+        }
+      }
       if (loaded?.performance?.memoryCacheMB) compositor.setMemoryLimitMB(loaded.performance.memoryCacheMB);
       setShowStats(!!loaded?.performance?.showStats);
       setProxyMode((loaded?.performance?.proxyMode as 'auto' | 'all' | 'off') || 'auto');
@@ -1424,17 +1408,10 @@ export default function App() {
             onClick={() => { void toggleMayaBridge(); }}
             onContextMenu={(event) => { event.preventDefault(); setSettingsTab('maya'); setSettingsOpen(true); }}
           >
-            <i className="dot" />{tx('Maya')}
+            <i className="dot" />{mayaLabel}
           </button>
           <span className="top-sep" />
-          <button className="mini-btn" title={tx('保存当前窗口布局为自定义布局')} onClick={saveCustomWorkspace}>{tx('保存布局')}</button>
-          <button className="mini-btn" title={tx('在检查器打开效果库：全部画面、音频与转场效果')} onClick={() => { if (workspace === 'review') applyWorkspace('edit'); else setShowInspector(true); setEffectsRequest((value) => value + 1); }}>{tx('效果库')}</button>
           <button className="mini-btn" title={tr('app.settings')} onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>⚙</button>
-          <button
-            className={`mini-btn${winState.alwaysOnTop ? ' active' : ''}`}
-            title={tx('窗口置顶：始终显示在最前面')}
-            onClick={() => void toggleAlwaysOnTop()}
-          >📌</button>
           <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('审片序列：按序列顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('审片序列')}</button>
           <div className="import-menu-wrap">
             <button className="mini-btn" onClick={() => setImportMenu((current) => !current)} disabled={!!busyText}>
@@ -1457,6 +1434,15 @@ export default function App() {
           <button className="mini-btn" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
         </div>
         <div className="win-controls">
+          <button
+            className={winState.alwaysOnTop ? 'active' : ''}
+            title={tx('窗口置顶：始终显示在最前面')}
+            onClick={() => void toggleAlwaysOnTop()}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 17v5" /><path d="M8 3h8l-1 6 3 3v3H6v-3l3-3-1-6Z" />
+            </svg>
+          </button>
           <button
             onClick={() => {
               const next = !(immersive || winState.fullscreen);
@@ -1508,8 +1494,8 @@ export default function App() {
         />
         {showInspector && (
           <>
-            <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(360); window.localStorage.removeItem('p12.inspectorWidth'); window.localStorage.removeItem('p12.inspectorRatio'); }} />
-            <Inspector width={inspectorWidth} onNotify={notify} effectsRequest={effectsRequest} />
+            <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(318); window.localStorage.removeItem('p12.inspectorWidth'); window.localStorage.removeItem('p12.inspectorRatio'); }} />
+            <Inspector width={inspectorWidth} onNotify={notify} />
           </>
         )}
       </main>

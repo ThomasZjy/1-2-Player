@@ -7,6 +7,7 @@ import PaintWindow from './components/PaintWindow';
 import BrushToolboxWindow from './components/BrushToolboxWindow';
 import TranscoderWindow from './components/TranscoderWindow';
 import './styles.css';
+import './orbit.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -973,7 +973,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                   track={track}
                   rowHeight={heightOf(index)}
                   active={selectedTrackId === track.id}
-                  onSelect={() => selectTrack(track.id)}
+                  onSelect={() => { selectTrack(track.id); selectClip(null); }}
                   onMute={() => toggleMute(track.id)}
                   onSolo={() => toggleSolo(track.id)}
                   onResize={(event) => startTrackResize(event, track)}
