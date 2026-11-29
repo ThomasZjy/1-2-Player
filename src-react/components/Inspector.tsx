@@ -7,6 +7,7 @@ import { audioMeter } from '../lib/audioMeter';
 import { translatePhrase, useT } from '../lib/i18n';
 import { parse as parseExposureCsv } from '../../shared/exposureCsv.js';
 import { EFFECT_PRESETS } from '../lib/effects';
+import EffectsPanel from './EffectsPanel';
 const tx = translatePhrase;
 
 interface SavedRatio {
@@ -94,7 +95,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export default function Inspector({ width, onNotify }: { width?: number; onNotify?: (text: string, type?: 'ok' | 'error') => void }) {
+export default function Inspector({ width, onNotify, effectsRequest }: { width?: number; onNotify?: (text: string, type?: 'ok' | 'error') => void; effectsRequest?: number }) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -168,7 +169,10 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const toggleSolo = useEditorStore((state) => state.toggleSolo);
   const setClipFade = useEditorStore((state) => state.setClipFade);
   const setName = useEditorStore((state) => state.setName);
-  const [tab, setTab] = useState<'clip' | 'project' | 'audio' | 'markers' | 'annotations'>('project');
+  const [tab, setTab] = useState<'clip' | 'effects' | 'project' | 'audio' | 'markers' | 'annotations'>('project');
+  useEffect(() => {
+    if (effectsRequest) setTab('effects');
+  }, [effectsRequest]);
   const [levels, setLevels] = useState({ left: 0, right: 0 });
   const [separating, setSeparating] = useState<string | null>(null);
   useEffect(() => {
@@ -247,7 +251,7 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
   const currentKeyframe = keyframes.find((keyframe) => keyframe.frame === localFrame) || null;
 
   useEffect(() => {
-    setTab(selected ? 'clip' : 'project');
+    setTab((current) => current === 'effects' ? current : (selected ? 'clip' : 'project'));
   }, [selected?.id]);
 
   useEffect(() => {
@@ -499,7 +503,9 @@ export default function Inspector({ width, onNotify }: { width?: number; onNotif
         <button className={tab === 'project' ? 'active' : ''} onClick={() => setTab('project')}>{tr('inspector.project')}</button>
         <button className={tab === 'audio' ? 'active' : ''} onClick={() => setTab('audio')}>{tr('inspector.audio')}</button>
         <button className={tab === 'markers' ? 'active' : ''} onClick={() => setTab('markers')}>{tr('inspector.markers')}</button>
+        <button className={tab === 'effects' ? 'active' : ''} onClick={() => setTab('effects')}>{tr('inspector.effects')}</button>
       </div>
+      {tab === 'effects' && <EffectsPanel />}
       {tab === 'project' && (
         <>
       <section>

@@ -5,7 +5,6 @@ import Inspector from './components/Inspector';
 import ImportDialog from './components/ImportDialog';
 import ExportDialog from './components/ExportDialog';
 import SettingsDialog from './components/SettingsDialog';
-import EffectsLibraryDialog from './components/EffectsLibraryDialog';
 import QueueDialog from './components/QueueDialog';
 import { Compositor } from './lib/compositor';
 import { exportTimeline } from './lib/exporter';
@@ -261,7 +260,7 @@ export default function App() {
   }, [workspace]);
   const [uiScale, setUiScale] = useState(1);
   const [importMenu, setImportMenu] = useState(false);
-  const [effectsOpen, setEffectsOpen] = useState(false);
+  const [effectsRequest, setEffectsRequest] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const total = Math.max(1, timelineDuration(project.tracks));
   const toastTimer = useRef<number | null>(null);
@@ -1429,7 +1428,7 @@ export default function App() {
           </button>
           <span className="top-sep" />
           <button className="mini-btn" title={tx('保存当前窗口布局为自定义布局')} onClick={saveCustomWorkspace}>{tx('保存布局')}</button>
-          <button className={`mini-btn${effectsOpen ? ' active' : ''}`} title={tx('打开效果库：全部画面、音频与转场效果')} onClick={() => setEffectsOpen(true)}>{tx('效果库')}</button>
+          <button className="mini-btn" title={tx('在检查器打开效果库：全部画面、音频与转场效果')} onClick={() => { if (workspace === 'review') applyWorkspace('edit'); else setShowInspector(true); setEffectsRequest((value) => value + 1); }}>{tx('效果库')}</button>
           <button className="mini-btn" title={tr('app.settings')} onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>⚙</button>
           <button
             className={`mini-btn${winState.alwaysOnTop ? ' active' : ''}`}
@@ -1510,7 +1509,7 @@ export default function App() {
         {showInspector && (
           <>
             <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(360); window.localStorage.removeItem('p12.inspectorWidth'); window.localStorage.removeItem('p12.inspectorRatio'); }} />
-            <Inspector width={inspectorWidth} onNotify={notify} />
+            <Inspector width={inspectorWidth} onNotify={notify} effectsRequest={effectsRequest} />
           </>
         )}
       </main>
@@ -1541,7 +1540,6 @@ export default function App() {
 
       {scan && <ImportDialog scan={scan} onClose={() => setScan(null)} onImported={onImportedSource} />}
       {queueOpen && <QueueDialog onClose={() => setQueueOpen(false)} />}
-      {effectsOpen && <EffectsLibraryDialog onClose={() => setEffectsOpen(false)} />}
       {exporting && <ExportDialog project={project} compositor={compositor} onClose={() => setExporting(false)} />}
       {settingsOpen && (
         <SettingsDialog mayaBridge={mayaBridge}
