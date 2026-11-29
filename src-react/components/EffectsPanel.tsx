@@ -25,18 +25,40 @@ export default function EffectsPanel() {
   const tx = translatePhrase;
   const project = useEditorStore((s) => s.project);
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
+  const selectedTrackId = useEditorStore((s) => s.selectedTrackId);
   const applyClipEffect = useEditorStore((s) => s.applyClipEffect);
+  const applyTrackEffect = useEditorStore((s) => s.applyTrackEffect);
+  const applyTrackAudioFade = useEditorStore((s) => s.applyTrackAudioFade);
   const setClipFade = useEditorStore((s) => s.setClipFade);
   const selected = project.tracks
     .flatMap((track) => track.clips.map((clip) => ({ clip, track })))
     .find((item) => item.clip.id === selectedClipId);
+  const selectedTrack = project.tracks.find((track) => track.id === selectedTrackId) || selected?.track;
   const [category, setCategory] = useState<Category>('visual');
   const [strength, setStrength] = useState(70);
   const [active, setActive] = useState<string>('');
   const [notice, setNotice] = useState('');
+  const [scope, setScope] = useState<'clip' | 'track'>('clip');
+  const trackWins = !!selectedTrackId && (!selected || selected.track.id !== selectedTrackId);
+  const useTrack = !!selectedTrack && (scope === 'track' || trackWins);
 
   const apply = (id: string) => {
-    if (!selected) { setNotice(tx('先在时间线选择一个片段')); return; }
+    if (useTrack && selectedTrack) {
+      if (category === 'transition') { setNotice(tx('转场在审片序列的段间设置，不在轨道上')); return; }
+      if (category === 'visual' && selectedTrack.type === 'audio') { setNotice(tx('音频轨道没有画面效果')); return; }
+      if (category === 'audio') {
+        const len = 12;
+        const fadeIn = id === 'audioFadeOut' ? 0 : len;
+        const fadeOut = id === 'audioFadeIn' ? 0 : len;
+        applyTrackAudioFade(selectedTrack.id, fadeIn, fadeOut);
+        setNotice(tx('已应用到整条轨道'));
+        return;
+      }
+      applyTrackEffect(selectedTrack.id, id as EffectPreset, strength);
+      setNotice(tx('已应用到整条轨道'));
+      return;
+    }
+    if (!selected) { setNotice(tx('先在时间线选择片段或轨道')); return; }
     if (category === 'transition') { setNotice(tx('转场在审片序列的段间设置，不在单个片段上')); return; }
     if (category === 'audio') {
       if (selected.clip.type === 'images') { setNotice(tx('图片片段没有音频')); return; }
@@ -68,9 +90,12 @@ export default function EffectsPanel() {
         ))}
       </div>
       <div className="effects-target">
-        <span className="muted small">{tx('当前片段')}</span>
-        <b>{selected?.clip.name || tx('未选择')}</b>
-        {selected && <span className="muted small">{selected.track.name} · {selected.clip.duration} {tx('帧')}</span>}
+        <span className="muted small">{tx('当前')}</span>
+        <b>{useTrack ? (selectedTrack?.name || tx('未选择轨道')) : (selected?.clip.name || tx('未选择'))}</b>
+        <button className={`mini-btn${!useTrack ? ' active' : ''}`} disabled={!selected} onClick={() => { setScope('clip'); setNotice(''); }}>{tx('片段')}</button>
+        <button className={`mini-btn${useTrack ? ' active' : ''}`} disabled={!selectedTrack} onClick={() => { setScope('track'); setNotice(''); }}>{tx('轨道')}</button>
+        {useTrack && selectedTrack && <span className="muted small">{selectedTrack.clips.length} {tx('片段')}</span>}
+        {!useTrack && selected && <span className="muted small">{selected.track.name} · {selected.clip.duration} {tx('帧')}</span>}
       </div>
       <div className="effects-grid">
         {category === 'visual' && EFFECT_PRESETS.filter((item) => item.id !== 'none').map((item) => (
@@ -98,7 +123,7 @@ export default function EffectsPanel() {
       )}
       <div className="effects-panel-foot">
         <span className="muted small">{notice || tx('双击卡片应用；也可拖到时间线片段上')}</span>
-        <button className="primary-btn" disabled={!selected || !active || category === 'transition'} onClick={() => apply(active)}>{tx('应用')}</button>
+        <button className="primary-btn" disabled={(!selected && !useTrack) || !active || category === 'transition'} onClick={() => apply(active)}>{tx('应用')}</button>
       </div>
     </div>
   );

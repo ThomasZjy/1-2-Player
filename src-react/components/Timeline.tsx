@@ -114,6 +114,8 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const nestClips = useEditorStore((state) => state.nestClips);
   const dissolveNestedSequence = useEditorStore((state) => state.dissolveNestedSequence);
   const applyClipEffect = useEditorStore((state) => state.applyClipEffect);
+  const applyTrackEffect = useEditorStore((state) => state.applyTrackEffect);
+  const applyTrackAudioFade = useEditorStore((state) => state.applyTrackAudioFade);
   const setClipFade = useEditorStore((state) => state.setClipFade);
   const addTrack = useEditorStore((state) => state.addTrack);
   const removeTrack = useEditorStore((state) => state.removeTrack);
@@ -841,12 +843,21 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         const audio = event.dataTransfer.getData('text/x-p12-audio-effect');
         if (!visual && !audio) return;
         event.preventDefault();
-        const id = (event.target as HTMLElement).closest('[data-clip-id]')?.getAttribute('data-clip-id');
-        if (!id) { onNotify?.(tx('请把效果拖到时间线片段上'), 'error'); return; }
-        if (visual) applyClipEffect(id, visual as import('../types').EffectPreset, 70);
+        const target = event.target as HTMLElement;
+        const clipId = target.closest('[data-clip-id]')?.getAttribute('data-clip-id');
+        const trackId = target.closest('[data-track-id]')?.getAttribute('data-track-id');
+        if (!clipId && !trackId) { onNotify?.(tx('请把效果拖到片段或轨道上'), 'error'); return; }
+        if (visual) {
+          if (clipId) applyClipEffect(clipId, visual as import('../types').EffectPreset, 70);
+          else if (trackId) applyTrackEffect(trackId, visual as import('../types').EffectPreset, 70);
+        }
         if (audio) {
           const len = 12;
-          setClipFade(id, audio === 'audioFadeIn' ? { fadeIn: len, fadeOut: 0 } : audio === 'audioFadeOut' ? { fadeIn: 0, fadeOut: len } : { fadeIn: len, fadeOut: len });
+          if (clipId) {
+            setClipFade(clipId, audio === 'audioFadeIn' ? { fadeIn: len, fadeOut: 0 } : audio === 'audioFadeOut' ? { fadeIn: 0, fadeOut: len } : { fadeIn: len, fadeOut: len });
+          } else if (trackId) {
+            applyTrackAudioFade(trackId, audio === 'audioFadeOut' ? 0 : len, audio === 'audioFadeIn' ? 0 : len);
+          }
         }
         onNotify?.(tx('效果已应用'), 'ok');
       }}
@@ -1019,6 +1030,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                 {project.tracks.map((track, trackIndex) => (
                   <div
                     key={track.id}
+                    data-track-id={track.id}
                     className={`lane ${track.type}${track.muted ? ' muted' : ''}`}
                     style={{ height: heightOf(trackIndex) }}
                     onContextMenu={(event) => onLaneContextMenu(event, track)}
@@ -1305,7 +1317,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
 
 function TrackHeader({ track, rowHeight, active, onSelect, onMute, onSolo, onResize, onMenu }: { track: Track; rowHeight: number; active: boolean; onSelect: () => void; onMute: () => void; onSolo: () => void; onResize: (event: React.PointerEvent) => void; onMenu: (event: React.MouseEvent) => void }) {
   return (
-    <div className={`track-header ${track.type}${active ? ' active' : ''}`} style={{ height: rowHeight }} onClick={onSelect} onContextMenu={onMenu}>
+    <div className={`track-header ${track.type}${active ? ' active' : ''}`} data-track-id={track.id} style={{ height: rowHeight }} onClick={onSelect} onContextMenu={onMenu}>
       <span className="track-kind">{track.type === 'video' ? 'V' : 'A'}</span>
       <span className="track-name">{tx(track.name)}</span>
       <button className={`solo-btn${track.solo ? ' active' : ''}`} title={tx('独奏：其他轨道静音')} onClick={(event) => { event.stopPropagation(); onSolo(); }}>

@@ -160,6 +160,8 @@ interface EditorState {
   editorMode: EditorMode;
   setEditorMode: (mode: EditorMode) => void;
   applyClipEffect: (clipId: string, preset: EffectPreset, strength: number) => void;
+  applyTrackEffect: (trackId: string, preset: EffectPreset, strength: number) => void;
+  applyTrackAudioFade: (trackId: string, fadeIn: number, fadeOut: number) => void;
   resetClipEffect: (clipId: string) => void;
   timeDisplay: 'frames' | 'timecode';
   setTimeDisplay: (mode: 'frames' | 'timecode') => void;
@@ -2260,6 +2262,32 @@ export const useEditorStore = create<EditorState>()((set, get) => {
                 ? ({ ...clip, ...buildEffectPatch(clip, preset, strength, () => makeId('kf')) } as Clip)
                 : clip,
             ),
+          })),
+        ),
+      ),
+    applyTrackEffect: (trackId, preset, strength) =>
+      mutate('应用轨道效果', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => track.id !== trackId ? track : ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.type === 'audio'
+                ? clip
+                : ({ ...clip, ...buildEffectPatch(clip, preset, strength, () => makeId('kf')) } as Clip),
+            ),
+          })),
+        ),
+      ),
+    applyTrackAudioFade: (trackId, fadeIn, fadeOut) =>
+      mutate('应用轨道淡入淡出', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => track.id !== trackId ? track : ({
+            ...track,
+            clips: track.clips.map((clip) => {
+              if (clip.type === 'images') return clip;
+              const clamp = (value: number) => Math.max(0, Math.min(9999, Math.round(value)));
+              return { ...clip, fadeIn: clamp(fadeIn), fadeOut: clamp(fadeOut) } as Clip;
+            }),
           })),
         ),
       ),

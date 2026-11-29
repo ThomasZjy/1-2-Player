@@ -115,7 +115,7 @@ export interface Keyframe {
 }
 
 export type EditorMode = 'review' | 'edit' | 'effects';
-export type EffectPreset = 'none' | 'fadeIn' | 'fadeOut' | 'fadeInOut' | 'popIn' | 'pushIn' | 'slideUp' | 'darken';
+export type EffectPreset = 'none' | 'fadeIn' | 'fadeOut' | 'fadeInOut' | 'popIn' | 'pushIn' | 'slideUp' | 'darken' | 'blur' | 'grayscale' | 'sepia';
 export type KeyframeProperty = 'opacity' | 'scale' | 'x' | 'y' | 'rotation';
 
 

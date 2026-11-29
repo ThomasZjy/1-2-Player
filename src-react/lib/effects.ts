@@ -15,13 +15,16 @@ export const EFFECT_PRESETS: EffectPresetDef[] = [
   { id: 'pushIn', label: '推近', hint: '从略大回落到正常比例' },
   { id: 'slideUp', label: '上滑', hint: '从下方轻微滑入到位' },
   { id: 'darken', label: '压暗', hint: '整体降低不透明度，不做动画' },
+  { id: 'blur', label: '模糊', hint: '按强度柔化画面，适合做景深/过渡' },
+  { id: 'grayscale', label: '去色', hint: '按强度去除色彩，保留明暗' },
+  { id: 'sepia', label: '暖褐', hint: '按强度叠加旧胶片暖褐色调' },
 ];
 
 export const DEFAULT_TRANSFORM: ClipTransform = { scale: 1, x: 0, y: 0, rotation: 0 };
 
 function effectKeyframes(clip: Clip, preset: EffectPreset, strength: number, makeId: () => string): Keyframe[] {
   const k = Math.max(0, Math.min(1, strength / 100));
-  if (k <= 0 || preset === 'none' || preset === 'darken' || clip.duration < 2) return [];
+  if (k <= 0 || preset === 'none' || preset === 'darken' || preset === 'blur' || preset === 'grayscale' || preset === 'sepia' || clip.duration < 2) return [];
   const start = clip.start;
   const end = clip.start + clip.duration - 1;
   const span = Math.max(1, Math.min(clip.duration - 1, Math.round(8 + 24 * k)));

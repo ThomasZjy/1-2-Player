@@ -140,6 +140,14 @@ function sampleClip(clip: Clip, localFrame: number): SampledTransform {
   };
 }
 
+function clipFilter(clip: Clip): string {
+  const amount = Math.max(0, Math.min(100, clip.effectStrength ?? 70));
+  if (clip.effectPreset === 'blur') return `blur(${Math.max(0.5, (amount / 100) * 12).toFixed(1)}px)`;
+  if (clip.effectPreset === 'grayscale') return `grayscale(${Math.round(amount)}%)`;
+  if (clip.effectPreset === 'sepia') return `sepia(${Math.round(amount)}%)`;
+  return 'none';
+}
+
 function blendOperation(mode: string | undefined): GlobalCompositeOperation {
   const supported = new Set([
     'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn',
@@ -329,6 +337,7 @@ export class Compositor {
     transform?: SampledTransform,
     blendMode?: string,
     box?: { x: number; y: number; w: number; h: number },
+    filter: string = 'none',
   ): void {
     const canvasWidth = box ? box.w : this.full.width;
     const canvasHeight = box ? box.h : this.full.height;
@@ -356,6 +365,7 @@ export class Compositor {
     ctx.save();
     ctx.globalCompositeOperation = blendOperation(blendMode);
     ctx.globalAlpha = Math.max(0, Math.min(1, transform ? transform.opacity : opacity));
+    if (filter && filter !== 'none') ctx.filter = filter;
     ctx.translate(cx, cy);
     ctx.rotate(rotation);
     ctx.drawImage(
@@ -382,7 +392,7 @@ export class Compositor {
     const canvas = await this.fbxExport.render(project, clip, source, width, height, frame);
     if (!canvas) return;
     const sampled = sampleClip(clip, frame - clip.start);
-    this.drawContain(target, canvas, canvas.width, canvas.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box);
+    this.drawContain(target, canvas, canvas.width, canvas.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
   }
 
   private async drawImages(
@@ -419,7 +429,7 @@ export class Compositor {
     if (!bitmap) return;
     try {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, bitmap, bitmap.width, bitmap.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box);
+      this.drawContain(target, bitmap, bitmap.width, bitmap.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
     } catch {
       // TGA without proxy / missing file: skip frame.
     }
@@ -631,7 +641,7 @@ export class Compositor {
       const bitmap = await this.exportFrameProvider(clip, frame);
       if (bitmap) {
         const sampled = sampleClip(clip, frame - clip.start);
-        this.drawContain(target, bitmap as unknown as HTMLCanvasElement, bitmap.width, bitmap.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box);
+        this.drawContain(target, bitmap as unknown as HTMLCanvasElement, bitmap.width, bitmap.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
         bitmap.close();
         entry.lastUsedAt = performance.now();
         return;
@@ -666,10 +676,10 @@ export class Compositor {
     if (playing && !forExport) this.captureEntryFrame(entry);
     if (entry.hasFrame) {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, entry.cache, entry.cache.width || source.width, entry.cache.height || source.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box);
+      this.drawContain(target, entry.cache, entry.cache.width || source.width, entry.cache.height || source.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
     } else if (video.readyState >= 2) {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, video, video.videoWidth || source.width, video.videoHeight || source.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box);
+      this.drawContain(target, video, video.videoWidth || source.width, video.videoHeight || source.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
     }
   }
 
@@ -837,7 +847,7 @@ export class Compositor {
     }
     try {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, slot.canvas, slot.canvas.width, slot.canvas.height, sampled.opacity, clip.crop, 'automatic', sampled, clip.blendMode, box);
+      this.drawContain(target, slot.canvas, slot.canvas.width, slot.canvas.height, sampled.opacity, clip.crop, 'automatic', sampled, clip.blendMode, box, clipFilter(clip));
     } catch {
       // 序列片段本身不可绘制时跳过。
     }
