@@ -51,6 +51,12 @@ interface HistoryState {
 
 interface EditorState {
   project: Project;
+  scopeClipId: string | null;
+  scopeSequenceId: string | null;
+  scopeSequenceStart: number;
+  scopeFrame: number;
+  enterSequence: (clipId: string) => void;
+  exitSequence: () => void;
   selectedClipId: string | null;
   selectedClipIds: string[];
   selectedTrackId: string;
@@ -638,11 +644,40 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
   const STRUCTURE_ACTIONS = ['添加片段','删除片段','添加轨道','删除轨道','移动片段','移动多个片段','裁剪片段','分割片段','合并为嵌套序列','编辑嵌套序列','导入 PSD 分层','批量设置持续帧','批量持续帧','链接片段','解除链接','多画面构图'];
   const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧','切换关键帧','应用效果预设','重置片段效果','片段对齐'];
+  const activeTracksFor = (state: EditorState) => {
+    if (state.scopeSequenceId) {
+      const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
+      if (sequence) return sequence.tracks;
+    }
+    return state.project.tracks;
+  };
   const mutate = (label: string, updater: (project: Project) => Project, coalesceKey?: string) => {
     const state = get();
     if (STRUCTURE_ACTIONS.some((item) => label.includes(item)) && state.editorMode !== 'edit') return;
     if (EFFECT_ACTIONS.some((item) => label.includes(item)) && state.editorMode !== 'effects') return;
     if (label === '片段淡入淡出' && state.editorMode !== 'effects' && state.editorMode !== 'edit') return;
+    if (state.scopeSequenceId) {
+      const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
+      if (!sequence) {
+        set({ scopeClipId: null, scopeSequenceId: null, scopeSequenceStart: 0, scopeFrame: 0 });
+        return;
+      }
+      const scoped = { ...state.project, tracks: sequence.tracks, currentFrame: state.scopeFrame };
+      const nextScoped = syncLinkedClips(scoped, updater(scoped));
+      if (nextScoped === scoped) return;
+      const project = {
+        ...state.project,
+        sequences: (state.project.sequences || []).map((item) => item.id === sequence.id ? { ...item, tracks: nextScoped.tracks } : item),
+        currentFrame: Math.max(0, state.scopeSequenceStart + state.scopeFrame),
+      };
+      const now = Date.now();
+      const same = !!coalesceKey && state.history.lastKey === coalesceKey && now - state.history.lastTime < COALESCE_MS;
+      const past = same
+        ? state.history.past
+        : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT);
+      set({ project, history: { past, future: [], lastKey: coalesceKey || null, lastTime: now } });
+      return;
+    }
     const nextRaw = syncReviewSequence(syncLinkedClips(state.project, updater(state.project)));
     if (nextRaw === state.project) return;
     const next = clampFrameFor(nextRaw);
@@ -668,6 +703,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
   return {
     project: defaultProject(),
+    scopeClipId: null,
+    scopeSequenceId: null,
+    scopeSequenceStart: 0,
+    scopeFrame: 0,
     selectedClipId: null,
     selectedClipIds: [],
     timeDisplay: window.localStorage.getItem('p12.timeDisplay') === 'timecode' ? 'timecode' : 'frames',
@@ -705,6 +744,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         project: normalized,
         playQueue: queue,
         queueEnabled: !!normalized.queueEnabled,
+        scopeClipId: null,
+        scopeSequenceId: null,
+        scopeSequenceStart: 0,
+        scopeFrame: 0,
         selectedClipId: null,
         selectedTrackId: normalized.tracks.find((track) => track.type === 'video')?.id || 'video-1',
         playing: false,
@@ -715,6 +758,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     resetProject: () =>
       set({
         project: defaultProject(),
+        scopeClipId: null,
+        scopeSequenceId: null,
+        scopeSequenceStart: 0,
+        scopeFrame: 0,
         selectedClipId: null,
         selectedTrackId: 'video-1',
         playing: false,
@@ -723,9 +770,55 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }),
     setCurrentFrame: (frame) =>
       set((state) => {
+        if (state.scopeSequenceId) {
+          const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
+          if (sequence) {
+            const max = Math.max(1, timelineDuration(sequence.tracks));
+            const local = state.playing ? Math.round(frame) - state.scopeSequenceStart : Math.round(frame);
+            const nextFrame = Math.max(0, Math.min(max - 1, local));
+            return {
+              scopeFrame: nextFrame,
+              project: { ...state.project, currentFrame: Math.max(0, state.scopeSequenceStart + nextFrame) },
+            };
+          }
+        }
         const max = Math.max(1, timelineDuration(state.project.tracks));
         return { project: { ...state.project, currentFrame: Math.max(0, Math.min(max - 1, Math.round(frame))) } };
       }),
+    enterSequence: (clipId) => {
+      const state = get();
+      const clip = state.project.tracks.flatMap((track) => track.clips).find((item) => item.id === clipId && item.type === 'sequence') as SequenceClip | undefined;
+      if (!clip) return;
+      const sequence = (state.project.sequences || []).find((item) => item.id === clip.sequenceId);
+      if (!sequence) return;
+      set({
+        scopeClipId: clip.id,
+        scopeSequenceId: sequence.id,
+        scopeSequenceStart: clip.start,
+        scopeFrame: 0,
+        project: { ...state.project, currentFrame: clip.start },
+        selectedClipId: null,
+        selectedClipIds: [],
+        selectedTrackId: sequence.tracks.find((track) => track.type === 'video')?.id || sequence.tracks[0]?.id || 'video-1',
+        clipCropEditing: false,
+        cropEditing: false,
+      });
+    },
+    exitSequence: () => {
+      const state = get();
+      if (!state.scopeSequenceId) return;
+      const frame = state.scopeSequenceStart + state.scopeFrame;
+      const rootClipId = state.scopeClipId;
+      set({
+        scopeClipId: null,
+        scopeSequenceId: null,
+        scopeSequenceStart: 0,
+        scopeFrame: 0,
+        project: { ...state.project, currentFrame: frame },
+        selectedClipId: rootClipId,
+        selectedClipIds: rootClipId ? [rootClipId] : [],
+      });
+    },
     setPlaying: (playing) => set({ playing }),
     setPlayDirection: (direction) => set({ playDirection: direction }),
     setMasterVolume: (volume) => {
@@ -1373,7 +1466,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       return true;
     },
     removeClip: (clipId) => {
-      const removing = findClip(get().project, clipId);
+      const before = get();
+      const removing = findClip({ ...before.project, tracks: activeTracksFor(before) }, clipId);
       if (!removing) return;
       const group = removing.clip.linkGroupId;
       mutate('删除片段', (project) => cleanupOrphans(updateTracks(project, (tracks) =>
@@ -1384,8 +1478,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         const ids = next.selectedClipIds.filter((id) => id !== clipId);
         set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] || null });
       }
-      if (!next.project.tracks.some((track) => track.id === next.selectedTrackId)) {
-        set({ selectedTrackId: next.project.tracks.find((track) => track.type === 'video')?.id || 'video-1' });
+      const nextTracks = activeTracksFor(next);
+      if (!nextTracks.some((track) => track.id === next.selectedTrackId)) {
+        set({ selectedTrackId: nextTracks.find((track) => track.type === 'video')?.id || 'video-1' });
       }
     },
     selectClip: (clipId, options) => {
@@ -1517,9 +1612,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }),
     removeTrack: (trackId) => {
       const state = get();
-      const track = state.project.tracks.find((item) => item.id === trackId);
+      const tracks = activeTracksFor(state);
+      const track = tracks.find((item) => item.id === trackId);
       if (!track) return false;
-      const remaining = state.project.tracks.filter((item) => item.id !== trackId);
+      const remaining = tracks.filter((item) => item.id !== trackId);
       // 至少保留一条视频轨，避免时间线失去落点。
       if (!remaining.some((item) => item.type === 'video')) return false;
       // 轨道上的片段一起删除，并清理失去引用的素材与视口槽位。
@@ -2220,7 +2316,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
 
 export function selectedClip(state: EditorState): Clip | null {
   if (!state.selectedClipId) return null;
-  for (const track of state.project.tracks) {
+  const tracks = state.scopeSequenceId
+    ? ((state.project.sequences || []).find((item) => item.id === state.scopeSequenceId)?.tracks || [])
+    : state.project.tracks;
+  for (const track of tracks) {
     const clip = track.clips.find((item) => item.id === state.selectedClipId);
     if (clip) return clip;
   }

@@ -6,7 +6,6 @@ import { canRedo, canUndo, useEditorStore } from '../store/editorStore';
 import { replaceClipMedia, separateClipAudio } from '../lib/clipActions';
 import { useT } from '../lib/i18n';
 import WaveformCanvas from './WaveformCanvas';
-import NestedSequenceDialog from './NestedSequenceDialog';
 import { translatePhrase } from '../lib/i18n';
 const tx = translatePhrase;
 
@@ -68,8 +67,21 @@ const EASING_OPTIONS = [
 export default function Timeline({ height, trackHeight, onTrackHeightChange, onNotify }: Props) {
   const tr = useT();
   const tx = translatePhrase;
-  const project = useEditorStore((state) => state.project);
-  const currentFrame = useEditorStore((state) => state.project.currentFrame);
+  const rootProject = useEditorStore((state) => state.project);
+  const scopeClipId = useEditorStore((state) => state.scopeClipId);
+  const scopeSequenceId = useEditorStore((state) => state.scopeSequenceId);
+  const scopeFrame = useEditorStore((state) => state.scopeFrame);
+  const enterSequence = useEditorStore((state) => state.enterSequence);
+  const exitSequence = useEditorStore((state) => state.exitSequence);
+  const scopeSequence = useMemo(
+    () => (scopeSequenceId ? (rootProject.sequences || []).find((sequence) => sequence.id === scopeSequenceId) : undefined),
+    [rootProject.sequences, scopeSequenceId],
+  );
+  const project = useMemo(
+    () => (scopeSequence ? { ...rootProject, tracks: scopeSequence.tracks, currentFrame: scopeFrame, montage: scopeSequence.montage ?? null } : rootProject),
+    [rootProject, scopeSequence, scopeFrame],
+  );
+  const currentFrame = project.currentFrame;
   const setExportRange = useEditorStore((state) => state.setExportRange);
   const rangeStart = project.exportRange ? project.exportRange.start + 1 : 0;
   const rangeEnd = project.exportRange ? project.exportRange.end : 0;
@@ -130,7 +142,6 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const [kfMenu, setKfMenu] = useState<{ x: number; y: number; clipId: string; keyframeId: string } | null>(null);
   const [clipMenu, setClipMenu] = useState<{ x: number; y: number; clipId: string } | null>(null);
   const [linkMenu, setLinkMenu] = useState<{ x: number; y: number; clipId: string } | null>(null);
-  const [nestedClipId, setNestedClipId] = useState<string | null>(null);
   const [trackMenu, setTrackMenu] = useState<{ x: number; y: number; trackId: string } | null>(null);
   const [laneMenu, setLaneMenu] = useState<{ x: number; y: number; frame: number; trackId: string } | null>(null);
 
@@ -166,8 +177,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const kfClipboard = useRef<Keyframe | null>(null);
   const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
-  const nestedClip = useMemo(() => nestedClipId ? project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === nestedClipId) || null : null, [nestedClipId, project]);
-  const nestedSequence = nestedClip?.type === 'sequence' ? (project.sequences || []).find((sequence) => sequence.id === nestedClip.sequenceId) : undefined;
+  const nestedSequence = scopeSequence;
   const viewWidth = Math.max(1, scroll.width);
   // PR 式横向滚动条：zoom 表示每帧像素数，内容宽度严格等于总帧数×zoom，不留额外尾部。
   const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH);
@@ -265,6 +275,12 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       element.scrollLeft = Math.max(0, Math.min(maxScroll, next));
     }
   }, [currentFrame, playing, zoom, total]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    element.scrollTop = 0;
+  }, [scopeSequenceId]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -600,7 +616,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         let createdTrackId: string | null = null;
         if (changed && drag.previewTrackId === NEW_TRACK_ID) {
           addTrack(drag.trackType as 'video' | 'audio');
-          const sameType = useEditorStore.getState().project.tracks.filter((track) => track.type === (drag.trackType === 'audio' ? 'audio' : 'video'));
+          const sameType = project.tracks.filter((track) => track.type === (drag.trackType === 'audio' ? 'audio' : 'video'));
           createdTrackId = sameType[sameType.length - 1]?.id || null;
         }
         if (changed && drag.members && drag.members.length > 1) {
@@ -794,7 +810,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     window.addEventListener('pointerup', up);
   };
 
-  const paneStyle = nestedClipId ? { height: 320, flexBasis: 320 } : height ? { height, flexBasis: height } : undefined;
+  const paneStyle = height ? { height, flexBasis: height } : undefined;
   const menuClip = clipMenu
     ? project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipMenu.clipId) || null
     : null;
@@ -818,7 +834,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   };
 
   return (
-    <section className={`timeline-pane mode-${editorMode}${nestedClipId ? ' nested-open' : ''}`} style={paneStyle}
+    <section className={`timeline-pane mode-${editorMode}${scopeSequenceId ? ' scope-open' : ''}`} style={paneStyle}
       onDragOver={(event) => { if (event.dataTransfer.types.some((type) => type.includes('p12-effect'))) event.preventDefault(); }}
       onDrop={(event) => {
         const visual = event.dataTransfer.getData('text/x-p12-effect');
@@ -837,18 +853,16 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     >
       <div className="timeline-tools">
         <div className="timeline-tabs" role="tablist" aria-label={tx('时间线标签')}>
-          <button className={`timeline-tab${!nestedClipId ? ' active' : ''}`} role="tab" aria-selected={!nestedClipId} onClick={() => setNestedClipId(null)}>{tx('主时间线')}</button>
-          {nestedClipId && (
+          <button className={`timeline-tab${!scopeSequenceId ? ' active' : ''}`} role="tab" aria-selected={!scopeSequenceId} onClick={exitSequence}>{tx('主时间线')}</button>
+          {scopeSequenceId && (
             <div className="timeline-tab active" role="tab" aria-selected="true">
-              <span>{tx('集合')} · {nestedSequence?.name || nestedClip?.name || tx('未命名')}</span>
-              <button className="timeline-tab-close" title={tx('关闭集合标签')} onClick={() => setNestedClipId(null)}>×</button>
+              <span>{tx('集合')} · {nestedSequence?.name || tx('未命名')}</span>
+              <button className="timeline-tab-close" title={tx('关闭集合标签')} onClick={exitSequence}>×</button>
             </div>
           )}
           <span className="spacer" />
-          {nestedClipId && <span className="timeline-tab-hint">{tx('在当前面板编辑，不遮挡画面')}</span>}
         </div>
-        <span className="timeline-title">{tx('时间线')}</span>
-        <span className="muted small">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 个片段 · ${total} 帧`)}</span>
+        <span className="timeline-title">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 片段 · ${total} 帧`)}</span>
         <div className="spacer" />
         <button className="mini-btn" disabled={!undoable} onClick={undo} title={tx("撤销 Ctrl+Z")}>{tr('timeline.undo')}</button>
         <button className="mini-btn" disabled={!redoable} onClick={redo} title={tx("重做 Ctrl+Shift+Z")}>{tr('timeline.redo')}</button>
@@ -1021,7 +1035,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                         onPointerMove={onClipPointerMove}
                         onPointerUp={onClipPointerUp}
                         onPointerCancel={onClipPointerUp}
-                        onDoubleClick={() => { if (clip.type === 'sequence') setNestedClipId(clip.id); }}
+                        onDoubleClick={() => { if (clip.type === 'sequence') enterSequence(clip.id); }}
                         title={clip.type === 'audio' ? '按住 Alt 上下拖动调节音量；直接拖动移动片段' : undefined}
                         onContextMenu={(event) => {
                           event.preventDefault();
@@ -1198,11 +1212,11 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
               setClipMenu(null);
             }}>{tx('链接音视频…')}</button>
           )}
-          {selectedClipIds.length >= 2 && (
+          {selectedClipIds.length >= 2 && !scopeSequenceId && (
             <button onClick={() => { const id = nestClips(selectedClipIds); setClipMenu(null); if (id) onNotify?.(tx('已合并为集合单轨'), 'ok'); }}>{tx('合并为集合单轨')}</button>
           )}
           {menuClip.type === 'sequence' && (
-            <button onClick={() => { setNestedClipId(menuClip.id); setClipMenu(null); }}>{tx('进入集合单轨')}</button>
+            <button onClick={() => { enterSequence(menuClip.id); setClipMenu(null); }}>{tx('进入集合单轨')}</button>
           )}
           {menuClip.type === 'sequence' && (
             <button onClick={() => { const ok = dissolveNestedSequence(menuClip.id); setClipMenu(null); if (ok) onNotify?.(tx('已解散集合单轨'), 'ok'); }}>{tx('解散集合单轨')}</button>
@@ -1249,7 +1263,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
             )
           )}
           <button onClick={() => { const ids = project.tracks.find((track) => track.id === trackMenu.trackId)?.clips.map((clip) => clip.id) || []; setSelectedClips(ids); setTrackMenu(null); }}>选择该轨全部片段</button>
-          <button onClick={() => { const ids = selectedClipIds.length > 1 ? selectedClipIds : []; if (ids.length >= 2) { nestClips(ids); } setTrackMenu(null); }} disabled={selectedClipIds.length < 2}>合并选中片段为集合单轨</button>
+          <button onClick={() => { const ids = selectedClipIds.length > 1 ? selectedClipIds : []; if (!scopeSequenceId && ids.length >= 2) { nestClips(ids); } setTrackMenu(null); }} disabled={selectedClipIds.length < 2 || !!scopeSequenceId}>合并选中片段为集合单轨</button>
         </div>
       )}
 
@@ -1269,7 +1283,6 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           </button>
         </div>
       )}
-      {nestedClipId && <NestedSequenceDialog clipId={nestedClipId} embedded onClose={() => setNestedClipId(null)} />}
     </section>
   );
 }
