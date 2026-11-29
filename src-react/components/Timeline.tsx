@@ -1008,6 +1008,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                         onPointerMove={onClipPointerMove}
                         onPointerUp={onClipPointerUp}
                         onPointerCancel={onClipPointerUp}
+                        onDoubleClick={() => { if (clip.type === 'sequence') setNestedClipId(clip.id); }}
                         title={clip.type === 'audio' ? '按住 Alt 上下拖动调节音量；直接拖动移动片段' : undefined}
                         onContextMenu={(event) => {
                           event.preventDefault();
@@ -1188,6 +1189,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
             <button onClick={() => { const id = nestClips(selectedClipIds); setClipMenu(null); if (id) onNotify?.(tx('已合并为集合单轨'), 'ok'); }}>{tx('合并为集合单轨')}</button>
           )}
           {menuClip.type === 'sequence' && (
+            <button onClick={() => { setNestedClipId(menuClip.id); setClipMenu(null); }}>{tx('进入集合单轨')}</button>
+          )}
+          {menuClip.type === 'sequence' && (
             <button onClick={() => { const ok = dissolveNestedSequence(menuClip.id); setClipMenu(null); if (ok) onNotify?.(tx('已解散集合单轨'), 'ok'); }}>{tx('解散集合单轨')}</button>
           )}
           <button onClick={() => { toggleClipDisabled(menuClip.id); setClipMenu(null); }}>
@@ -1252,6 +1256,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           </button>
         </div>
       )}
+      {nestedClipId && <NestedSequenceDialog clipId={nestedClipId} onClose={() => setNestedClipId(null)} />}
     </section>
   );
 }

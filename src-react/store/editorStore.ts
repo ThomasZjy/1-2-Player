@@ -18,6 +18,7 @@ import type {
   KeyframeProperty,
   Project,
   ReviewSegment,
+  Sequence,
   SequenceClip,
   Source,
   Track,
@@ -107,6 +108,8 @@ interface EditorState {
   /** 把选中的片段合并成一条嵌套序列，并用一个序列片段替换它们（最多两层）。 */
   nestClips: (clipIds: string[], name?: string) => string | null;
   dissolveNestedSequence: (clipId: string) => boolean;
+  /** 在二级集合编辑器里更新某条 sequence 的轨道；coalesceKey 用于拖动时合并撤销历史。 */
+  updateSequence: (sequenceId: string, updater: (sequence: Sequence) => Sequence, coalesceKey?: string) => void;
   loopPlayback: boolean;
   toggleLoop: () => void;
   /** 串播队列：按播放顺序排列的片段 id；为空时按时间线位置自动排列。 */
@@ -632,7 +635,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     return { ...project, currentFrame: Math.max(0, Math.min(max - 1, project.currentFrame || 0)) };
   };
 
-  const STRUCTURE_ACTIONS = ['添加片段','删除片段','添加轨道','删除轨道','移动片段','移动多个片段','裁剪片段','分割片段','合并为嵌套序列','导入 PSD 分层','批量设置持续帧','批量持续帧','链接片段','解除链接','多画面构图'];
+  const STRUCTURE_ACTIONS = ['添加片段','删除片段','添加轨道','删除轨道','移动片段','移动多个片段','裁剪片段','分割片段','合并为嵌套序列','编辑嵌套序列','导入 PSD 分层','批量设置持续帧','批量持续帧','链接片段','解除链接','多画面构图'];
   const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧','切换关键帧','应用效果预设','重置片段效果','片段对齐'];
   const mutate = (label: string, updater: (project: Project) => Project, coalesceKey?: string) => {
     const state = get();
@@ -1051,6 +1054,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }));
       set({ selectedClipId: innerIds[0] || null, selectedClipIds: innerIds.slice(0, 1) });
       return true;
+    },
+    updateSequence: (sequenceId, updater, coalesceKey) => {
+      mutate('编辑嵌套序列', (project) => ({
+        ...project,
+        sequences: (project.sequences || []).map((sequence) => sequence.id === sequenceId ? updater(sequence) : sequence),
+      }), coalesceKey);
     },
     toggleLoop: () => set((state) => ({ loopPlayback: !state.loopPlayback })),
     setReviewSequence: (segments) => set((state) => ({
