@@ -1299,9 +1299,11 @@ input:focus, select:focus { border-color: var(--accent); }
 .brush-frame { margin-left: auto; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .brush-frame i { font-style: normal; opacity: 0.6; }
 .brush-head-btn {
-  width: 20px;
+  width: auto;
+  min-width: 20px;
   height: 20px;
-  padding: 0;
+  padding: 0 4px;
+  white-space: nowrap;
   border-radius: 5px;
   border: 1px solid var(--border);
   background: transparent;
