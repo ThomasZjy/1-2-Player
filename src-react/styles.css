@@ -1378,3 +1378,25 @@ input:focus, select:focus { border-color: var(--accent); }
 .timeline-tab.active { color: var(--accent); background: var(--accent-dim); border-color: rgba(227, 164, 74, .3); }
 .timeline-tab-close { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 13px; line-height: 1; padding: 0; }
 .timeline-tab-close:hover { background: rgba(255, 255, 255, .12); }
+
+/* T1b 真正独立 OS 画笔工具窗：只放工具，不复制画布。 */
+.brush-os-window { min-height: 100vh; display: flex; flex-direction: column; background: var(--panel); color: var(--text); }
+.brush-os-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+.brush-os-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.brush-os-head b { font-size: 13px; }
+.brush-os-head span { color: var(--muted); font-size: 10px; }
+.brush-os-body { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.brush-os-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.brush-os-tools .mini-btn { height: 30px; }
+.brush-os-tools .mini-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #101216); }
+.brush-os-row { display: flex; align-items: center; gap: 8px; }
+.brush-os-label { width: 32px; color: var(--muted); font-size: 11px; flex: none; }
+.brush-os-colors { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.brush-os-color { width: 22px; height: 22px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; cursor: pointer; }
+.brush-os-color.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.brush-os-colors input[type='color'] { width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
+.brush-os-width { flex: 1; min-width: 0; accent-color: var(--accent); }
+.brush-os-value { width: 36px; text-align: right; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.brush-os-note { color: var(--muted); font-size: 10px; line-height: 1.45; border-top: 1px dashed var(--line); padding-top: 8px; }
+.brush-os-actions { display: flex; gap: 6px; }
+.brush-os-actions .mini-btn { flex: 1; height: 28px; }

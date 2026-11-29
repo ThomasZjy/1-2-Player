@@ -24,6 +24,7 @@ interface Props {
   onWidth: (width: number) => void;
   onUndo: () => void;
   onClose: () => void;
+  onDetach: () => void;
 }
 
 const STORAGE_KEY = 'p12.brushToolbox';
@@ -71,7 +72,7 @@ function clampPosition(left: number, top: number, width: number, height: number)
   };
 }
 
-export default function BrushToolbox({ active, tool, color, width, frame, total, duration, tx, onTool, onColor, onWidth, onUndo, onClose }: Props) {
+export default function BrushToolbox({ active, tool, color, width, frame, total, duration, tx, onTool, onColor, onWidth, onUndo, onClose, onDetach }: Props) {
   const [panel, setPanel] = useState<PanelState>(loadPanel);
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null);
@@ -164,6 +165,13 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
         <span className="brush-grip paint-grip">⠿</span>
         <span className="brush-title paint-title">{tx('画笔')}</span>
         <span className="brush-frame">{frame + 1}<i>/{total}</i></span>
+        <button
+          className="brush-head-btn"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={onDetach}
+          title={tx("放到独立系统窗口，播放画面上仍可直接绘制")}
+          aria-label={tx("独立窗口")}
+        >独立</button>
         <button
           className="brush-head-btn"
           onPointerDown={(event) => event.stopPropagation()}

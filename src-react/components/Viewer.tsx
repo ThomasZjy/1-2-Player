@@ -165,8 +165,29 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [paintTool, setPaintTool] = useState<AnnotationTool>('pen');
   const [paintColor, setPaintColor] = useState('#ff4d4f');
   const [paintWidth, setPaintWidth] = useState(6);
+  const [brushDetached, setBrushDetached] = useState(false);
   const addAnnotation = useEditorStore((state) => state.addAnnotation);
   const undo = useEditorStore((state) => state.undo);
+
+  useEffect(() => {
+    window.localStorage.setItem('p12.brushState', JSON.stringify({ tool: paintTool, color: paintColor, width: paintWidth }));
+  }, [paintTool, paintColor, paintWidth]);
+
+  useEffect(() => {
+    const off = window.api?.on('p1:brush-command', (data) => {
+      const command = data as { type?: string; value?: unknown };
+      if (command?.type === 'tool') setPaintTool(command.value as AnnotationTool);
+      else if (command?.type === 'color') setPaintColor(String(command.value || '#ff4d4f'));
+      else if (command?.type === 'width') setPaintWidth(Math.max(1, Math.min(24, Number(command.value) || 6)));
+      else if (command?.type === 'undo') undo();
+      else if (command?.type === 'active') setPaintActive(!!command.value);
+      else if (command?.type === 'detached') {
+        setBrushDetached(!!command.value);
+        if (command.value) setPaintActive(true);
+      }
+    });
+    return off;
+  }, [undo]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -847,7 +868,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           </button>
         </div>
 
-        <BrushToolbox
+        {!brushDetached && <BrushToolbox
           active={paintActive}
           tool={paintTool}
           color={paintColor}
@@ -861,7 +882,8 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           onWidth={setPaintWidth}
           onUndo={undo}
           onClose={() => setPaintActive(false)}
-        />
+          onDetach={() => { void window.api?.p1.openBrushToolbox(); }}
+        />}
 
         {cropEditing && <div className="crop-hint">{tr('viewer.cropHint')}</div>}
         {clipCropEditing && <div className="crop-hint clip">{tr('viewer.clipCropHint')}</div>}

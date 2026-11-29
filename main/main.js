@@ -212,6 +212,7 @@ let cropWindow = null;
 let transcodeWindow = null;
 let montageWindow = null;
 let paintWindow = null;
+let brushToolboxWindow = null;
 
 // 裁剪窗口的位置/尺寸记忆：保存在 userData 下，多屏变化时夹回可见工作区。
 function cropBoundsFile() {
@@ -802,6 +803,48 @@ function registerIpc() {
   });
   ipcMain.on('p1:paint-cancel', () => {
     if (paintWindow && !paintWindow.isDestroyed()) paintWindow.close();
+  });
+
+  ipcMain.handle('p1:openBrushToolbox', async () => {
+    if (brushToolboxWindow && !brushToolboxWindow.isDestroyed()) {
+      brushToolboxWindow.focus();
+      return { ok: true, reused: true };
+    }
+    const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
+    const win = new BrowserWindow({
+      width: 286,
+      height: 430,
+      minWidth: 250,
+      minHeight: 360,
+      title: '画笔工具箱',
+      backgroundColor: '#15171b',
+      alwaysOnTop: true,
+      resizable: true,
+      show: false,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        preload: path.join(__dirname, 'preload.js'),
+      },
+    });
+    brushToolboxWindow = win;
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => {
+      if (brushToolboxWindow === win) brushToolboxWindow = null;
+      send('p1:brush-command', { type: 'detached', value: false });
+    });
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith('file://')) event.preventDefault();
+    });
+    await win.loadFile(reactEntry, { query: { brush: '1' } });
+    send('p1:brush-command', { type: 'detached', value: true });
+    return { ok: true };
+  });
+
+  ipcMain.on('p1:brush-command', (_event, command) => {
+    send('p1:brush-command', command);
   });
 
   ipcMain.handle('p1:openMontageWindow', async (_event, payload) => {
