@@ -11,6 +11,7 @@ const MIN_LANE = 560;
 interface Props {
   clipId: string;
   onClose: () => void;
+  embedded?: boolean;
 }
 
 interface StackItem {
@@ -45,7 +46,7 @@ function clipHasInOut(clip: Clip): clip is Exclude<Clip, { type: 'images' }> {
   return 'inFrame' in clip && 'outFrame' in clip;
 }
 
-export default function NestedSequenceDialog({ clipId, onClose }: Props) {
+export default function NestedSequenceDialog({ clipId, onClose, embedded = false }: Props) {
   const project = useEditorStore((state) => state.project);
   const updateSequence = useEditorStore((state) => state.updateSequence);
   const dissolveNestedSequence = useEditorStore((state) => state.dissolveNestedSequence);
@@ -234,14 +235,13 @@ export default function NestedSequenceDialog({ clipId, onClose }: Props) {
   for (let value = 0; value <= total; value += tickStep) ticks.push(value);
 
   return (
-    <div className="modal-overlay nested-editor-overlay" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="nested-dialog nested-editor" onPointerDown={(event) => event.stopPropagation()}>
+    <div className={`nested-editor${embedded ? ' embedded' : ''}`}>
         <header className="nested-head">
           <div>
             <b>{tx('集合单轨')} · {current?.name || ''}</b>
             <span>{tx('可直接拖动、裁剪、分割和删除；双击内层集合可继续进入。')}</span>
           </div>
-          <button className="mini-btn" onClick={onClose}>{tx('关闭')}</button>
+          {!embedded && <button className="mini-btn" onClick={onClose}>{tx('关闭')}</button>}
         </header>
         <nav className="nested-breadcrumb">
           <button className="mini-btn" onClick={onClose}>{tx('主时间线')}</button>
@@ -251,6 +251,14 @@ export default function NestedSequenceDialog({ clipId, onClose }: Props) {
               <button className="mini-btn" onClick={() => setStack(stack.slice(0, index + 1))}>{item.name}</button>
             </span>
           ))}
+          {embedded && (
+            <span className="nested-breadcrumb-actions">
+              <button className="mini-btn" onClick={() => addTrack('video')}>+ {tx('视频轨')}</button>
+              <button className="mini-btn" onClick={() => addTrack('audio')}>+ {tx('音频轨')}</button>
+              <button className="mini-btn" disabled={!selectedId || !selected || frame <= selected.start || frame >= selected.start + selected.duration} onClick={splitSelected}>{tx('分割')}</button>
+              <button className="mini-btn" disabled={!selectedId} onClick={deleteSelected}>{tx('删除')}</button>
+            </span>
+          )}
           <span className="nested-breadcrumb-spacer" />
           <span className="nested-breadcrumb-meta">{current?.tracks.length || 0} {tx('轨')} · {total} {tx('帧')}</span>
         </nav>
@@ -302,7 +310,7 @@ export default function NestedSequenceDialog({ clipId, onClose }: Props) {
                         <div
                           key={clip.id}
                           className={`nested-clip ${clip.type}${clip.type === 'sequence' ? ' sequence' : ''}${selectedId === clip.id ? ' selected' : ''}`}
-                          style={{ left: clip.start * PX, width: Math.max(18, clip.duration * PX) }}
+                          style={{ left: clip.start * PX, width: Math.max(10, clip.duration * PX) }}
                           title={clip.type === 'sequence' ? tx('双击进入下一层') : tx('拖动移动；拖两端裁剪')}
                           onPointerDown={(event) => onClipDown(event, clip, 'move')}
                           onPointerMove={onClipMove}
@@ -336,7 +344,6 @@ export default function NestedSequenceDialog({ clipId, onClose }: Props) {
             <button className="mini-btn danger" onClick={() => { if (dissolveNestedSequence(clipId)) onClose(); }}>{tx('解散当前集合')}</button>
           </div>
         </footer>
-      </div>
     </div>
   );
 }

@@ -166,6 +166,8 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const kfClipboard = useRef<Keyframe | null>(null);
   const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
+  const nestedClip = useMemo(() => nestedClipId ? project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === nestedClipId) || null : null, [nestedClipId, project]);
+  const nestedSequence = nestedClip?.type === 'sequence' ? (project.sequences || []).find((sequence) => sequence.id === nestedClip.sequenceId) : undefined;
   const viewWidth = Math.max(1, scroll.width);
   // PR 式横向滚动条：zoom 表示每帧像素数，内容宽度严格等于总帧数×zoom，不留额外尾部。
   const laneWidth = Math.max(120, viewWidth - HEADER_WIDTH);
@@ -816,7 +818,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   };
 
   return (
-    <section className={`timeline-pane mode-${editorMode}`} style={paneStyle}
+    <section className={`timeline-pane mode-${editorMode}${nestedClipId ? ' nested-open' : ''}`} style={paneStyle}
       onDragOver={(event) => { if (event.dataTransfer.types.some((type) => type.includes('p12-effect'))) event.preventDefault(); }}
       onDrop={(event) => {
         const visual = event.dataTransfer.getData('text/x-p12-effect');
@@ -834,6 +836,17 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       }}
     >
       <div className="timeline-tools">
+        <div className="timeline-tabs" role="tablist" aria-label={tx('时间线标签')}>
+          <button className={`timeline-tab${!nestedClipId ? ' active' : ''}`} role="tab" aria-selected={!nestedClipId} onClick={() => setNestedClipId(null)}>{tx('主时间线')}</button>
+          {nestedClipId && (
+            <div className="timeline-tab active" role="tab" aria-selected="true">
+              <span>{tx('集合')} · {nestedSequence?.name || nestedClip?.name || tx('未命名')}</span>
+              <button className="timeline-tab-close" title={tx('关闭集合标签')} onClick={() => setNestedClipId(null)}>×</button>
+            </div>
+          )}
+          <span className="spacer" />
+          {nestedClipId && <span className="timeline-tab-hint">{tx('在当前面板编辑，不遮挡画面')}</span>}
+        </div>
         <span className="timeline-title">{tx('时间线')}</span>
         <span className="muted small">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 个片段 · ${total} 帧`)}</span>
         <div className="spacer" />
@@ -1256,7 +1269,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           </button>
         </div>
       )}
-      {nestedClipId && <NestedSequenceDialog clipId={nestedClipId} onClose={() => setNestedClipId(null)} />}
+      {nestedClipId && <NestedSequenceDialog clipId={nestedClipId} embedded onClose={() => setNestedClipId(null)} />}
     </section>
   );
 }

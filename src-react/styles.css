@@ -1429,3 +1429,40 @@ input:focus, select:focus { border-color: var(--accent); }
 .nested-editor .nested-foot { background: var(--panel-2); }
 @media (max-width: 980px) { .nested-editor-body { grid-template-columns: 1fr; } .nested-preview { max-height: 240px; } .nested-preview canvas { max-height: 180px; object-fit: contain; } }
 .nested-editor .nested-lane { overflow: visible; }
+
+/* T3 二级集合：时间线内标签，不在画面上盖模态 */
+.timeline-tabs { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; padding: 0 4px 0 0; border: 0; background: transparent; }
+.timeline-tab { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: 10.5px; line-height: 1.2; }
+.timeline-tab.active { background: var(--timeline-bg); color: var(--fg); border-color: var(--line-soft); box-shadow: inset 0 -2px 0 var(--accent); }
+.timeline-tab-close { border: 0; background: transparent; color: inherit; font-size: 14px; line-height: 1; padding: 0 2px; cursor: pointer; }
+.timeline-tab-close:hover { color: var(--danger, #ef4444); }
+.timeline-tab-hint { margin-left: 8px; color: var(--muted); font-size: 10px; }
+.timeline-pane.nested-open .timeline-tools { display: flex; }
+.timeline-pane.nested-open .timeline-tools > :not(.timeline-tabs) { display: none; }
+.timeline-pane.nested-open .timeline-body,
+.timeline-pane.nested-open .timeline-nav { display: none; }
+.timeline-pane.nested-open { display: flex; flex-direction: column; }
+.nested-editor.embedded { width: 100%; height: auto; max-height: none; flex: 1; min-height: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.nested-editor.embedded .nested-head { padding: 6px 12px; }
+.nested-editor.embedded .nested-head span { display: none; }
+.nested-editor.embedded .nested-breadcrumb { padding: 5px 12px; }
+.nested-editor.embedded .nested-editor-body { grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 8px; padding: 6px 10px; }
+.nested-editor.embedded .nested-preview { padding: 5px; gap: 4px; }
+.nested-editor.embedded .nested-preview-tip { display: none; }
+.nested-editor.embedded .nested-foot { padding: 6px 12px; }
+.nested-editor { display: flex; flex-direction: column; overflow: hidden; }
+.nested-editor.embedded .nested-head { display: none; }
+.nested-editor.embedded .nested-foot { display: none; }
+.nested-editor.embedded .nested-breadcrumb { min-height: 24px; padding: 3px 8px; gap: 4px; }
+.nested-editor.embedded .nested-breadcrumb .mini-btn { padding: 1px 6px; font-size: 10px; }
+.nested-editor.embedded .nested-breadcrumb-meta { font-size: 9px; }
+.nested-editor.embedded .nested-editor-body { grid-template-columns: 190px minmax(0, 1fr); gap: 6px; padding: 4px 8px; min-height: 0; overflow: hidden; }
+.nested-editor.embedded .nested-preview { padding: 4px; gap: 2px; min-height: 0; overflow: hidden; }
+.nested-editor.embedded .nested-preview canvas { width: 100%; max-height: 104px; object-fit: contain; }
+.nested-editor.embedded .nested-preview-info { font-size: 9px; }
+.nested-editor.embedded .nested-editor-side { min-height: 0; }
+.nested-editor.embedded .nested-timeline-scroll { min-height: 0; }
+.nested-editor.embedded .nested-toolbar { display: none; }
+.nested-editor.embedded .nested-breadcrumb-actions { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
+.nested-editor.embedded .nested-breadcrumb-actions .mini-btn { padding: 1px 6px; font-size: 10px; }
+.nested-editor.embedded .nested-breadcrumb-meta { display: none; }
