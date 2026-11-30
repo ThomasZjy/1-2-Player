@@ -459,3 +459,13 @@ html[data-theme="orbit"] body {
 [data-theme="orbit"] .track-header .solo-btn, [data-theme="orbit"] .track-header .mute-btn { display: none !important; }
 
 [data-theme="orbit"] .track-header { width: 100% !important; min-width: 0 !important; }
+
+.orbit-zoom { display: none; }
+[data-theme="orbit"] .timeline-tools > .tool-sep { display: none; }
+[data-theme="orbit"] .timeline-snap { order: 10; }
+[data-theme="orbit"] .timeline-undo { order: 11; }
+[data-theme="orbit"] .timeline-split { order: 12; }
+[data-theme="orbit"] .timeline-delete { order: 13; }
+[data-theme="orbit"] .timeline-add-video { order: 14; }
+[data-theme="orbit"] .timeline-add-audio { order: 15; }
+[data-theme="orbit"] .orbit-zoom { display: inline; order: 16; margin-left: auto; color: var(--muted); font-size: 10px; }

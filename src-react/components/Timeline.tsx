@@ -892,13 +892,13 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         </div>
         <span className="timeline-title">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 片段 · ${total} 帧`)}</span>
         <div className="spacer" />
-        <button className="mini-btn orbit-extra" disabled={!undoable} onClick={undo} title={tx("撤销 Ctrl+Z")}>{tr('timeline.undo')}</button>
+        <button className="mini-btn timeline-undo" disabled={!undoable} onClick={undo} title={tx("撤销 Ctrl+Z")}>{tr('timeline.undo')}</button>
         <button className="mini-btn orbit-extra" disabled={!redoable} onClick={redo} title={tx("重做 Ctrl+Shift+Z")}>{tr('timeline.redo')}</button>
         <span className="tool-sep" />
-        <button className="mini-btn" disabled={editorMode !== 'edit'} onClick={() => addTrack('video')} title={tx("在最上层新增视频轨")}>{tr('timeline.videoTrack')}</button>
-        <button className="mini-btn" disabled={editorMode !== 'edit'} onClick={() => addTrack('audio')} title={tx("在底部新增音频轨")}>{tr('timeline.audioTrack')}</button>
+        <button className="mini-btn timeline-add-video" disabled={editorMode !== 'edit'} onClick={() => addTrack('video')} title={tx("在最上层新增视频轨")}>{tr('timeline.videoTrack')}</button>
+        <button className="mini-btn timeline-add-audio" disabled={editorMode !== 'edit'} onClick={() => addTrack('audio')} title={tx("在底部新增音频轨")}>{tr('timeline.audioTrack')}</button>
         <button
-          className="mini-btn"
+          className="mini-btn orbit-extra timeline-delete-track"
           disabled={editorMode !== 'edit' || !selectedTrackId}
           onClick={() => selectedTrackId && removeTrack(selectedTrackId)}
           title={tx("删除选中轨道（连同其上的片段，可撤销）")}
@@ -930,13 +930,14 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           setZoom(Math.max(0.002, Math.min(64, (next ? laneWidth * 0.5 : laneWidth) / Math.max(1, total))));
         }}>{halfFit ? tx('半宽') : tx('全宽')}</button>
         <span className="zoom-label orbit-extra" title={tx("滚轮 + Ctrl 缩放")}>{tx(`缩放 ${zoom.toFixed(1)}×`)}</span>
+        <span className="zoom-label orbit-zoom">{tx(`缩放 ${zoom.toFixed(1)}×`)}</span>
         <span className="tool-sep" />
         <span className="muted small orbit-extra">{tx('轨高')}</span>
         <button className="mini-btn orbit-extra" onClick={() => { resetTrackHeights(); onTrackHeightChange?.(rowHeight - 8); }} disabled={!onTrackHeightChange}>−</button>
         <span className="zoom-label orbit-extra">{rowHeight}</span>
         <button className="mini-btn orbit-extra" onClick={() => { resetTrackHeights(); onTrackHeightChange?.(rowHeight + 8); }} disabled={!onTrackHeightChange}>＋</button>
         <button
-          className={`mini-btn${snapEnabled ? ' active' : ''}`}
+          className={`mini-btn timeline-snap${snapEnabled ? ' active' : ''}`}
           title={tx("吸附到播放头、片段边缘和入出点")}
           onClick={() => {
             setSnapEnabled((current) => {
@@ -946,18 +947,18 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
             });
           }}
         >
-          {tx('磁吸')}
+          {tx('吸附')}
         </button>
         <span className="tool-sep" />
         <button
-          className="mini-btn"
+          className="mini-btn timeline-split"
           disabled={editorMode !== 'edit' || !selectedClipId}
           onClick={() => selectedClipId && splitClip(selectedClipId, currentFrame)}
         >
           {tx('分割')}
         </button>
         <button
-          className="mini-btn danger"
+          className="mini-btn danger timeline-delete"
           disabled={editorMode !== 'edit' || selectedClipIds.length === 0}
           onClick={() => { for (const id of [...selectedClipIds]) removeClip(id); }}
         >
