@@ -38,6 +38,7 @@ interface Props {
   onToggleInspector?: () => void;
   fbxVisible?: boolean;
   onToggleFbx?: () => void;
+  onOpenMultiview?: () => void;
 }
 
 function formatTimecode(frame: number, fps: number): string {
@@ -124,7 +125,7 @@ function constrainCornerCrop(
   };
 }
 
-export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false, timelineVisible = true, inspectorVisible = true, onToggleTimeline, onToggleInspector, fbxVisible = true, onToggleFbx }: Props) {
+export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false, timelineVisible = true, inspectorVisible = true, onToggleTimeline, onToggleInspector, fbxVisible = true, onToggleFbx, onOpenMultiview }: Props) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -810,17 +811,15 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             <span className="viewport-label">
               {layout > 1 || manualMainChoice ? `主 · ${mainLabelSuffix}` : tr('viewer.main')}
             </span>
-            <select
-              className="viewport-select"
-              value={viewports[0] || ''}
-              title={tx("手动指定主视口播放哪个片段；留空则按轨道顺序自动分配")}
-              onChange={(event) => setViewportClip(0, event.target.value || null)}
+            <button
+              type="button"
+              className="viewport-select viewport-main-btn"
+              title={tx("从检查器的多画面拼接选择主视口画面")}
+              onClick={onOpenMultiview}
             >
-              <option value="">{layout > 1 ? tx(`自动 · ${videoTracksTop[0]?.name || '无对应轨道'}`) : tx('主合成（全部轨道）')}</option>
-              {clipChoices.map(({ clip, track }) => (
-                <option key={clip.id} value={clip.id}>{track.name} · {clip.name}（{clip.start + 1}f）</option>
-              ))}
-            </select>
+              <span>{layout > 1 ? tx(`主 · ${mainLabelSuffix}`) : tx('主合成（全部轨道）')}</span>
+              <span className="viewport-main-chevron">⌄</span>
+            </button>
             {project.sources.length === 0 && (
               <div className="viewer-empty">
                 <div className="viewer-icon">◫</div>

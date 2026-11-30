@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { AlignmentMode, BlendMode, CropRect, EasingMode, EffectPreset, ImageClip, MontagePreset, VideoClip } from '../types';
 import { cropSize, imageFrames, isImageSource } from '../lib/timeline';
 import { montageBoxes } from '../lib/compositor';
@@ -95,7 +96,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export default function Inspector({ width, onNotify, effectsRequest }: { width?: number; onNotify?: (text: string, type?: 'ok' | 'error') => void; effectsRequest?: number }) {
+export default function Inspector({ width, onNotify, effectsRequest, onImport, multiviewRequest }: { width?: number; onNotify?: (text: string, type?: 'ok' | 'error') => void; effectsRequest?: number; onImport?: (kind: string) => void; multiviewRequest?: number }) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -125,6 +126,21 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
   const resetClipEffect = useEditorStore((state) => state.resetClipEffect);
   const [effectPreset, setEffectPreset] = useState<EffectPreset>('fadeIn');
   const [effectStrength, setEffectStrength] = useState(70);
+  const [sourceMenu, setSourceMenu] = useState(false);
+  const [sourceMenuPos, setSourceMenuPos] = useState({ left: 0, top: 0 });
+  useEffect(() => {
+    if (!sourceMenu) return;
+    const close = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.panel-import') || target?.closest('.panel-import-menu')) return;
+      setSourceMenu(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setSourceMenu(false); };
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', close, true); document.removeEventListener('keydown', onKey); };
+  }, [sourceMenu]);
+
   const setClipOpacity = useEditorStore((state) => state.setClipOpacity);
   const setClipTransform = useEditorStore((state) => state.setClipTransform);
   const setClipBlend = useEditorStore((state) => state.setClipBlend);
@@ -181,9 +197,19 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
   const setClipFade = useEditorStore((state) => state.setClipFade);
   const setName = useEditorStore((state) => state.setName);
   const [tab, setTab] = useState<'clip' | 'effects' | 'project' | 'audio' | 'markers' | 'annotations'>('project');
+  const multiviewRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (effectsRequest) setTab('effects');
   }, [effectsRequest]);
+
+  useEffect(() => {
+    if (!multiviewRequest) return;
+    setTab('project');
+    const timer = window.setTimeout(() => {
+      multiviewRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [multiviewRequest]);
   const [levels, setLevels] = useState({ left: 0, right: 0 });
   const [separating, setSeparating] = useState<string | null>(null);
   useEffect(() => {
@@ -539,20 +565,45 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
       <section>
         <h2 className="section-head">
           <span>{tx('素材')}</span>
-          {project.sources.some((item) => !usedSourceIds.has(item.id)) && (
-            <button
-              className="mini-btn"
-              title={tx('移除所有没有片段引用的素材（不影响磁盘上的文件）')}
-              onClick={() => {
-                const count = project.sources.filter((item) => !usedSourceIds.has(item.id)).length;
-                if (window.confirm(`${tx('确定从媒体池移除')} ${count} ${tx('个未入轨素材？')}`)) cleanupUnusedSources();
-              }}
-            >
-              {tx('清理未入轨')}
-            </button>
-          )}
+          <div className="panel-head-actions">
+            {project.sources.some((item) => !usedSourceIds.has(item.id)) && (
+              <button
+                className="mini-btn"
+                title={tx('移除所有没有片段引用的素材（不影响磁盘上的文件）')}
+                onClick={() => {
+                  const count = project.sources.filter((item) => !usedSourceIds.has(item.id)).length;
+                  if (window.confirm(`${tx('确定从媒体池移除')} ${count} ${tx('个未入轨素材？')}`)) cleanupUnusedSources();
+                }}
+              >
+                {tx('清理未入轨')}
+              </button>
+            )}
+            <div className="panel-import">
+              <button className="mini-btn" title={tx('导入素材')} onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setSourceMenuPos({ left: rect.right - 200, top: rect.bottom + 4 });
+                setSourceMenu((v) => !v);
+              }}>+</button>
+              {sourceMenu && createPortal(
+                <div className="import-menu panel-import-menu" style={{ position: 'fixed', left: sourceMenuPos.left, right: 'auto', width: 220, top: sourceMenuPos.top, zIndex: 9999 }}>
+                  {[
+                    ['sequenceFolder', tx('序列帧文件夹…')],
+                    ['sequenceFiles', tx('批量图片…')],
+                    ['singleImage', tx('单张图片…')],
+                    ['video', tx('视频文件…')],
+                    ['audio', tx('音频文件…')],
+                    ['fbx', tx('FBX 骨骼动画…')],
+                    ['psd', tx('PSD 分层…')],
+                    ['csv', tx('导入律表 CSV…')],
+                    ['transcoder', tx('格式转换…')],
+                  ].map(([kind, label]) => (
+                    <button key={kind} onClick={() => { setSourceMenu(false); onImport?.(kind); }}>{label}</button>
+                  ))}
+                </div>, document.body)}
+            </div>
+          </div>
         </h2>
-        {project.sources.length === 0 && <p className="muted small">{tx('还没有素材。使用顶部“导入”或直接拖入文件。')}</p>}
+        {project.sources.length === 0 && <p className="muted small">{tx('还没有素材。点素材库的“+”或直接拖入文件。')}</p>}
         <div className="source-list">
           {project.sources.map((item) => (
             <div className="source-card" key={item.id}>
@@ -678,7 +729,7 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
         <p className="muted small">{tx('主分辨率是底片分辨率：修改后只重新适配画面空间，不改变任何片段的时长、起点或时间线位置（与 Maya / AE 的画布修改一致）。')}</p>
       </section>
 
-      <section>
+      <section ref={multiviewRef}>
         <h2>
           {tx("多画面拼接")} <span className="tag-p1">{tx("输出")}</span>
         </h2>

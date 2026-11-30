@@ -348,8 +348,6 @@ html[data-theme="orbit"] body {
 [data-theme="orbit"] .viewer-head { height:26px; flex-basis:26px; border:0; background:transparent; padding:0 12px 0 2px; }
 [data-theme="orbit"] .viewer-title { font-size:11px; color:#1d2b3a; }
 [data-theme="orbit"] .viewer-meta { font-size:9px; color:#7c91a6; }
-[data-theme="orbit"] .top-center { flex:0 0 auto; margin-left:10px; }
-[data-theme="orbit"] .workspace-switch { margin-left:16px; }
 
 /* 2026-11-30 structural polish: light viewer controls, compact inspector */
 [data-theme="orbit"] .view-controls {
@@ -388,15 +386,14 @@ html[data-theme="orbit"] body {
 [data-theme="orbit"] .range-tools,
 [data-theme="orbit"] .range-sep { display:none !important; }
 
-/* topbar spacing closer to design */
-[data-theme="orbit"] .top-center { margin-left: 12px; }
-[data-theme="orbit"] .top-center > .muted.small { display: none; }
-[data-theme="orbit"] .workspace-switch { margin-left: 12px; }
 
 /* design fidelity pass */
-[data-theme="orbit"] .top-center { margin-left: 71px; }
-[data-theme="orbit"] .top-center .project-name { width: 110px; max-width: 110px; }
-[data-theme="orbit"] .workspace-switch { margin-left: 8px; }
+[data-theme="orbit"] .top-center { flex:0 0 auto; width:110px; height:30px; margin-left: 67px; padding:0 6px; gap:4px; border:1px solid var(--line); border-radius:8px; background:rgba(255,255,255,.78); }
+[data-theme="orbit"] .top-center > .muted.small { display: none; }
+[data-theme="orbit"] .top-center .project-name { width:auto; min-width:0; max-width:none; flex:1; height:22px; padding:0; border:0; background:transparent; text-align:left; font-size:10px; }
+[data-theme="orbit"] .project-dot { display:inline-block; width:5px; height:5px; border-radius:50%; background:#39b56a; flex:0 0 auto; }
+[data-theme="orbit"] .project-fps { display:inline-block; font-size:8px; color:var(--muted); white-space:nowrap; flex:0 0 auto; }
+[data-theme="orbit"] .workspace-switch { margin-left: -2px; }
 [data-theme="orbit"] .orbit-extra { display: none !important; }
 [data-theme="orbit"] .timeline-pane { min-height: 280px; }
 
@@ -405,7 +402,7 @@ html[data-theme="orbit"] body {
 [data-theme="orbit"] .track-kind { width: 20px; min-width: 20px; }
 [data-theme="orbit"] .viewport-select { appearance: none; -webkit-appearance: none; background-color: rgba(8,20,36,.72); background-image: linear-gradient(45deg, transparent 50%, rgba(255,255,255,.75) 50%), linear-gradient(135deg, rgba(255,255,255,.75) 50%, transparent 50%); background-position: calc(100% - 12px) 12px, calc(100% - 8px) 12px; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat; color: #fff; border-color: rgba(255,255,255,.18); padding-right: 22px; }
 
-[data-theme="orbit"] .inspector > section > h2:first-of-type,
+[data-theme="orbit"] .inspector > section > h2:has(+ .clip-list),
 [data-theme="orbit"] .inspector .clip-list,
 [data-theme="orbit"] .inspector .field-row.wrap { display: none !important; }
 
@@ -469,3 +466,17 @@ html[data-theme="orbit"] body {
 [data-theme="orbit"] .timeline-add-video { order: 14; }
 [data-theme="orbit"] .timeline-add-audio { order: 15; }
 [data-theme="orbit"] .orbit-zoom { display: inline; order: 16; margin-left: auto; color: var(--muted); font-size: 10px; }
+
+[data-theme="orbit"] .top-actions .import-menu-wrap { display:none !important; }
+[data-theme="orbit"] .save-status { display:inline-flex; align-items:center; height:26px; margin-left:2px; color:var(--muted); font-size:9px; letter-spacing:.02em; }
+.panel-head-actions { display:flex; align-items:center; gap:4px; }
+.panel-import { position:relative; }
+.panel-import { position:relative; z-index:40; }
+.panel-import-menu { top:calc(100% + 4px); transform:translateZ(0); right:0; left:auto; min-width:180px; background:#ffffff !important; border:1px solid #dfe8f2; box-shadow:0 12px 28px rgba(22,52,86,.18); z-index:30; opacity:1; }
+
+[data-theme="orbit"] .inspector .section-head:has(.panel-import) { position:relative; z-index:60; }
+[data-theme="orbit"] .panel-import-menu { z-index:70; }
+
+[data-theme="orbit"] .inspector > section:has(.panel-import) { position:relative; z-index:60; overflow:visible; }
+
+[data-theme="orbit"] .inspector section { scroll-margin-top: 104px; }

@@ -254,6 +254,7 @@ const dictionaries: Record<Locale, Record<string, string>> = { 'zh-CN': zh, 'en-
 const phrases: Record<string, { en: string; ja: string }> = {
   '审片': { en: 'Review', ja: 'レビュー' },
   '串播': { en: 'Queue', ja: 'キュー' },
+  '队列': { en: 'Queue', ja: 'キュー' },
   '段内': { en: 'In segment', ja: '区間内' },
   '序列': { en: 'Sequence', ja: 'シーケンス' },
   '加载': { en: 'Load', ja: '読み込み' },

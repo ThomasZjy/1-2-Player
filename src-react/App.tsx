@@ -101,6 +101,7 @@ export default function App() {
   const compositor = useMemo(() => new Compositor(), []);
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [multiviewRequest, setMultiviewRequest] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [winState, setWinState] = useState({ fullscreen: false, alwaysOnTop: false });
@@ -125,7 +126,7 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     void window.api?.getWindowState?.().then((next) => { if (alive && next) setWinState(next); }).catch(() => undefined);
-    return () => { alive = false; };
+  return () => { alive = false; };
   }, []);
 
   const toggleStats = (next: boolean) => {
@@ -1360,6 +1361,19 @@ export default function App() {
     void window.api?.updateSettings({ ui: { timelineHeight: target, timelineManual: true } });
   };
 
+  const handleMaterialImport = (kind: string) => {
+    setImportMenu(false);
+    if (kind === 'sequenceFolder') void importSequenceFolder();
+    else if (kind === 'sequenceFiles') void importSequenceFiles();
+    else if (kind === 'singleImage') void importSingleImage();
+    else if (kind === 'video') void importVideo();
+    else if (kind === 'audio') void importAudio();
+    else if (kind === 'fbx') void importFbx();
+    else if (kind === 'psd') void importPsd();
+    else if (kind === 'csv') void importExposureCsv();
+    else if (kind === 'transcoder') void window.api?.p1.openTranscoder();
+  };
+
   const proxyEntries = Object.entries(proxyStatus).filter(([, value]) => value.done < value.total);
   const currentClip = project.tracks
     .flatMap((track) => track.clips)
@@ -1386,7 +1400,9 @@ export default function App() {
       <header className="topbar">
         <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
         <div className="top-center">
+          <span className="project-dot" aria-hidden="true" />
           <input className="project-name" value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
+          <span className="project-fps">{project.fps} fps</span>
           <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>
         </div>
         <div className="workspace-switch" role="group" aria-label={tx('编辑模式')}>
@@ -1400,9 +1416,6 @@ export default function App() {
         <div className="top-actions">
           {busyText && <span className="muted small">{tx(busyText)}</span>}
           <span className="top-sep" />
-          <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>{tx('打开')}</button>
-          <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>{tx('保存')}</button>
-          <span className="top-sep" />
           <button
             className={`maya-badge ${mayaConnected ? 'connected' : mayaStatus.state}`}
             title={tx(`Maya 同步设置 · commandPort ${mayaStatus.state === 'connected' ? '已连接' : '未连接'} · 双向桥 ${(mayaBridge.clients || 0) > 0 ? `${mayaBridge.clients} 个连接` : mayaBridge.state === 'listening' ? '监听中' : '未启用'}`)}
@@ -1411,9 +1424,21 @@ export default function App() {
           >
             <i className="dot" />{mayaLabel}
           </button>
+          <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>{tx('打开')}</button>
+          <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>{tx('保存')}</button>
+          <span className="save-status">{tx('已保存')}</span>
+          <button className="mini-btn theme-toggle" title={tx('切换主题')} onClick={() => {
+            const nextTheme = document.documentElement.dataset.theme === 'orbit' ? 'dark' : 'orbit';
+            applyTheme(nextTheme);
+            setAppSettings((prev) => prev ? { ...prev, ui: { ...prev.ui, theme: nextTheme } } : prev);
+            void window.api?.updateSettings({ ui: { theme: nextTheme } });
+          }} aria-label={tx('切换主题')}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+          </button>
+          <span className="top-sep" />
           <span className="top-sep" />
           <button className="mini-btn" title={tr('app.settings')} onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>⚙</button>
-          <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('审片序列：按序列顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('审片序列')}</button>
+          <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('审片序列：按序列顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('队列')}</button>
           <div className="import-menu-wrap">
             <button className="mini-btn" onClick={() => setImportMenu((current) => !current)} disabled={!!busyText}>
               {tr('app.import')}
@@ -1444,17 +1469,17 @@ export default function App() {
               <path d="M12 17v5" /><path d="M8 3h8l-1 6 3 3v3H6v-3l3-3-1-6Z" />
             </svg>
           </button>
+          <button title={tx('最小化')} onClick={() => window.api?.windowControl('minimize')}>—</button>
+          <button title={tx('最大化')} onClick={() => window.api?.windowControl('maximize')}>□</button>
           <button
+            title={tx('沉浸全屏（只显示画面，Esc 退出）')}
             onClick={() => {
               const next = !(immersive || winState.fullscreen);
               setImmersive(next);
               if (next !== winState.fullscreen) void toggleFullscreenWindow();
             }}
-            title={tx('沉浸全屏（只显示画面，Esc 退出）')}
           >{immersive || winState.fullscreen ? '⛗' : '⛶'}</button>
-          <button onClick={() => window.api?.windowControl('minimize')}>—</button>
-          <button onClick={() => window.api?.windowControl('maximize')}>□</button>
-          <button className="close" onClick={() => window.api?.windowControl('close')}>×</button>
+          <button className="close" title={tx('关闭')} onClick={() => window.api?.windowControl('close')}>×</button>
         </div>
       </header>
 
@@ -1480,6 +1505,7 @@ export default function App() {
             annotationDuration={annotationDuration}
           compositor={compositor}
           onExport={() => setExporting(true)}
+          onOpenMultiview={() => { setShowInspector(true); setMultiviewRequest((value) => value + 1); }}
           timelineVisible={showTimeline}
           fbxVisible={fbxVisible}
           onToggleFbx={() => setFbxVisible((value) => !value)}
@@ -1496,7 +1522,7 @@ export default function App() {
         {showInspector && (
           <>
             <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(318); window.localStorage.removeItem('p12.inspectorWidth'); window.localStorage.removeItem('p12.inspectorRatio'); }} />
-            <Inspector width={inspectorWidth} onNotify={notify} />
+            <Inspector width={inspectorWidth} onNotify={notify} onImport={handleMaterialImport} multiviewRequest={multiviewRequest} />
           </>
         )}
       </main>

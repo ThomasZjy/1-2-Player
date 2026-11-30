@@ -321,6 +321,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .top-center .muted { flex: 0 0 auto; white-space: nowrap; }
 
 .project-name { width: 180px; height: 26px; background: transparent; border-color: transparent; text-align: center; font-weight: 600; }
+.project-dot, .project-fps { display: none; }
 
 .project-name:hover, .project-name:focus { border-color: var(--line); background: var(--bg); }
 
@@ -2565,3 +2566,6 @@ input:focus, select:focus { border-color: var(--accent); }
 .viewer-title { display:flex; align-items:center; gap:7px; color:var(--text); font-weight:600; }
 .viewer-title .dot { width:6px; height:6px; border-radius:50%; background:#35d6c4; }
 .viewer-meta { font-size:10px; color:var(--muted); }
+
+.viewport-main-btn { text-align: left; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.viewport-main-chevron { margin-left: auto; opacity: .75; }
