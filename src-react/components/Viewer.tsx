@@ -7,6 +7,7 @@ import FbxLayer from './FbxLayer';
 import PerfOverlay from './PerfOverlay';
 import PaintOverlay from './PaintOverlay';
 import BrushToolbox from './BrushToolbox';
+import ToolRail from './ToolRail';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
 import { cropSize, timelineDuration } from '../lib/timeline';
@@ -147,6 +148,8 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const cropRatio = useEditorStore((state) => state.cropRatio);
   const clipCropRatio = useEditorStore((state) => state.clipCropRatio);
   const setClipCrop = useEditorStore((state) => state.setClipCrop);
+  const setCropEditing = useEditorStore((state) => state.setCropEditing);
+  const setClipCropEditing = useEditorStore((state) => state.setClipCropEditing);
   const selectedClipId = useEditorStore((state) => state.selectedClipId);
   const selectedClip = useEditorStore((state) => state.selectedClipId ? state.project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === state.selectedClipId) || null : null);
   const setCrop = useEditorStore((state) => state.setCrop);
@@ -167,7 +170,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [viewSize, setViewSize] = useState({ width: 1, height: 1 });
   const [viewZoom, setViewZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [viewMode, setViewMode] = useState(() => window.localStorage.getItem('p12.viewMode') !== '0');
+  const [viewMode, setViewMode] = useState(() => window.localStorage.getItem('p12.viewMode') === '1');
   const brushDefaults = useRef(loadBrushState()).current;
   const [paintActive, setPaintActive] = useState(false);
   const [paintTool, setPaintTool] = useState<AnnotationTool>((brushDefaults.tool as AnnotationTool) || 'pen');
@@ -572,12 +575,13 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     return () => wrap.removeEventListener('wheel', onWheel);
   }, [cropEditing, project.height, project.width, setPlaybackRate, viewMode]);
 
+  const setPanMode = (next: boolean) => {
+    setViewMode(next);
+    window.localStorage.setItem('p12.viewMode', next ? '1' : '0');
+  };
+
   const toggleViewMode = () => {
-    setViewMode((current) => {
-      const next = !current;
-      window.localStorage.setItem('p12.viewMode', next ? '1' : '0');
-      return next;
-    });
+    setPanMode(!viewMode);
   };
 
   const onWrapPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -762,8 +766,53 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     setCurrentFrame(value - 1);
   };
 
+  const canCrop = !selectedClip || selectedClip.type !== 'audio';
+  const railActive = paintActive ? 'paint' : cropEditing || clipCropEditing ? 'crop' : viewMode ? 'view' : 'select';
+  const railSelect = () => {
+    setPaintActive(false);
+    setCropEditing(false);
+    setClipCropEditing(false);
+    setPanMode(false);
+  };
+  const railCrop = () => {
+    setPaintActive(false);
+    setPanMode(false);
+    if (selectedClip && selectedClip.type !== 'audio') setClipCropEditing(true);
+    else setCropEditing(true);
+  };
+  const railPaint = () => {
+    setPaintActive(true);
+    setCropEditing(false);
+    setClipCropEditing(false);
+    setPanMode(false);
+  };
+  const railView = () => {
+    setPaintActive(false);
+    setCropEditing(false);
+    setClipCropEditing(false);
+    toggleViewMode();
+  };
+  const railFit = () => {
+    setPanMode(false);
+    resetView();
+  };
+
   return (
+    <>
+    <ToolRail
+      active={railActive}
+      canCrop={canCrop}
+      onSelect={railSelect}
+      onCrop={railCrop}
+      onView={railView}
+      onPaint={railPaint}
+      onFit={railFit}
+    />
     <section className="viewer-pane">
+      <div className="viewer-head">
+        <span className="viewer-title"><i className="dot" />{tx('主监视器')}</span>
+        <span className="viewer-meta">REC.709 · {project.fps} P · {tx('预览')}</span>
+      </div>
       <div
         className={`viewer-wrap${viewMode ? ' pannable' : ''}`}
         ref={wrapRef}
@@ -1078,5 +1127,6 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         <button className="primary-btn" onClick={onExport}>{tx('导出')}</button>
       </div>
     </section>
+    </>
   );
 }

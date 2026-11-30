@@ -1384,6 +1384,10 @@ export default function App() {
       {safeMode && <div className="safe-badge" title={tx('安全模式：已关闭硬件加速、跳过会话恢复与 Maya 同步。重启可恢复正常。')}>{tx('安全模式')}</div>}
       <header className="topbar">
         <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
+        <div className="top-center">
+          <input className="project-name" value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
+          <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>
+        </div>
         <div className="workspace-switch" role="group" aria-label={tx('编辑模式')}>
           <button className={`mini-btn${workspace === 'review' ? ' active' : ''}`} onClick={() => applyWorkspace('review')}>{tr('workspace.review')}</button>
           <button className={`mini-btn${workspace === 'edit' ? ' active' : ''}`} onClick={() => applyWorkspace('edit')}>{tr('workspace.edit')}</button>
@@ -1392,10 +1396,6 @@ export default function App() {
           <option value="review">{tr('workspace.review')}</option>
           <option value="edit">{tr('workspace.edit')}</option>
         </select>
-        <div className="top-center">
-          <input className="project-name" value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
-          <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>
-        </div>
         <div className="top-actions">
           {busyText && <span className="muted small">{tx(busyText)}</span>}
           <span className="top-sep" />
@@ -1510,7 +1510,7 @@ export default function App() {
           />
           <Timeline
             height={effectiveTimelineHeight}
-            trackHeight={trackHeight}
+            trackHeight={appSettings?.ui?.theme === 'orbit' ? 40 : trackHeight}
             onTrackHeightChange={setTrackHeight}
             onNotify={notify}
           />

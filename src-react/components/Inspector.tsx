@@ -203,6 +203,21 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
   const [diagnostic, setDiagnostic] = useState<{ message: string; code?: string | null; stderr?: string; args?: string[] | null; logPath?: string; log?: string } | null>(null);
   const source = selected ? project.sources.find((item) => item.id === selected.sourceId) : undefined;
   const usedSourceIds = new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceId)));
+  const summaryThumb = (() => {
+    const item = selected?.type === 'sequence'
+      ? (() => {
+          const inner = selectedSequence?.tracks.flatMap((track) => track.clips)
+            .find((clip) => clip.type !== 'sequence');
+          return inner ? project.sources.find((candidate) => candidate.id === inner.sourceId) : undefined;
+        })()
+      : source;
+    if (!item) return '';
+    if (item.type === 'images') {
+      const asset = item.assets[0];
+      return (asset?.path ? `file:///${asset.path.replace(/\\/g, '/')}` : '') || asset?.thumbUrl || asset?.originalUrl || '';
+    }
+    return 'thumbUrl' in item ? (item.thumbUrl || '') : '';
+  })();
   const fbxSource = selected?.type === 'fbx' && source?.type === 'fbx' ? source : null;
   const crop = cropSize(project);
   const montageDef = project.montage ? MONTAGE_PRESETS.find((item) => item.value === project.montage?.preset) : null;
@@ -873,6 +888,19 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
           </div>
         )}
         <h2>{tx('片段')}</h2>
+        {selected && (
+          <div className="clip-summary">
+            <div className={`clip-summary-thumb ${selected.type}`}>
+              {summaryThumb
+                ? <img src={summaryThumb} alt="" />
+                : (selected.type === 'audio' ? 'AUD' : selected.type === 'images' ? 'SEQ' : selected.type === 'sequence' ? 'NST' : 'VID')}
+            </div>
+            <div className="clip-summary-copy">
+              <b>{selected.name}</b>
+              <span>{tx(selected.type === 'audio' ? '音频' : selected.type === 'images' ? '图片序列' : selected.type === 'sequence' ? '嵌套序列' : '视频')} · {selected.duration} {tx('帧')}</span>
+            </div>
+          </div>
+        )}
         {editorMode !== 'edit' && (
           <div className="mode-notice">
             {editorMode === 'effects' ? tx('效果模式：只改画面参数，结构编辑已锁定。') : tx('审片模式：只读播放，结构编辑已锁定。')}
