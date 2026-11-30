@@ -1,0 +1,297 @@
+<section class="chapter" id="ch12">
+  <div class="kicker">CHAPTER 12</div>
+  <h1>审片队列</h1>
+  <p class="lead">审片模式把“看片、提意见、通过/退回”放在同一个界面：左边是镜头队列，中间是主监看，右侧是当前镜头的批注。它适合导演/制片/客户按镜头过片，而不是逐帧精剪。</p>
+  <figure><img src="assets/11-review.png" alt="审片队列"><figcaption>图 12-1：审片模式。队列按镜头顺序排列，右侧批注按当前片段过滤，底部是“通过并下一段”。</figcaption></figure>
+
+  <h2>12.1 进入审片</h2>
+  <p>顶栏模式切到“审片”。如果还没建立审片序列，先在时间线选中片段/轨道，用检查器“审片序列”或顶部“审片序列”入口生成。审片序列是一份独立的播放顺序，不会改动主时间线；队列为空时按时间线播放。</p>
+
+  <h2>12.2 队列状态</h2>
+  <table>
+    <thead><tr><th>状态</th><th>含义</th><th>操作</th></tr></thead>
+    <tbody>
+      <tr><td>待审</td><td>尚未看/未给结论</td><td>选中后播放、写批注</td></tr>
+      <tr><td>审片中</td><td>正在看，可继续改意见</td><td>播放/暂停、追加批注</td></tr>
+      <tr><td>已通过</td><td>该镜头可进入下一环节</td><td>“通过并下一段”</td></tr>
+      <tr><td>需修改</td><td>退回修改，保留意见</td><td>“打回修改”，回剪辑处理</td></tr>
+    </tbody>
+  </table>
+  <p>队列顶部“全部/待审/已通过/需修改”是筛选；批量操作只作用于当前筛选结果。队列顺序可用上下箭头调整；调整只改审片顺序，不改时间线位置。</p>
+
+  <h2>12.3 批注</h2>
+  <p>右侧“批注”按当前镜头过滤，每条包含：作者、时间码、正文、创建时间。输入框写新批注，回车/加号提交；批注会跟随镜头，不跟随时间线位置。选中某条批注可跳到对应时间码；“批注 3 条”表示当前镜头全部意见。</p>
+  <div class="callout"><b>批注与画笔不同：</b>批注是文字意见，存在审片记录里；画笔是画在画面上的标注层，可进出导出。审片意见要写“第几帧、改什么、改成什么”，避免“再压一点”这类无法执行的描述。</div>
+
+  <h2>12.4 通过/退回</h2>
+  <ol class="steps">
+    <li>选中队列镜头，播放到问题位置，暂停。</li>
+    <li>写批注（可多条），必要时用画笔圈出位置。</li>
+    <li>“通过并下一段”进入下一镜；需要修改则“打回修改”。</li>
+    <li>剪辑修改后回到审片，队列状态保留，可继续追加意见。</li>
+  </ol>
+  <p>底部进度条显示“已通过/总数”。全部通过后可回剪辑模式导出；审片模式本身不导出成片。</p>
+
+  <h2>12.5 审片转场</h2>
+  <p>审片序列支持镜头间转场（叠化/黑场/左滑/右滑/划像/白场）。转场只影响审片播放的衔接，不会自动写回主时间线的片段边界；需要交付转场时，在剪辑时间线用同一组转场重新应用。</p>
+</section>
+
+<section class="chapter" id="ch13">
+  <div class="kicker">CHAPTER 13</div>
+  <h1>集合单轨（嵌套）</h1>
+  <p class="lead">“集合单轨”把多个片段/多条轨道收成一个片段，像 AE 的预合成：对外是一个片段，对内是一段可继续编辑的小时间线。旧版叫“嵌套序列”，beta48 已支持多级进入。</p>
+  <figure><img src="assets/07-nested.png" alt="集合单轨"><figcaption>图 13-1：集合单轨内部编辑。面包屑显示层级，工具栏可加视频/音频轨、分割、删除，底部是内层时间线。</figcaption></figure>
+
+  <h2>13.1 创建集合单轨</h2>
+  <ol class="steps">
+    <li>在时间线选中一个或多个片段（Ctrl 加选/框选）。</li>
+    <li>右键片段 → “合并为集合单轨”（或检查器“合并为集合单轨”）。</li>
+    <li>输入名称（默认“集合单轨 N”）。集合片段出现在原轨，原片段被收进内部，主时间线只保留一个片段。</li>
+  </ol>
+  <p>集合片段有独立的不透明度、位置、缩放、旋转、Crop 和淡化，和普通片段一样可移动、裁剪、分割、删除。内部保留原来的片段、轨道、层级和效果。</p>
+
+  <h2>13.2 进入与多级</h2>
+  <p>双击集合片段进入内部；顶部出现面包屑“主时间线 › 集合 A › 集合 B”，同时出现“集合”页签。内部时间线使用与主时间线相同的编辑操作：移动、裁剪、分割、删除、加轨、吸附、框选。集合内部还可以再合并集合，形成多级；面包屑点击任意一级可返回，关闭页签回到主时间线。</p>
+  <div class="callout"><b>层级不是无限：</b>为避免循环引用，集合不能包含自身或祖先；检测到循环会拒绝合并。工程保存时层级一起保存，重新打开仍可逐级进入。</div>
+
+  <h2>13.3 解散集合</h2>
+  <p>选中集合片段 → 右键“解散集合单轨”（或检查器按钮）。内部片段/轨道回到当前时间线，集合壳删除；多级集合会先解散当前层，内部集合保留，可继续逐层解散。解散前建议先复制工程或撤销点，避免误操作。</p>
+
+  <h2>13.4 集合与导出/审片</h2>
+  <p>导出时集合被当作一个片段渲染，内部效果、转场、音频一起合成；审片队列可把集合当作一个镜头，也可进入内部单独提意见（取决于队列生成方式）。集合内部的音频会参与主混音，但不会在外部生成额外音频轨。</p>
+</section>
+
+<section class="chapter" id="ch14">
+  <div class="kicker">CHAPTER 14</div>
+  <h1>标注与画笔</h1>
+  <p class="lead">画笔用于在画面上圈重点、画箭头、框区域。beta48 的画笔工具箱是独立置顶小窗口，主界面不再长期占用一块面板。</p>
+  <figure><img src="assets/09-paint.png" alt="画笔工具箱"><figcaption>图 14-1：独立画笔窗。图层、工具、颜色、粗细、不透明度、持续帧、洋葱皮、撤销/停止绘制。</figcaption></figure>
+
+  <h2>14.1 打开/关闭</h2>
+  <p>主监看右上“画笔”按钮打开工具箱；已打开时按钮显示“画笔窗”。工具箱可拖动、置顶，不遮挡主画面时可边看边画。关闭工具箱（X/关闭/停止绘制）回到主界面内嵌工具条；F8 也可切换显示。</p>
+
+  <h2>14.2 工具</h2>
+  <table>
+    <thead><tr><th>工具</th><th>操作</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>画笔</td><td>按住拖动自由画</td><td>圈重点、手写</td></tr>
+      <tr><td>直线</td><td>按下起点拖到终点</td><td>快速指示</td></tr>
+      <tr><td>箭头</td><td>同上，带箭头</td><td>指向问题位置</td></tr>
+      <tr><td>矩形</td><td>拖出矩形框</td><td>框选区域</td></tr>
+      <tr><td>椭圆</td><td>拖出椭圆</td><td>圈人物/物体</td></tr>
+    </tbody>
+  </table>
+  <p>颜色 7 色快捷 + 自定义色；粗细 1–40 px；不透明度 0–100%；持续帧数决定标注显示多少帧（默认 1 帧）。标注从当前帧开始显示，超出持续帧后隐藏。</p>
+
+  <h2>14.3 前景/背景层</h2>
+  <p>“前景”画在画面最上层；“背景”画在素材后面，适合做遮挡/底色。两层独立，可分别隐藏/显示。切换层不会丢已有笔画；导出时按层顺序合成。</p>
+
+  <h2>14.4 洋葱皮</h2>
+  <p>开启“洋葱皮”后，前后各 N 帧的标注以低透明度叠加，便于做连续动作标注。N=0 关闭；N 越大显示越多帧，但画面更花。洋葱皮只影响编辑预览，默认不进入最终导出（导出面板可选是否保留画笔标注）。</p>
+
+  <h2>14.5 撤销与删除</h2>
+  <p>“撤销”撤掉最后一笔；“清空”删除当前帧/当前层全部标注；Ctrl+Z 也可撤销。标注按片段保存，删除片段时标注一起删除。</p>
+</section>
+
+<section class="chapter" id="ch15">
+  <div class="kicker">CHAPTER 15</div>
+  <h1>FBX 骨骼动画层</h1>
+  <p class="lead">FBX 图层用于在时间线上叠加 3D 骨骼动画，作为透明预览层。它不是把 3D 烘焙成视频，而是用独立 WebGL 画布实时渲染，再叠加在 2D 合成上。</p>
+
+  <h2>15.1 导入</h2>
+  <p>“导入 → FBX 骨骼动画…”选择 .fbx 文件。导入后生成 FBX 源和 FBX 片段：源记录文件名、路径、动作列表、骨骼数/网格数、时长；片段默认时长=源时长×工程帧率，落在当前视频轨。</p>
+
+  <h2>15.2 片段参数</h2>
+  <table>
+    <thead><tr><th>参数</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>动作</td><td>选择 FBX 内含的 AnimationClip；默认第一个有效动作</td></tr>
+      <tr><td>摄像机视角</td><td>透视/前视/侧视/顶视；每个视口独立</td></tr>
+      <tr><td>显示模式</td><td>蒙皮/骨骼/线框；骨骼模式只显示骨架与关节</td></tr>
+      <tr><td>不透明度</td><td>0–100%，与 2D 合成叠加</td></tr>
+      <tr><td>入点/出点</td><td>和普通片段一样裁剪；动作按片段内帧推进</td></tr>
+    </tbody>
+  </table>
+  <p>FBX 图层默认透明背景，适合叠在场景上；如果模型材质丢失，会退化为纯色，需在 DCC 里检查贴图相对路径。</p>
+
+  <h2>15.3 播放与多视口</h2>
+  <p>播放/拖动时间线时，FBX 动作与主时间线同步；4 视口可分别设置透视/前/侧/顶。切换视口不会重置动作。内嵌 FBX 渲染器使用独立 WebGL 上下文，关闭图层或删除片段会释放资源。</p>
+
+  <div class="callout warn"><b>导出限制：</b>当前版本的 FBX 层只用于预览和主监看，导出影片/图片序列时不渲染 3D 层（导出会跳过 FBX 片段）。需要交付 3D 内容时，先在 DCC 里渲染成视频/序列，再作为普通素材导入。</div>
+
+  <h2>15.4 性能建议</h2>
+  <ul>
+    <li>大骨骼（数百根以上）会显著增加 CPU/GPU 开销；预览卡顿时先关骨骼显示或降到骨骼模式。</li>
+    <li>4 视口同时显示 FBX 会开 4 个 WebGL 上下文；低配机器建议只开 1 个 FBX 视口。</li>
+    <li>FBX 源缓存按文件路径复用；替换同名文件后需重新导入/重启应用。</li>
+  </ul>
+</section>
+
+<section class="chapter" id="ch16">
+  <div class="kicker">CHAPTER 16</div>
+  <h1>导出影片与图片序列</h1>
+  <p class="lead">导出把主时间线（或审片序列/多画面）渲染成视频或序列帧。beta48 支持 H.264、ProRes、DNxHR、PNG/EXR/TIFF，并有 NVENC/WebCodecs 两条硬件管线。</p>
+  <figure><img src="assets/06-export.png" alt="导出设置"><figcaption>图 16-1：导出对话框。格式、范围、尺寸、路径、编码器、音频、烧录和进度都在一个窗口完成。</figcaption></figure>
+
+  <h2>16.1 格式矩阵</h2>
+  <table>
+    <thead><tr><th>输出</th><th>编码/容器</th><th>典型用途</th></tr></thead>
+    <tbody>
+      <tr><td>H.264 MOV/MP4</td><td>libx264 或 NVENC，AAC 音频</td><td>审片、客户交付、上传</td></tr>
+      <tr><td>ProRes 422 HQ / 4444</td><td>ProRes MOV，10/12-bit</td><td>Mac 后期、调色中间片</td></tr>
+      <tr><td>DNxHR HQX</td><td>MXF，10-bit 4:2:2</td><td>Avid/Windows 后期</td></tr>
+      <tr><td>PNG 序列</td><td>8/16-bit，可选 Alpha</td><td>合成、包装、透明输出</td></tr>
+      <tr><td>EXR 序列</td><td>16-bit 浮点，线性/ACES 近似</td><td>HDR/合成/调色</td></tr>
+      <tr><td>TIFF 序列</td><td>8/16-bit，可选 Alpha</td><td>印刷/传统后期</td></tr>
+    </tbody>
+  </table>
+
+  <h2>16.2 常用设置</h2>
+  <ul>
+    <li><strong>范围：</strong>全部/入点到出点/自定义起止帧（1-based）。</li>
+    <li><strong>输出尺寸：</strong>默认工程尺寸；可缩小，不建议放大（会软）。</li>
+    <li><strong>帧率：</strong>默认工程帧率；改帧率会改变播放速度，不做变速补偿。</li>
+    <li><strong>质量/CRF：</strong>H.264 默认 18；数值越小越清晰、文件越大。</li>
+    <li><strong>编码速度：</strong>medium 平衡；slow 更小更慢；fast 更快。</li>
+    <li><strong>编码器：</strong>GPU-NVENC（失败自动回退 libx264）/CPU/WebCodecs。</li>
+    <li><strong>音频：</strong>勾选“包含音频轨”；无音频时生成静音轨道。</li>
+    <li><strong>烧录：</strong>不烧录/帧号/时间码；烧录会烤进画面，不可后期去掉。</li>
+    <li><strong>画笔标注：</strong>可选是否把标注层一起导出。</li>
+  </ul>
+
+  <h2>16.3 PNG/EXR/TIFF 选项</h2>
+  <p>序列输出选目录而不是文件名；每帧生成 `frame_000001.png` 等文件。透明背景勾选“保留 Alpha 通道”；位深 8/16；色彩空间 sRGB 或 Linear sRGB（16-bit 时线性模式写 gAMA 标记）。EXR 使用 16-bit 浮点，适合 HDR；PNG 16-bit 仍需 8-bit 画布上采样，不等同真 16-bit 源。</p>
+
+  <h2>16.4 导出流程</h2>
+  <ol class="steps">
+    <li>顶栏“导出”打开对话框；先选格式和范围。</li>
+    <li>确认输出路径/目录，Windows 沙箱受限时点“可写目录”回退到应用目录。</li>
+    <li>设置编码/音频/烧录，点“开始导出”。</li>
+    <li>进度条完成后点“打开”定位文件；“查看详细日志”保留 FFmpeg stderr。</li>
+    <li>检查文件时长、首尾帧、音频和 Alpha；异常时复制日志排查。</li>
+  </ol>
+
+  <div class="callout warn"><b>导出前检查：</b>①范围是否覆盖最后一个片段；②FBX 层不会被导出；③有透明需求必须选 PNG/EXR/TIFF + Alpha；④H.264 不支持 Alpha；⑤长序列先用 10 帧试导。</div>
+</section>
+
+<section class="chapter" id="ch17">
+  <div class="kicker">CHAPTER 17</div>
+  <h1>格式转换</h1>
+  <p class="lead">“格式转换”是独立的 FFmpeg 转码器，不经过时间线，适合把客户素材、音频、图片序列转成可导入的格式。</p>
+  <figure><img src="assets/12-transcoder.png" alt="格式转换"><figcaption>图 17-1：格式转换窗口。视频/音频/图片序列三个页签，源文件→输出格式→输出文件。</figcaption></figure>
+
+  <h2>17.1 视频</h2>
+  <p>源文件支持 MP4/MOV/MKV/WebM 等；输出 MP4（H.264+AAC）或流复制（Remux，不重编码）。流复制最快，但容器/编码不兼容时会直接报 FFmpeg 错误，需改重编码。</p>
+
+  <h2>17.2 音频</h2>
+  <p>源音频 WAV/MP3/M4A/FLAC；输出 WAV/MP3/M4A/FLAC。采样率/声道按源保留；对白转码建议 WAV 48 kHz。</p>
+
+  <h2>17.3 图片序列</h2>
+  <p>PNG/JPG/TGA/TIFF/WebP 序列 → 视频。选择序列首帧/通配符，设置帧率；输出 H.264/ProRes。序列必须连续编号，缺帧会按实际文件数生成，不自动补黑。</p>
+
+  <h2>17.4 常见问题</h2>
+  <ul>
+    <li>“不兼容”先取消流复制，改 H.264/AAC 重编码。</li>
+    <li>输出目录无权限时换到用户视频目录或应用可写目录。</li>
+    <li>转码失败看日志里的 FFmpeg stderr；路径含中文/空格通常没问题，但过长的 Windows 路径可能失败。</li>
+  </ul>
+</section>
+
+<section class="chapter" id="ch18">
+  <div class="kicker">CHAPTER 18</div>
+  <h1>Maya 双向同步</h1>
+  <p class="lead">播放器通过 Maya 的 commandPort 发送当前帧，同时可用独立 TCP 端口接收 Maya 回传的帧，实现双向跟随。Maya 未连接时播放器完全独立，不阻塞播放。</p>
+
+  <h2>18.1 单向同步（播放器 → Maya）</h2>
+  <ol class="steps">
+    <li>Maya 中打开脚本编辑器，运行手册“Maya 启动命令”里的两行：`sys.path.append(...)` + `import playbacktool_bridge` + `playbacktool_bridge.start(17890)`。</li>
+    <li>播放器设置 → Maya 同步：启用、主机 127.0.0.1、端口 17890。</li>
+    <li>播放/拖动时间线，Maya 当前帧跟随；帧号偏移可补偿片头。</li>
+  </ol>
+
+  <h2>18.2 双向同步（Maya → 播放器）</h2>
+  <p>启用“双向接收”，端口默认 17891。Maya 端运行 `import p12_bridge; p12_bridge.start(port=17891)`；Maya 拖动时间线时把帧回传，播放器跟随。播放器回推时会短暂抑制，防止循环。</p>
+
+  <h2>18.3 诊断</h2>
+  <p>设置页有“端口自检”“刷新诊断”“断开/监听”：显示端口是否监听、已连接客户端数、拒绝连接数、脚本/端口文件位置。常见问题：端口被其他程序占用、Maya 防火墙、脚本路径未加载、Maya 版本 Python 2/3 差异。支持 Maya 2018（Python 2.7）到 2024（Python 3）。</p>
+
+  <div class="callout"><b>注意：</b>Maya 未启动/未连接时不要让同步阻塞播放；关闭“启用 Maya 同步”即可完全停发。端口修改后需要重启 Maya 端脚本。</div>
+</section>
+
+<section class="chapter" id="ch19">
+  <div class="kicker">CHAPTER 19</div>
+  <h1>快捷键总表</h1>
+  <p class="lead">快捷键在“设置 → 快捷键”可改；以下为默认值。输入框聚焦时不会触发播放/剪辑快捷键。</p>
+  <table>
+    <thead><tr><th>按键</th><th>动作</th><th>范围</th></tr></thead>
+    <tbody>
+      <tr><td>Space</td><td>播放/暂停</td><td>全局</td></tr>
+      <tr><td>← / →</td><td>上一帧/下一帧</td><td>时间线</td></tr>
+      <tr><td>Shift + ← / →</td><td>后退/前进 1 秒</td><td>时间线</td></tr>
+      <tr><td>Home / End</td><td>跳到第一帧/最后一帧</td><td>时间线</td></tr>
+      <tr><td>J / K / L</td><td>倒放 / 暂停 / 正放</td><td>时间线</td></tr>
+      <tr><td>M</td><td>主音量静音</td><td>全局</td></tr>
+      <tr><td>S</td><td>在当前帧添加关键帧</td><td>片段</td></tr>
+      <tr><td>B / Ctrl+B</td><td>在播放头分割片段</td><td>时间线</td></tr>
+      <tr><td>Delete</td><td>删除选中片段</td><td>时间线</td></tr>
+      <tr><td>Alt + ← / →</td><td>上一段/下一段（审片队列）</td><td>审片</td></tr>
+      <tr><td>F8</td><td>显示/隐藏画笔工具箱</td><td>画笔</td></tr>
+      <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>撤销/重做</td><td>全局</td></tr>
+      <tr><td>Ctrl+S</td><td>保存工程</td><td>全局</td></tr>
+    </tbody>
+  </table>
+  <p>画笔工具另有触屏/鼠标操作：拖动绘制；Esc 取消当前笔画；Ctrl+Z 撤销上一笔；关闭工具箱即停止绘制。</p>
+</section>
+
+<section class="chapter" id="ch20">
+  <div class="kicker">CHAPTER 20</div>
+  <h1>缓存、故障与限制</h1>
+  <p class="lead">播放器不在启动时全量解码大文件；缩略图、代理、波形、PSD 图层和临时导出文件都进缓存。理解数据位置与清理方式，能解决大多数“卡、黑、找不到文件”的问题。</p>
+
+  <h2>20.1 数据目录</h2>
+  <table>
+    <thead><tr><th>内容</th><th>默认位置</th></tr></thead>
+    <tbody>
+      <tr><td>设置/会话</td><td>`%APPDATA%\1-2-Player\`（settings.json、session.json）</td></tr>
+      <tr><td>缓存</td><td>`%APPDATA%\1-2-Player\cache\`（缩略图/代理/波形/PSD/导出临时）</td></tr>
+      <tr><td>日志</td><td>`%APPDATA%\1-2-Player\logs\error.log`</td></tr>
+      <tr><td>便携模式</td><td>exe 同级 `data\`（可写时优先）或 `.user-data\`</td></tr>
+      <tr><td>Maya 脚本</td><td>`%APPDATA%\1-2-Player\maya\p12_bridge.py`</td></tr>
+    </tbody>
+  </table>
+  <p>“设置 → 工程/关于”显示实际用户数据目录、缓存目录、日志路径，并可打开/清理。缓存清理按类别：代理与缩略图、PSD 图层、音频波形、导出临时、会话缓存；清理不会删除工程文件。</p>
+
+  <h2>20.2 常见故障</h2>
+  <table>
+    <thead><tr><th>现象</th><th>原因/处理</th></tr></thead>
+    <tbody>
+      <tr><td>启动提示“上次未正常退出”</td><td>会话崩溃/强制结束；点“恢复”载入自动保存，或“丢弃”新建</td></tr>
+      <tr><td>视频黑屏/卡顿</td><td>编码/4K 软解；等代理生成，或关闭“性能”HUD 确认掉帧；HEVC/10-bit 优先转代理</td></tr>
+      <tr><td>找不到素材</td><td>源文件被移动/重命名；用“重新链接”或改回原路径；便携版换机后路径变化</td></tr>
+      <tr><td>导出失败</td><td>看 error.log 的 FFmpeg stderr；换输出目录/编码器；先试 1 帧</td></tr>
+      <tr><td>Maya 连不上</td><td>端口占用/脚本未加载/防火墙；用设置页“端口自检”和诊断行</td></tr>
+      <tr><td>界面缩放异常</td><td>设置 → 界面缩放改 100%，重启；高 DPI 下不要用系统缩放叠加</td></tr>
+    </tbody>
+  </table>
+
+  <h2>20.3 当前限制（beta48）</h2>
+  <ul>
+    <li>H.264 8-bit；ProRes 10/12-bit；DNxHR 8/10-bit；PNG/EXR/TIFF 8/16-bit；不支持 H.265 导出。</li>
+    <li>FBX 层只用于预览/主监看，导出影片与序列时不渲染 3D 层。</li>
+    <li>PSD 最多 60 个图层、最大 8192 px；PSD/CLIP 不做全量预加载。</li>
+    <li>多视口最多 4 格；多画面拼接最多 4 条分割线/9 格。</li>
+    <li>集合单轨支持多级，但不允许包含自身/祖先（防循环）。</li>
+    <li>Windows 10/11 x64；macOS/Linux 未验证。</li>
+  </ul>
+
+  <h2>20.4 维护与知识库</h2>
+  <p>本手册是知识库的一部分。任何功能/交互/格式/限制变化，都必须同步更新手册与知识库索引；发布前按 `docs/推送前检查.md` 的“文档”项检查。新增功能时至少补：入口、操作步骤、参数、限制、截图；删除/改名时同步改目录、章节和旧称。</p>
+  <div class="callout"><b>经验：</b>不要只测“能打开”，要测“导入→剪辑→效果→导出→回放”完整链路；每次打包后用真实用户数据目录启动一次，确认主题/会话/缓存正常。</div>
+
+  <div class="end">
+    <div>1-2-Player 使用手册 · v1.2.4-beta.48</div>
+    <div>知识库版本：2026-11-30 · 后续修改请同步更新本手册</div>
+  </div>
+</section>
+</body>
+</html>

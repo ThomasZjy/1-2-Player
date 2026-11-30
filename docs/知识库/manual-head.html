@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-2-Player 使用手册 v1.2.4-beta.48</title>
+<link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<section class="cover">
+  <div>
+    <div class="brand"><span class="mark">▶</span><span>1-2-Player</span></div>
+    <h1>使用手册</h1>
+    <div class="sub">多轨审片与剪辑工作台 · 完整功能与操作</div>
+    <div class="lead">从导入序列、时间线剪辑、效果与音频，到审片、集合单轨、标注、FBX 与最终交付。本手册按真实界面与当前版本行为编写，可直接作为团队培训和日常查阅资料。</div>
+    <div class="meta">
+      <span class="pill">版本 v1.2.4-beta.48</span>
+      <span class="pill">Windows 10 / 11 x64</span>
+      <span class="pill">Electron + React</span>
+      <span class="pill">中文</span>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="edition">GLASS ORBIT EDITION</div>
+    <div>更新日期：2026-11-30 · 适用于 beta48 打包版 · 图片为真实功能界面</div>
+  </div>
+</section>
+
+<section class="toc">
+  <div class="kicker">CONTENTS</div>
+  <h2>目录</h2>
+  <div class="note">共 20 章。每章按“目标 → 操作步骤 → 结果与注意事项”组织；带 ⚠ 的内容会影响交付结果，建议先读。</div>
+  <ol>
+    <li><a href="#ch1">产品概览与两种模式</a><small>审片 / 剪辑；适用场景</small></li>
+    <li><a href="#ch2">安装、启动与数据目录</a><small>安装版 / 便携版 / 安全模式</small></li>
+    <li><a href="#ch3">主界面与窗口</a><small>顶栏、主监看、检查器、时间线</small></li>
+    <li><a href="#ch4">工程、序列与设置</a><small>分辨率、帧率、主题、语言</small></li>
+    <li><a href="#ch5">素材导入与命名识别</a><small>9 种导入方式、智能帧号</small></li>
+    <li><a href="#ch6">时间线基础</a><small>轨道、播放头、缩放、吸附</small></li>
+    <li><a href="#ch7">片段编辑</a><small>选择、移动、裁剪、分割、删除</small></li>
+    <li><a href="#ch8">裁剪、变换与关键帧</a><small>数值/拉框/精调裁剪</small></li>
+    <li><a href="#ch9">效果库</a><small>10 个画面效果与目标选择</small></li>
+    <li><a href="#ch10">音频</a><small>轨道音量、淡化、波形、混音</small></li>
+    <li><a href="#ch11">转场与多画面</a><small>6 种转场、拼接与画中画</small></li>
+    <li><a href="#ch12">审片队列</a><small>状态、批注、通过/退回</small></li>
+    <li><a href="#ch13">集合单轨（嵌套）</a><small>多级进入、编辑、解散</small></li>
+    <li><a href="#ch14">标注与画笔</a><small>图层、洋葱皮、独立工具箱</small></li>
+    <li><a href="#ch15">FBX 骨骼动画层</a><small>动作、机位、显示模式</small></li>
+    <li><a href="#ch16">导出影片与图片序列</a><small>H.264 / ProRes / DNxHR / EXR</small></li>
+    <li><a href="#ch17">格式转换</a><small>视频、音频、图片序列</small></li>
+    <li><a href="#ch18">Maya 双向同步</a><small>2018–2024、端口、诊断</small></li>
+    <li><a href="#ch19">快捷键总表</a><small>时间线、审片、画笔</small></li>
+    <li><a href="#ch20">缓存、故障与限制</a><small>数据位置、日志、格式矩阵</small></li>
+  </ol>
+  <div class="callout"><b>阅读约定：</b>“片段”指时间线上的一段素材；“集合单轨”是旧称“嵌套序列”的正式名称；“主合成”指所有可见轨道叠加后的最终画面；“整轨”表示对一条轨道上的全部片段生效。</div>
+</section>
+
+<section class="chapter" id="ch1">
+  <div class="kicker">CHAPTER 01</div>
+  <h1>产品概览与两种模式</h1>
+  <p class="lead">1-2-Player 是面向动画、视效和剪辑团队的本地多轨审片工具。它把“快速看片、逐帧批注、时间线剪辑、多画面比对”放在同一个工程里，减少在播放器、剪辑软件和聊天工具之间来回切换。</p>
+
+  <h2>1.1 它解决什么问题</h2>
+  <div class="grid3">
+    <div class="card"><h3>审片</h3><p>按镜头队列播放，记录批注、状态和版本，适合导演/制片/组长逐段确认。</p></div>
+    <div class="card"><h3>剪辑</h3><p>多轨排列、裁剪、分割、转场、效果和音频，适合快速出可交付的审片版本。</p></div>
+    <div class="card"><h3>比对</h3><p>1/2/4 视口与多画面拼接，同一时间点对比多个版本或机位。</p></div>
+  </div>
+
+  <h2>1.2 两种工作模式</h2>
+  <table>
+    <thead><tr><th>模式</th><th>入口</th><th>核心用途</th><th>主要区域</th></tr></thead>
+    <tbody>
+      <tr><td><strong>审片</strong></td><td>顶栏“审片”</td><td>按审片队列逐段播放、写批注、标记通过/需修改、导出审片表</td><td>主监看 + 审片队列 + 批注/版本侧栏</td></tr>
+      <tr><td><strong>剪辑</strong></td><td>顶栏“剪辑”</td><td>编排时间线、裁剪片段、调效果/音频、进入集合单轨、导出</td><td>主监看 + 检查器 + 时间线</td></tr>
+    </tbody>
+  </table>
+  <div class="callout"><b>注意：</b>beta48 起不再有独立的“效果”模式。所有效果集中在检查器“效果”页；切到“剪辑”后从检查器进入，避免在三个模式间来回跳。</div>
+
+  <h2>1.3 一次完整工作流</h2>
+  <ol class="steps">
+    <li><strong>建工程：</strong>设置分辨率、帧率、导出尺寸；需要时保存为预设。</li>
+    <li><strong>导入素材：</strong>从检查器“素材 +”选序列/视频/图片/PSD/CSV/FBX 等；序列会自动识别前缀和帧号。</li>
+    <li><strong>排时间线：</strong>把素材放到轨道，按镜头顺序排列；需要时加转场、音轨和集合单轨。</li>
+    <li><strong>审片：</strong>切“审片”，用队列逐段看，写批注，标通过/退回；可导出审片表。</li>
+    <li><strong>精修：</strong>回“剪辑”处理裁剪、效果、关键帧、音频和多画面。</li>
+    <li><strong>导出：</strong>按交付要求选 H.264、ProRes、DNxHR、PNG/EXR/TIFF；用日志核对帧数与音视频流。</li>
+  </ol>
+
+  <h2>1.4 版本与兼容</h2>
+  <p>本手册对应 <strong>v1.2.4-beta.48</strong>（2026-11-30 构建）。支持 Windows 10 22H2 及以上、Windows 11 x64；工程文件与缓存默认写入用户数据目录。旧版工程可被新版读取，但新功能字段在旧版中会被忽略。</p>
+  <figure><img src="assets/01-main-ui.png" alt="主界面"><figcaption>图 1-1：beta48 主界面。顶栏、主监看、检查器和时间线四区固定；没有左侧工具栏。</figcaption></figure>
+</section>
+
+<section class="chapter" id="ch2">
+  <div class="kicker">CHAPTER 02</div>
+  <h1>安装、启动与数据目录</h1>
+  <p class="lead">1-2-Player 提供安装包和便携包两种形态。两者功能一致，区别只在数据存放位置和快捷方式。</p>
+
+  <h2>2.1 安装版</h2>
+  <ol class="steps">
+    <li>解压发布包，运行 <code>1-2-Player.exe</code>。</li>
+    <li>首次启动会在 <code>%APPDATA%\1-2-Player</code> 建立 settings、cache、logs 和 session-cache。</li>
+    <li>Windows 若弹出 SmartScreen，选择“更多信息 → 仍要运行”；这是未签名本地构建的正常提示。</li>
+  </ol>
+
+  <h2>2.2 便携版</h2>
+  <p>便携包把程序和数据放在同一目录。启动后在程序目录下生成 <code>data\</code>；设置、缓存、日志和会话都在这里。换机器时整个文件夹复制即可。</p>
+  <div class="callout warn"><b>⚠ 不要同时运行安装版和便携版并指向同一个工程：</b>会话缓存可能互相覆盖。需要并行测试时，用不同的用户数据目录（启动参数 <code>--user-data-dir</code>）。</div>
+
+  <h2>2.3 启动参数与安全模式</h2>
+  <table>
+    <thead><tr><th>参数</th><th>作用</th><th>使用场景</th></tr></thead>
+    <tbody>
+      <tr><td><code>--safe-mode</code></td><td>跳过上次异常会话恢复，使用临时/默认布局</td><td>启动崩溃、窗口跑到屏幕外、布局损坏</td></tr>
+      <tr><td><code>--user-data-dir=路径</code></td><td>指定独立用户数据目录</td><td>并行测试、多人共用一台机器</td></tr>
+      <tr><td><code>--remote-debugging-port=端口</code></td><td>打开 Chromium 调试端口</td><td>自动化验收、排查渲染问题</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2.4 数据目录</h2>
+  <table>
+    <thead><tr><th>位置</th><th>内容</th><th>能否删除</th></tr></thead>
+    <tbody>
+      <tr><td><code>settings.json</code></td><td>语言、主题、帧率、快捷键、Maya 端口、导出预设</td><td>可以；会恢复默认</td></tr>
+      <tr><td><code>session-cache\</code></td><td>自动保存的工程/会话，用于异常退出恢复</td><td>可以；会丢失恢复点</td></tr>
+      <tr><td><code>cache\</code></td><td>缩略图、代理视频、PSD 图层、音频波形、导出临时文件</td><td>可以；下次自动重建</td></tr>
+      <tr><td><code>logs\</code></td><td><code>error.log</code> 与导出/转码 stderr</td><td>可以；排查前建议保留</td></tr>
+      <tr><td><code>maya\</code></td><td>Maya 端 <code>p12_bridge.py</code>、端口文件</td><td>可以；重新生成</td></tr>
+    </tbody>
+  </table>
+  <p class="small">在“设置 → 工程 / 关于”中可直接看到用户数据目录、缓存目录和日志路径，并提供“打开”“清理”按钮。</p>
+
+  <h2>2.5 升级与回滚</h2>
+  <p>升级前建议复制整个用户数据目录。新版首次启动会读取旧 settings 并补默认字段；如果主题/布局异常，用“设置 → 工程 / 关于”恢复默认，或回滚到上一版程序目录。</p>
+</section>
+
+<section class="chapter" id="ch3">
+  <div class="kicker">CHAPTER 03</div>
+  <h1>主界面与窗口</h1>
+  <p class="lead">主界面固定为顶栏、主监看、检查器、时间线四区。调轨道高度、切检查器页签只改变内部滚动，不会把窗口撑大或挤掉按钮。</p>
+
+  <h2>3.1 顶栏</h2>
+  <figure><img src="assets/02-topbar.png" alt="顶栏"><figcaption>图 3-1：顶栏从左到右依次是品牌、工程信息、模式、文件/状态/工具、窗口控制。</figcaption></figure>
+  <table>
+    <thead><tr><th>区域</th><th>控件</th><th>操作</th></tr></thead>
+    <tbody>
+      <tr><td>左</td><td>品牌 + 工程名 + 帧率</td><td>显示当前工程；工程名在“检查器 → 工程”修改</td></tr>
+      <tr><td>中</td><td>审片 / 剪辑</td><td>切换工作模式；切模式会保留工程与时间线</td></tr>
+      <tr><td>中右</td><td>打开 / 保存 / 已保存</td><td>打开工程文件；手动保存；状态点表示是否有未保存修改</td></tr>
+      <tr><td>右</td><td>Maya 状态、主题、设置、队列、导出</td><td>Maya 连接状态；明暗主题；全局设置；审片队列；导出对话框</td></tr>
+      <tr><td>最右</td><td>置顶 / 最小化 / 最大化 / 全屏 / 关闭</td><td>置顶按钮会把窗口固定在其它窗口之上；全屏为无边框铺满</td></tr>
+    </tbody>
+  </table>
+  <div class="callout"><b>导入入口已移动：</b>不再从顶栏“导入”。在“检查器 → 工程 → 素材”点 <strong>+</strong>，或在空素材区点“导入”。顶栏只保留打开/保存/导出等高频动作。</div>
+
+  <h2>3.2 主监看</h2>
+  <p>主监看显示当前帧的合成结果。右下角为当前帧/总帧数、分辨率和帧率；底部是传输条：上一帧、播放/暂停、下一帧、逐帧、时间码、进度、静音和音量。主监看右上角的“视图关/开”可隐藏画面内的辅助显示。</p>
+  <ul>
+    <li><strong>1 / 2 / 4：</strong>切换多视口；每个视口可独立选片段（2/4 视口默认按轨道从上到下分配）。</li>
+    <li><strong>视图关/开：</strong>显示或隐藏安全框、标注、网格等叠加。</li>
+    <li><strong>100% / 适配：</strong>实际像素或按窗口缩放；滚轮配合 Ctrl 可缩放画布。</li>
+    <li><strong>性能：</strong>打开帧率/掉帧/HUD 面板，排查卡顿。</li>
+    <li><strong>画笔 / 画笔窗：</strong>打开画面标注；画笔窗是独立置顶小窗口。</li>
+    <li><strong>FBX：</strong>显示/隐藏 FBX 图层。</li>
+  </ul>
+
+  <h2>3.3 检查器</h2>
+  <p>右侧检查器有“片段 / 工程 / 音频 / 标注 / 效果”五个页签。选中时间线片段会自动切到“片段”；选中轨道会显示整轨属性。检查器内容较多时只在本面板内滚动。</p>
+
+  <h2>3.4 时间线</h2>
+  <figure><img src="assets/04-timeline.png" alt="时间线"><figcaption>图 3-2：四条轨道、播放头、片段与工具栏。轨道头右侧 M/S 为静音/独奏。</figcaption></figure>
+  <ul>
+    <li>轨道头显示类型（V 视频、A 音频、N 集合单轨）、名称、M/S。</li>
+    <li>工具栏：吸附、撤销、重做、分割、删除、+视频轨、+音频轨、缩放。</li>
+    <li>底部水平滚动条：拖两端缩放可视范围，拖中间平移；缩放比例显示在右侧。</li>
+    <li>播放头可拖动；点击标尺/空白跳帧。</li>
+  </ul>
+
+  <h2>3.5 窗口与布局</h2>
+  <p>窗口按钮包括置顶（图钉）、最小化、最大化、全屏、关闭。置顶适合边看边记批注；全屏用于审片放映。布局会记住上次的视口数量、检查器宽度和时间线高度。</p>
+</section>
