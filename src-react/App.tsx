@@ -270,7 +270,8 @@ export default function App() {
   const autoTimelineHeight = Math.round(
     Math.min(viewportHeight * 0.35, Math.max(150, 96 + project.tracks.length * 44 + Math.min(6, Math.max(0, project.tracks.length - 3)) * 6)),
   );
-  const effectiveTimelineHeight = timelineManual ? timelineHeight : Math.max(120, autoTimelineHeight);
+  const orbitTheme = appSettings?.ui?.theme === 'orbit';
+  const effectiveTimelineHeight = orbitTheme ? 198 : timelineManual ? timelineHeight : Math.max(120, autoTimelineHeight);
 
   const notify = useCallback((text: string, type?: 'ok' | 'error') => {
     setToast({ text: translatePhrase(text), type });
@@ -1510,7 +1511,7 @@ export default function App() {
           />
           <Timeline
             height={effectiveTimelineHeight}
-            trackHeight={appSettings?.ui?.theme === 'orbit' ? 40 : trackHeight}
+            trackHeight={orbitTheme ? 32 : trackHeight}
             onTrackHeightChange={setTrackHeight}
             onNotify={notify}
           />
@@ -1523,6 +1524,12 @@ export default function App() {
           <button className="mini-btn" onClick={toggleTimeline}>{tx('展开时间线')}</button>
         </div>
       )}
+
+      <div className="app-foot">
+        <span className="foot-dot" />{tx('工程已保存')}
+        <span className="spacer" />
+        <span>{tx('缓存已启用')} · {project.fpsValue || 25} fps · Rec.709</span>
+      </div>
 
       {scan && <ImportDialog scan={scan} onClose={() => setScan(null)} onImported={onImportedSource} />}
       {queueOpen && <QueueDialog onClose={() => setQueueOpen(false)} />}

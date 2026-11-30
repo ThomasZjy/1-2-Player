@@ -7,7 +7,6 @@ import FbxLayer from './FbxLayer';
 import PerfOverlay from './PerfOverlay';
 import PaintOverlay from './PaintOverlay';
 import BrushToolbox from './BrushToolbox';
-import ToolRail from './ToolRail';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
 import { cropSize, timelineDuration } from '../lib/timeline';
@@ -766,48 +765,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     setCurrentFrame(value - 1);
   };
 
-  const canCrop = !selectedClip || selectedClip.type !== 'audio';
-  const railActive = paintActive ? 'paint' : cropEditing || clipCropEditing ? 'crop' : viewMode ? 'view' : 'select';
-  const railSelect = () => {
-    setPaintActive(false);
-    setCropEditing(false);
-    setClipCropEditing(false);
-    setPanMode(false);
-  };
-  const railCrop = () => {
-    setPaintActive(false);
-    setPanMode(false);
-    if (selectedClip && selectedClip.type !== 'audio') setClipCropEditing(true);
-    else setCropEditing(true);
-  };
-  const railPaint = () => {
-    setPaintActive(true);
-    setCropEditing(false);
-    setClipCropEditing(false);
-    setPanMode(false);
-  };
-  const railView = () => {
-    setPaintActive(false);
-    setCropEditing(false);
-    setClipCropEditing(false);
-    toggleViewMode();
-  };
-  const railFit = () => {
-    setPanMode(false);
-    resetView();
-  };
-
   return (
-    <>
-    <ToolRail
-      active={railActive}
-      canCrop={canCrop}
-      onSelect={railSelect}
-      onCrop={railCrop}
-      onView={railView}
-      onPaint={railPaint}
-      onFit={railFit}
-    />
     <section className="viewer-pane">
       <div className="viewer-head">
         <span className="viewer-title"><i className="dot" />{tx('主监视器')}</span>
@@ -1127,6 +1085,5 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         <button className="primary-btn" onClick={onExport}>{tx('导出')}</button>
       </div>
     </section>
-    </>
   );
 }

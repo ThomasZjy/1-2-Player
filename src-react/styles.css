@@ -2561,14 +2561,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .montage-audio-row label em { font-style: normal; font-size: 9px; color: var(--faint); text-align: right; }
 
 /* Orbit structural chrome */
-.tool-rail { width:54px; flex:0 0 54px; display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 0; border-right:1px solid var(--line); background:var(--panel); z-index:4; }
-.tool-rail-btn { width:36px; height:36px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--muted); display:grid; place-items:center; cursor:pointer; }
-.tool-rail-btn:hover { color:var(--text); background:var(--panel-2); }
-.tool-rail-btn.active { color:var(--accent); background:var(--accent-dim); border-color:rgba(227,164,74,.32); }
-.tool-rail-btn:disabled { opacity:.35; cursor:not-allowed; }
-.tool-rail-sep { width:24px; height:1px; background:var(--line); margin:4px 0; }
 .viewer-head { height:28px; flex:0 0 28px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 12px; border-bottom:1px solid var(--line); background:var(--panel); font-size:11px; color:var(--muted); }
 .viewer-title { display:flex; align-items:center; gap:7px; color:var(--text); font-weight:600; }
 .viewer-title .dot { width:6px; height:6px; border-radius:50%; background:#35d6c4; }
 .viewer-meta { font-size:10px; color:var(--muted); }
-.p1-shell.review-mode .tool-rail { display:none; }

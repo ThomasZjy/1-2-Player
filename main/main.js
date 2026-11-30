@@ -330,7 +330,7 @@ function createWindow() {
   const saved = testPlacement ? null : readWindowState();
   const win = new BrowserWindow({
     width: 1280,
-    height: 760,
+    height: 800,
     minWidth: 1000,
     minHeight: 640,
     ...(testPlacement || saved || {}),

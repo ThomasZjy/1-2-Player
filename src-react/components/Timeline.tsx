@@ -41,8 +41,8 @@ interface Props {
   onNotify?: (text: string, type?: 'ok' | 'error') => void;
 }
 
-const HEADER_WIDTH = 180;
-const RULER_HEIGHT = 28;
+const HEADER_WIDTH = 112;
+const RULER_HEIGHT = 17;
 const OVERSCAN_FRAMES = 120;
 const NEW_TRACK_ID = '__new-track__';
 
@@ -190,7 +190,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   useEffect(() => { if (autoFitRef.current) setZoom(homeZoom); }, [homeZoom, setZoom]);
   const minZoom = fitZoom;
   const contentWidth = Math.max(laneWidth, Math.ceil(total * zoom));
-  const rowHeight = Math.max(32, Math.min(110, trackHeight || TRACK_HEIGHT));
+  const rowHeight = Math.max(24, Math.min(110, trackHeight || TRACK_HEIGHT));
   const [resizingTrack, setResizingTrack] = useState<{ id: string; height: number } | null>(null);
   const resizeState = useRef<{ id: string; startY: number; startHeight: number; height: number } | null>(null);
   const trackHeights = project.tracks.map((track) => {
@@ -204,7 +204,8 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const tracksHeight = trackHeights.reduce((sum, value) => sum + value, 0);
   const topOf = (index: number) => (index < trackTops.length ? trackTops[index] : tracksHeight);
   const heightOf = (index: number) => trackHeights[index] ?? rowHeight;
-  const clipHeightOf = (index: number) => Math.max(18, heightOf(index) - 16);
+  const orbitLayout = document.documentElement.dataset.theme === 'orbit';
+  const clipHeightOf = (index: number) => Math.max(18, heightOf(index) - (orbitLayout ? 8 : 16));
   const indexAtY = (y: number) => {
     for (let index = 0; index < trackHeights.length; index += 1) {
       if (y < trackTops[index] + trackHeights[index]) return index;
@@ -1056,7 +1057,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                         style={{
                           left: clip.start * zoom,
                           width: Math.max(12, clip.duration * zoom),
-                          top: 8,
+                          top: orbitLayout ? 4 : 8,
                           height: clipHeightOf(trackIndex),
                           lineHeight: `${clipHeightOf(trackIndex)}px`,
 

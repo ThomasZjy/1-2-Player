@@ -525,6 +525,7 @@ export default function Inspector({ width, onNotify, effectsRequest }: { width?:
   return (
     <>
     <aside className={`inspector mode-${editorMode}`} style={width ? { width, flexBasis: width } : undefined}>
+      <div className="inspector-topline"><span className="eyebrow">INSPECTOR</span><span className="live-state"><i />{tx('实时')}</span></div>
       <div className="inspector-tabs">
         <button className={tab === 'clip' ? 'active' : ''} onClick={() => setTab('clip')}>{tr('inspector.clip')}</button>
         <button className={tab === 'project' ? 'active' : ''} onClick={() => setTab('project')}>{tr('inspector.project')}</button>
