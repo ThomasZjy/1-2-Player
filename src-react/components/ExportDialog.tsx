@@ -293,27 +293,32 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                   </select>
                   <span className="muted small">{tx('GPU 编码时按质量档映射；回退 CPU 时用此预设。')}</span>
                 </div>
-                <label>{tx('编码器')}</label>
-                <div className="muted" data-encoder={nvenc ? 'nvenc' : nvenc === false ? 'cpu' : 'detect'}>
-                  {nvenc === null ? tx('检测中…') : nvenc ? tx('GPU · NVENC（失败自动回退 libx264）') : tx('CPU · libx264')}
-                </div>
-                <label>{tx('编码管线')}</label>
-                <div className="inline">
-                  <select
-                    data-mov-pipeline
-                    value={pipeline}
-                    onChange={(event) => {
-                      const next = event.target.value === 'webcodecs' || event.target.value === 'jpeg' ? event.target.value : 'auto';
-                      setPipeline(next);
-                      saveQuality({ pipeline: next });
-                    }}
-                  >
-                    <option value="auto">{tx('自动（WebCodecs 硬编，失败回退）')}</option>
-                    <option value="webcodecs">{tx('WebCodecs 硬编（强制）')}</option>
-                    <option value="jpeg">{tx('经典逐帧 JPEG')}</option>
-                  </select>
-                  <span className="muted small">{tx('WebCodecs 直出 H.264 码流，2K 三轨工程通常快 10–20 倍。')}</span>
-                </div>
+                <details className="export-advanced">
+                  <summary>{tx('高级设置（编码器 / 编码管线）')}</summary>
+                  <div className="advanced-body">
+                    <label>{tx('编码器')}</label>
+                    <div className="muted" data-encoder={nvenc ? 'nvenc' : nvenc === false ? 'cpu' : 'detect'}>
+                      {nvenc === null ? tx('检测中…') : nvenc ? tx('GPU · NVENC（失败自动回退 libx264）') : tx('CPU · libx264')}
+                    </div>
+                    <label>{tx('编码管线')}</label>
+                    <div className="inline">
+                      <select
+                        data-mov-pipeline
+                        value={pipeline}
+                        onChange={(event) => {
+                          const next = event.target.value === 'webcodecs' || event.target.value === 'jpeg' ? event.target.value : 'auto';
+                          setPipeline(next);
+                          saveQuality({ pipeline: next });
+                        }}
+                      >
+                        <option value="auto">{tx('自动（WebCodecs 硬编，失败回退）')}</option>
+                        <option value="webcodecs">{tx('WebCodecs 硬编（强制）')}</option>
+                        <option value="jpeg">{tx('经典逐帧 JPEG')}</option>
+                      </select>
+                      <span className="muted small">{tx('WebCodecs 直出 H.264 码流，2K 三轨工程通常快 10–20 倍。')}</span>
+                    </div>
+                  </div>
+                </details>
               </>
             )}
             <label>{tx('范围（1-based）')}</label>
@@ -355,7 +360,6 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
               />
               <button className="mini-btn" onClick={() => void choosePath()}>{tx('浏览…')}</button>
             </div>
-            <div className="export-path-full">{outputPath || tx('尚未选择路径')}</div>
           </div>
           <div className="progress-track"><div style={{ width: `${progress}%` }} /></div>
           <div className="muted small">{tx(status)}</div>

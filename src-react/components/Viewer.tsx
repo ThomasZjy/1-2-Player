@@ -193,7 +193,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   useEffect(() => {
     // 进入/退出集合层级时根工程与帧号可能都不变，清空预览缓存键强制重绘。
     compositor.invalidatePreview();
-  }, [compositor, scopeSequenceId, scopeInFrame, scopeDepth]);
+  }, [compositor, scopeSequenceId, scopeInFrame, scopeDepth, project.viewportLayout]);
 
   useEffect(() => {
     const view = project.annotationView;
@@ -865,22 +865,31 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
                   onPointerCancel={onExtraPointerUp}
                 />
                 <FbxLayer slot={slot} clipId={viewports[slot] || null} visible={fbxVisible} />
-                <span className="viewport-label">{tr('viewer.compare')} {slot} · {videoTracksTop[slot]?.name || '无对应轨道'}</span>
-                <select
-                  className="viewport-select"
-                  value={viewports[slot] || ''}
-                  title={tx("手动指定这一格显示哪个片段；留空则按轨道顺序自动分配")}
-                  onChange={(event) => setViewportClip(slot, event.target.value || null)}
-                >
-                  <option value="">自动 · {videoTracksTop[slot]?.name || '无对应轨道'}</option>
-                  {clipChoices.map(({ clip, track }) => (
-                    <option key={clip.id} value={clip.id}>{track.name} · {clip.name}（{clip.start + 1}f）</option>
-                  ))}
-                </select>
-                <div className="viewport-tools">
-                  <span>{Math.round((viewportTransforms[slot]?.zoom || 1) * 100)}%</span>
-                  <button className="mini-btn" onClick={() => setViewportTransform(slot, { zoom: 1, panX: 0, panY: 0 })}>{tx('适配')}</button>
-                </div>
+                {!videoTracksTop[slot] && (
+                  <div className="viewport-empty">
+                    {tx('无对应轨道')}<br />{tx('在检查器选择片段')}
+                  </div>
+                )}
+                {videoTracksTop[slot] && (
+                  <>
+                    <span className="viewport-label">{tr('viewer.compare')} {slot} · {videoTracksTop[slot].name}</span>
+                    <select
+                      className="viewport-select"
+                      value={viewports[slot] || ''}
+                      title={tx("手动指定这一格显示哪个片段；留空则按轨道顺序自动分配")}
+                      onChange={(event) => setViewportClip(slot, event.target.value || null)}
+                    >
+                      <option value="">自动 · {videoTracksTop[slot].name}</option>
+                      {clipChoices.map(({ clip, track }) => (
+                        <option key={clip.id} value={clip.id}>{track.name} · {clip.name}（{clip.start + 1}f）</option>
+                      ))}
+                    </select>
+                    <div className="viewport-tools">
+                      <span>{Math.round((viewportTransforms[slot]?.zoom || 1) * 100)}%</span>
+                      <button className="mini-btn" onClick={() => setViewportTransform(slot, { zoom: 1, panX: 0, panY: 0 })}>{tx('适配')}</button>
+                    </div>
+                  </>
+                )}
               </div>
             );
           })}

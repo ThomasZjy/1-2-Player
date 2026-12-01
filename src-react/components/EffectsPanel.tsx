@@ -38,11 +38,14 @@ export default function EffectsPanel() {
   const [strength, setStrength] = useState(70);
   const [active, setActive] = useState<string>('');
   const [notice, setNotice] = useState('');
-  const trackWins = !!selectedTrack && (!selected || selected.track.id !== selectedTrack.id);
-  const useTrack = trackWins;
+  const [targetMode, setTargetMode] = useState<'auto' | 'clip' | 'track'>('auto');
+  const autoTrack = !!selectedTrack && (!selected || selected.track.id !== selectedTrack.id);
+  const useTrack = targetMode === 'track' || (targetMode === 'auto' && autoTrack);
+  const canApply = category === 'transition' ? false : useTrack ? !!selectedTrack : !!selected;
 
   const apply = (id: string) => {
-    if (useTrack && selectedTrack) {
+    if (useTrack) {
+      if (!selectedTrack) { setNotice(tx('先在时间线选择轨道')); return; }
       if (category === 'transition') { setNotice(tx('转场在审片序列的段间设置，不在轨道上')); return; }
       if (category === 'visual' && selectedTrack.type === 'audio') { setNotice(tx('音频轨道没有画面效果')); return; }
       if (category === 'audio') {
@@ -83,17 +86,31 @@ export default function EffectsPanel() {
       </div>
       <div className="effects-cats">
         {(['visual', 'audio', 'transition'] as Category[]).map((item) => (
-          <button key={item} className={category === item ? 'active' : ''} onClick={() => { setCategory(item); setActive(''); setNotice(''); }}>
+          <button key={item} className={category === item ? 'active' : ''} onClick={() => { setCategory(item); setTargetMode('auto'); setActive(''); setNotice(''); }}>
             {tx(item === 'visual' ? '画面' : item === 'audio' ? '音频' : '转场')}
           </button>
         ))}
       </div>
       <div className="effects-target">
-        <span className="muted small">{tx('当前')}</span>
-        <b>{useTrack ? (selectedTrack?.name || tx('未选择轨道')) : (selected?.clip.name || tx('未选择'))}</b>
+        <span className="muted small">{tx('目标')}</span>
+        {category !== 'transition' && (
+          <div className="effects-target-modes" role="group" aria-label={tx('效果目标')}>
+            {(['auto', 'clip', 'track'] as const).map((mode) => (
+              <button
+                key={mode}
+                className={targetMode === mode ? 'active' : ''}
+                disabled={(mode === 'clip' && !selected) || (mode === 'track' && !selectedTrack)}
+                onClick={() => { setTargetMode(mode); setNotice(''); }}
+              >
+                {tx(mode === 'auto' ? '自动' : mode === 'clip' ? '片段' : '整轨')}
+              </button>
+            ))}
+          </div>
+        )}
+        <b>{useTrack ? (selectedTrack?.name || tx('未选择轨道')) : (selected?.clip.name || tx('未选择片段'))}</b>
         {useTrack && selectedTrack && <span className="muted small">{selectedTrack.clips.length} {tx('片段')}</span>}
         {!useTrack && selected && <span className="muted small">{selected.track.name} · {selected.clip.duration} {tx('帧')}</span>}
-        <span className="effects-target-hint muted small">{useTrack ? tx('作用于整条轨道') : tx('作用于当前片段')}</span>
+        <span className="effects-target-hint muted small">{useTrack ? tx('整轨 · 一次撤销') : tx('仅当前片段')}</span>
       </div>
       <div className="effects-grid">
         {category === 'visual' && EFFECT_PRESETS.filter((item) => item.id !== 'none').map((item) => (
@@ -121,7 +138,7 @@ export default function EffectsPanel() {
       )}
       <div className="effects-panel-foot">
         <span className="muted small">{notice || tx('双击卡片应用；也可拖到时间线片段上')}</span>
-        <button className="primary-btn" disabled={(!selected && !useTrack) || !active || category === 'transition'} onClick={() => apply(active)}>{useTrack ? tx('应用到整轨') : tx('应用到片段')}</button>
+        <button className="primary-btn" disabled={!canApply || !active} onClick={() => apply(active)}>{useTrack ? tx('应用到整轨') : tx('应用到片段')}</button>
       </div>
     </div>
   );

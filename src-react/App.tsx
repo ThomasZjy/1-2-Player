@@ -264,6 +264,7 @@ export default function App() {
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const total = Math.max(1, timelineDuration(project.tracks));
   const toastTimer = useRef<number | null>(null);
+  const workspaceTouched = useRef(false);
   const projectRef = useRef(project);
   projectRef.current = project;
 
@@ -278,6 +279,20 @@ export default function App() {
     setToast({ text: translatePhrase(text), type });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  const reviewPlan = workspace === 'review' ? buildReviewPlan(project, false) : null;
+  const reviewAt = reviewPlan ? segmentAtSourceFrame(reviewPlan, project.currentFrame) : null;
+  const reviewIndex = reviewAt ? reviewAt.index + 1 : 0;
+
+  const jumpReviewSegment = useCallback((direction: -1 | 1) => {
+    const state = useEditorStore.getState();
+    const plan = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+    if (!plan?.segments.length) return;
+    const at = segmentAtSourceFrame(plan, state.project.currentFrame);
+    const nextIndex = at ? Math.max(0, Math.min(plan.segments.length - 1, at.index + direction)) : 0;
+    state.setPlaying(false);
+    state.setCurrentFrame(plan.segments[nextIndex].sourceStart);
   }, []);
 
   const reviewInvalid = project.reviewSequence?.length ? buildReviewPlan(project, false).invalid : 0;
@@ -316,6 +331,7 @@ export default function App() {
   }, [notify, tx]);
 
   const toggleTimeline = () => {
+    workspaceTouched.current = true;
     setWorkspace('custom');
     window.localStorage.setItem('p12.workspace', 'custom');
     setShowTimeline((current) => {
@@ -326,6 +342,7 @@ export default function App() {
   };
 
   const toggleInspector = () => {
+    workspaceTouched.current = true;
     setWorkspace('custom');
     window.localStorage.setItem('p12.workspace', 'custom');
     setShowInspector((current) => {
@@ -337,6 +354,7 @@ export default function App() {
   };
 
   const applyWorkspace = (mode: 'review' | 'edit') => {
+    workspaceTouched.current = true;
     setWorkspace(mode);
     window.localStorage.setItem('p12.workspace', mode);
     useEditorStore.getState().setEditorMode(mode);
@@ -1401,7 +1419,7 @@ export default function App() {
         <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
         <div className="top-center">
           <span className="project-dot" aria-hidden="true" />
-          <input className="project-name" value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
+          <input className="project-name" title={project.name} aria-label={tx('工程名称')} value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
           <span className="project-fps">{project.fps} fps</span>
           <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>
         </div>
@@ -1435,7 +1453,6 @@ export default function App() {
           }} aria-label={tx('切换主题')}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
           </button>
-          <span className="top-sep" />
           <span className="top-sep" />
           <button className="mini-btn" title={tr('app.settings')} onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>⚙</button>
           <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('审片序列：按序列顺序逐段播放（不改时间线）')} onClick={() => setQueueOpen(true)}>{tx('队列')}</button>
@@ -1524,6 +1541,18 @@ export default function App() {
             <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(318); window.localStorage.removeItem('p12.inspectorWidth'); window.localStorage.removeItem('p12.inspectorRatio'); }} />
             <Inspector width={inspectorWidth} onNotify={notify} onImport={handleMaterialImport} multiviewRequest={multiviewRequest} />
           </>
+        )}
+        {workspace === 'review' && reviewPlan && reviewPlan.segments.length > 0 && (
+          <div className="review-dock" role="status">
+            <span className="review-dock-badge">{tx('审片')}</span>
+            <b>{reviewAt ? `${reviewIndex}/${reviewPlan.segments.length}` : `-/${reviewPlan.segments.length}`}</b>
+            <span className="review-dock-name">{reviewAt ? reviewAt.segment.name : tx('当前帧不在审片段内')}</span>
+            <span className="muted small">{Math.round(reviewPlan.duration / Math.max(1, project.fpsValue || 25))}s · {project.fpsValue || 25} fps</span>
+            <span className="spacer" />
+            <button className="mini-btn" onClick={() => jumpReviewSegment(-1)} disabled={!reviewAt || reviewIndex <= 1}>{tx('上一段')}</button>
+            <button className="mini-btn" onClick={() => jumpReviewSegment(1)} disabled={!reviewAt || reviewIndex >= reviewPlan.segments.length}>{tx('下一段')}</button>
+            <button className="mini-btn primary" onClick={() => setQueueOpen(true)}>{tx('队列')}</button>
+          </div>
         )}
       </main>
 
