@@ -1,5 +1,5 @@
 1-2-Player 第三方组件与许可清单
-更新日期：2026-11-24（版本 1.2.3 系列）
+更新日期：2026-12-01（版本 1.2.5）
 
 本程序以 GPLv3 发布（见 LICENSE）。以下列出随程序分发的第三方组件、
 其许可与用途。除特别注明外，下列 JavaScript 库均已随渲染层打包进
@@ -39,8 +39,14 @@ TypeScript、Vite、@vitejs/plugin-react、@types/*、rcedit —— 均 MIT 或 
 - 本程序通过独立进程调用 `resources/ffmpeg/ffmpeg.exe`（命令行 + stdin/stdout），
   未把 FFmpeg 代码链接进本程序；但按 GPL 的聚合分发要求，仍随包提供
   许可文本与源码获取方式（见 NOTICE 与 `源码获取.txt`）。
-- FFmpeg 源码：<https://ffmpeg.org/download.html>；本包对应构建：
-  <https://www.gyan.dev/ffmpeg/builds/>（选择 6.1.1 full build）。
+- 本包随附的 FFmpeg 为 `6.1.1-full_build-www.gyan.dev`，SHA256 为
+  `232c00349ca49ee34ae4d99403930fa81b76b67b37e11b7eec4c566174ba269d`；
+  完整 configuration、源码/构建脚本/libx264 来源见随包 `FFMPEG-BUILD-INFO.txt`。
+- 源码对应：<https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz>（tag `n6.1.1`）；
+  构建脚本 <https://github.com/GyanD/codexffmpeg>；
+  libx264 <https://code.videolan.org/videolan/x264>。
+- 二进制按 GPLv3 分发；未包含 `--enable-nonfree`。H.264 专利许可不由本程序授予，
+  分发者应自行评估。
 - 程序自身的视频导出主路径使用系统硬件编码（WebCodecs / NVENC），
   FFmpeg 主要用于封装（`-c:v copy`）、转码与序列合成。
 
@@ -49,3 +55,11 @@ TypeScript、Vite、@vitejs/plugin-react、@types/*、rcedit —— 均 MIT 或 
 - 7-Zip（仅用于生成发布压缩包，不随程序分发）：LGPL 许可。
 - 内置图标、字体与界面文案均为本项目自制，界面字体使用系统字体。
 - 若发现遗漏的第三方组件，请反馈，我们会在下个版本补全清单。
+
+## 五、示例素材与测试数据
+
+- `demo/fbx/Samba Dancing.fbx`：来自 three.js 官方示例
+  `examples/models/fbx/Samba Dancing.fbx`，按 three.js 仓库的 CC0 公共领域声明使用；
+  `demo/fbx/vendor/` 下 three.js 文件为 MIT，详见 `demo/fbx/LICENSE-three.txt`。
+- `testdata/` 下视频/图片/PSD 均为本项目生成或合成的测试数据，不含客户素材；
+  若将来加入第三方素材，必须在本节补充来源与许可。

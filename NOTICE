@@ -1,23 +1,27 @@
-1-2-Player
+﻿1-2-Player
 Copyright (C) 2026  1-2-Player 项目作者
 
 本程序是自由软件：你可以再分发和/或修改它，但必须遵守 GNU 通用公共许可证
-第 3 版（GPLv3）的条款。完整许可文本见随包提供的 LICENSE 文件，或访问
-https://www.gnu.org/licenses/gpl-3.0.html
+第 3 版（GPLv3）的条款，不允许选择后续版本。完整许可文本见随包提供的
+LICENSE 文件，或访问 https://www.gnu.org/licenses/gpl-3.0.html
 
 本程序基于以下组件构建：
 
 - Electron（MIT 许可）及其内置 Chromium（BSD 类许可）：界面与应用运行时。
   相关许可文本随包提供：LICENSE.electron.txt、LICENSES.chromium.html
-- FFmpeg（GPLv3 许可，gyan.dev 的 full build）：音视频解码、编码、封装与转码。
-  该二进制以独立进程方式调用（未链接进本程序代码），但按 GPL 要求仍随包提供
-  许可文本与源码获取方式。
-- 其他第三方 JavaScript 库（React、three.js、zustand、ag-psd、fast-png 等）均为
-  MIT 许可，清单与链接见 THIRD-PARTY.md。
+- FFmpeg（GPLv3 许可，gyan.dev 的 6.1.1 full build）：音视频解码、编码、
+  封装与转码。该二进制以独立进程方式调用（未链接进本程序代码），但按
+  GPL 要求仍随包提供许可文本与源码获取方式。
+- 其他第三方 JavaScript 库（React、three.js、zustand、ag-psd、fast-png 等）
+  均为 MIT 许可，清单与链接见 THIRD-PARTY.md。
 
-源码获取：本程序的完整源码（含修改）随每个发布版本提供，见发布页中与版本号
-同名的源码 tag。若无法访问，可向发布者索取，我们会在收到请求后 7 天内提供
-对应版本的源码归档。
+源码获取：本程序的完整源码（含修改）随每个发布版本提供，见发布页的
+`v1.2.5-open` 源码 tag（含 1.2.5 代码与合规文件）。若无法访问，可向发布者
+索取，我们会在收到请求后 7 天内提供对应版本的源码归档。
+
+FFmpeg 的 H.264 编码（libx264）可能涉及第三方专利许可；本程序不代为授予
+任何专利许可，分发者应自行评估。FFmpeg 对应的精确源码版本、构建配置与
+校验值见随包的 `FFMPEG-BUILD-INFO.txt`。
 
 本程序按「现状」提供，不附带任何明示或暗示的担保。详见 LICENSE 第 15、16 条。
 
@@ -26,8 +30,7 @@ Copyright (C) 2026  The 1-2-Player Authors
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
-Foundation, either version 3 of the License, or (at your option) any later
-version.
+Foundation, version 3 of the License.
 
 This program is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A

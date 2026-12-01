@@ -225,16 +225,17 @@ pnpm build:react
 - 片段 Crop 支持数值/比例与画面内拉框（含四角固定比例拖动），裁切只作用于素材画面，不改变片段时长与时间线位置。
 - FBX 预览/导出仅支持二进制 FBX 与内嵌/相对路径贴图；导出使用离屏 WebGL 逐帧渲染（比普通 2D 合成慢），超大骨骼数与大文件尚未压测。
 - 代理为播放优化（1920 长边 WebP）；导出始终读原图。
-- FFmpeg 为 GPL full build，包含 `libx264`；个人使用无碍，分发前请阅读 [resources/ffmpeg/README.txt](resources/ffmpeg/README.txt)。
+- FFmpeg 为 GPLv3 full build，包含 `libx264`；H.264 可能涉及第三方专利，分发前请阅读 [resources/ffmpeg/README.txt](resources/ffmpeg/README.txt) 与 [FFmpeg 构建信息](docs/ffmpeg-build-info.txt)。
 
 ## 许可与源码
 
-本程序以 **GNU 通用公共许可证第 3 版（GPLv3）** 发布，完整文本见仓库根 `LICENSE`，
+本程序以 **GNU 通用公共许可证第 3 版（GPL-3.0-only）** 发布，完整文本见仓库根 `LICENSE`，
 版权与第三方组件声明见 `NOTICE` 与 `THIRD-PARTY.md`。
 
-- 随每个发布版本提供对应源码 tag（见 `CHANGELOG.md` 与发布说明），二进制与源码一一对应。
-- 内置 FFmpeg 为 GPLv3 构建（gyan.dev full build），以独立进程调用，源码获取方式见 `NOTICE`。
+- 每个发布版本提供对应源码 tag；1.2.5 合规包对应 `v1.2.5-open`（含 1.2.5 代码与合规文件），二进制与源码一一对应。
+- 内置 FFmpeg 为 GPLv3 构建（gyan.dev `6.1.1-full_build`），以独立进程调用；精确源码、构建配置、libx264 来源与 SHA256 见 [`FFMPEG-BUILD-INFO.txt`](docs/ffmpeg-build-info.txt)。
 - 若无法访问源码，可联系发布者索取，7 天内提供对应版本源码归档。
+- 参与贡献前请阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)；安全问题请按 [`SECURITY.md`](SECURITY.md) 私下报告。
 
 ## 下一阶段
 

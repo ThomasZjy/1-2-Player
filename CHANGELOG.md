@@ -1,3 +1,11 @@
+# 1.2.5-open
+
+- 合规发布：源代码固定为 `v1.2.5-open`（含 1.2.5 功能代码与本轮许可文件），二进制从该 tag 重新构建；`BUILD_INFO.txt` 增加 `source_tag`/`source_commit`。
+- 许可统一为 GPL-3.0-only：`package.json`、`NOTICE`、README、安装包 `package.json` 一致；补充 H.264 专利提示与 7 天源码提供说明。
+- FFmpeg 精确信息入包：`FFMPEG-BUILD-INFO.txt` 记录 6.1.1-full_build、完整 configuration、源码/构建脚本/libx264 链接与 ffmpeg.exe SHA256。
+- 补齐 `CONTRIBUTING.md`、`SECURITY.md`、issue/PR 模板与 Windows CI；`THIRD-PARTY.md` 更新到 1.2.5，并登记 Samba Dancing.fbx 的 CC0 来源与测试数据说明。
+- 无功能/交互变更；P1–P3 的 1.2.5 功能内容见下节。
+
 # 1.2.5
 
 - P1 可读性：工程名 chip 加完整 title/省略，顶栏中间区 138px；浅色系小字统一到 #5b7085（普通 5.12:1、浅灰底 4.63:1），深色 HUD 保持浅色。

@@ -3,6 +3,7 @@
 param(
   [string]$OutDir = "dist",
   [string]$AbsTarget = "",
+  [string]$SourceTag = $env:PT_SOURCE_TAG,
   [switch]$SkipBuild
 )
 
@@ -64,7 +65,8 @@ $packedPkg = [ordered]@{
   name = "1-2-player"
   productName = "1-2-Player"
   version = [string]$pkg.version
-  private = $true
+  private = $false
+  license = "GPL-3.0-only"
   description = "1-2-Player 本地审片与剪辑播放器"
   main = "main/main.js"
 }
@@ -132,9 +134,15 @@ $ErrorActionPreference = $oldEap
 Write-Host "[7/8] 生成构建信息"
 $bundleName = (Get-ChildItem -LiteralPath (Join-Path $packedApp "dist-react\assets") -Filter "index-*.js" -ErrorAction SilentlyContinue | Select-Object -First 1).Name
 $electronVersion = if (Test-Path -LiteralPath (Join-Path $target "version")) { (Get-Content -LiteralPath (Join-Path $target "version") -Raw).Trim() } else { "unknown" }
+$pkgVersion = (Get-Content -LiteralPath (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version
+$sourceTag = if ($SourceTag) { $SourceTag } else { "v$pkgVersion" }
+$headCommit = ""
+try { $headCommit = (git -C $root rev-parse HEAD) } catch { $headCommit = "" }
 $buildLines = @(
   ("built_at: {0}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss")),
-  ("version: {0}" -f (Get-Content -LiteralPath (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version),
+  ("version: {0}" -f $pkgVersion),
+  ("source_tag: {0}" -f $sourceTag),
+  ("source_commit: {0}" -f $headCommit),
   ("electron: {0}" -f $electronVersion),
   ("renderer_bundle: {0}" -f $bundleName),
   ("main/p1.js sha256: {0}" -f (Get-FileHash -LiteralPath (Join-Path $packedApp "main\p1.js") -Algorithm SHA256).Hash),
@@ -156,21 +164,21 @@ foreach ($doc in @("LICENSE", "NOTICE", "THIRD-PARTY.md")) {
   $src = Join-Path $root $doc
   if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $target $doc) -Force }
 }
+$ffmpegInfo = Join-Path $root "docs\ffmpeg-build-info.txt"
+if (Test-Path -LiteralPath $ffmpegInfo) { Copy-Item -LiteralPath $ffmpegInfo -Destination (Join-Path $target "FFMPEG-BUILD-INFO.txt") -Force }
 
-$pkgVersion = (Get-Content -LiteralPath (Join-Path $root "package.json") -Raw | ConvertFrom-Json).version
-$headCommit = ""
-try { $headCommit = (git -C $root rev-parse --short HEAD) } catch { $headCommit = "" }
 $sourceLines = @(
   "1-2-Player $pkgVersion 源码获取说明",
   "",
-  "本程序以 GPLv3 发布，完整源码随每个发布版本提供。",
+  "本程序以 GPL-3.0-only 发布，完整源码随每个发布版本提供。",
   "",
-  "对应源码版本：tag v$pkgVersion" + $(if ($headCommit) { "（提交 $headCommit）" } else { "" }),
+  "对应源码版本：tag $sourceTag" + $(if ($headCommit) { "（提交 $headCommit）" } else { "" }),
   "获取方式一：向发布者索取开源源码仓库地址，检出同名 tag 即为本包源码。",
   "获取方式二：若无法访问仓库，联系发布者，我们会在 7 天内提供该版本的源码归档。",
   "",
-  "内置 FFmpeg 为 gyan.dev 的 ffmpeg 6.1.1 full build（GPLv3），源码见：",
-  "  https://ffmpeg.org/download.html",
+  "内置 FFmpeg 精确版本、源码、构建配置与 SHA256 见 FFMPEG-BUILD-INFO.txt。",
+  "FFmpeg 6.1.1 源码见：",
+  "  https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz",
   "  https://www.gyan.dev/ffmpeg/builds/",
   "",
   "第三方组件清单见 THIRD-PARTY.md，许可文本见 LICENSE 与 NOTICE。"

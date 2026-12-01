@@ -1,0 +1,28 @@
+1-2-Player — FFmpeg 构建与源码对应信息
+生成日期：2026-12-01
+
+二进制：resources/ffmpeg/ffmpeg.exe
+SHA256：232c00349ca49ee34ae4d99403930fa81b76b67b37e11b7eec4c566174ba269d
+大小：135428904 字节
+
+版本：6.1.1-full_build-www.gyan.dev（gcc 12.2.0 / MSYS2）
+
+构建配置（完整 configuration）：
+--enable-gpl --enable-version3 --enable-static --pkg-config=pkgconf --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnutls --enable-libxml2 --enable-gmp --enable-bzlib --enable-lzma --enable-libsnappy --enable-zlib --enable-librist --enable-libsrt --enable-libssh --enable-libzmq --enable-avisynth --enable-libbluray --enable-libcaca --enable-sdl2 --enable-libaribb24 --enable-libaribcaption --enable-libdav1d --enable-libdavs2 --enable-libuavs3d --enable-libzvbi --enable-librav1e --enable-libsvtav1 --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxavs2 --enable-libxvid --enable-libaom --enable-libjxl --enable-libopenjpeg --enable-libvpx --enable-mediafoundation --enable-libass --enable-frei0r --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-liblensfun --enable-libvidstab --enable-libvmaf --enable-libzimg --enable-amf --enable-cuda-llvm --enable-cuvid --enable-ffnvcodec --enable-nvdec --enable-nvenc --enable-dxva2 --enable-d3d11va --enable-libvpl --enable-libshaderc --enable-vulkan --enable-libplacebo --enable-opencl --enable-libcdio --enable-libgme --enable-libmodplug --enable-libopenmpt --enable-libopencore-amrwb --enable-libmp3lame --enable-libshine --enable-libtheora --enable-libtwolame --enable-libvo-amrwbenc --enable-libcodec2 --enable-libilbc --enable-libgsm --enable-libopencore-amrnb --enable-libopus --enable-libspeex --enable-libvorbis --enable-ladspa --enable-libbs2b --enable-libflite --enable-libmysofa --enable-librubberband --enable-libsoxr --enable-chromaprint
+
+源码对应：
+- FFmpeg 6.1.1 原始源码：https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz
+- FFmpeg 官方源码仓库：https://git.ffmpeg.org/ffmpeg.git （tag n6.1.1）
+- gyan.dev 6.1.1 full build 页面：https://www.gyan.dev/ffmpeg/builds/
+- gyan.dev 构建脚本与补丁：https://github.com/GyanD/codexffmpeg
+- libx264 源码（stable）：https://code.videolan.org/videolan/x264/-/archive/stable/x264-stable.tar.bz2
+- 本程序未修改 FFmpeg 源码，直接分发 gyan.dev 的 6.1.1 full build 二进制。
+
+配置说明：
+- 含 --enable-gpl --enable-version3 --enable-libx264；因此该二进制按 GPLv3 分发。
+- 未包含 --enable-nonfree；未链接任何 nonfree 组件。
+- H.264 专利许可不由本程序授予；分发者需自行评估。
+
+书面源码提供：
+若上述链接不可访问，可在发布页留言或联系发布者；我们将在 7 天内提供
+对应的 FFmpeg 6.1.1 源码归档与构建配置。

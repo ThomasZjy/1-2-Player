@@ -51,3 +51,12 @@ node demo/tools/capture-cdp.mjs http://127.0.0.1:53123/index.html
 - 只验证了标准二进制 FBX；ASCII FBX、加密文件、非标准节点会走到错误分支并提示。
 - 超大骨骼数（> 500）或单文件 > 50 MB 时的解析耗时尚未压测。
 - 贴图路径按 FBX 内嵌相对路径解析，找不到时退化为纯色材质。
+
+## 素材许可
+
+- `Samba Dancing.fbx` 来自 three.js 官方示例仓库
+  `examples/models/fbx/Samba Dancing.fbx`；three.js 示例模型按 CC0 1.0
+  公共领域声明提供，本仓库仅用于功能验证。
+- `vendor/` 下 three.js r187 文件为 MIT，许可全文见 `LICENSE-three.txt`。
+- 该 FBX 仅用于 Demo/测试，不随主程序安装包分发；若后续并入安装包，
+  必须重新确认模型许可并在 `THIRD-PARTY.md` 补录。

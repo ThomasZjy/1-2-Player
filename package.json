@@ -3,7 +3,7 @@
   "productName": "1-2-Player",
   "version": "1.2.5",
   "license": "GPL-3.0-only",
-  "private": true,
+  "private": false,
   "description": "1-2-Player 面向 3D 动画师的本地审片与剪辑播放器",
   "main": "main/main.js",
   "scripts": {
