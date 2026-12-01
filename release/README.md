@@ -15,7 +15,8 @@
 
 | 版本 | 日期 | Git tag | Commit | 安装包 | 大小 | SHA256 |
 |---|---|---|---|---|---|---|
-| 1.2.5 | 2026-12-01 | `v1.2.5` | `ac8df47` | `1-2-Player-1.2.5-win64.zip` | 195 MB | `b316699d9d07a879aa0fe97b3591e16cc5a000cbea3c59a22480600d7dabe187` |
+| 1.2.5-open | 2026-12-01 | `v1.2.5-open` | `f11e4ef` | `1-2-Player-1.2.5-win64.zip` | 190 MB | `01806ba4c9ee0dbcb0ca8a33286f6cde878fca4d070af739b81c9c3db2b810ed` |
+| 1.2.5（pre-open，归档） | 2026-12-01 | `v1.2.5` | `ac8df47` | `archive/1-2-Player-1.2.5-preopen-win64.zip` | 195 MB | `b316699d9d07a879aa0fe97b3591e16cc5a000cbea3c59a22480600d7dabe187` |
 | 1.2.4-beta.48 | 2026-11-30 | `v1.2.4-beta.48` | `3f2035b` | `1-2-Player-1.2.4-beta.48-win64.7z` | 143 MB | `c4004bdaa5abecae44facc639251ff7fefe0a9bcc1e71047d53c244d11af56f6` |
 | 1.2.4-beta.47 | 2026-11-30 | `v1.2.4-beta.47` | `040dcb5` | `1-2-Player-1.2.4-beta.47-win64.7z` | 143 MB | `18ff902d600c6257ece4084b98c03d44048b4c002b2644a57358d95131390a27` |
 | 1.2.4-beta.46 | 2026-11-30 | `v1.2.4-beta.46` | `c9a7e92` | `1-2-Player-1.2.4-beta.46-win64.7z` | 143 MB | `881e75c1215ae07f479a849d16e0a1f92787ad0d425f2c9abb5a331dff1a2706` |
@@ -24,6 +25,8 @@
 | 1.2.4-beta.43 | 2026-11-29 | `v1.2.4-beta.43` | `e9fb3b7` | `1-2-Player-1.2.4-beta.43-win64.7z` | 132 MB | `d2569cf1c8b69b8efd63fa186a575ae3eb3a1be4fd8ec56d96e293fdf4961864` |
 
 > 1.2.5 是 beta.48 之后的正式版；没有发布 1.2.4 正式版，避免补造历史 tag。
+>
+> 1.2.5-open 是 1.2.5 的合规重打包：功能代码与 v1.2.5 相同，新增 GPL/FFmpeg/community 文档并重新打包；源码 tag 为 `v1.2.5-open`（commit `f11e4ef`）。旧 1.2.5 包已移入 `archive/`，不再作为源码对应包提供。
 
 ## 校验
 
