@@ -9,7 +9,8 @@ demo/fbx/vendor/
 .backup-i18n/
 *.log
 .DS_Store
-release/
+release/*
+!release/README.md
 
 testdata/bench-*.mp4
 testdata/review/

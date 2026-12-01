@@ -93,7 +93,7 @@ pnpm pack
 python scripts/make-icon.py
 ```
 
-> v1.2.0 起打包脚本用 rcedit 写入 `assets/icon.ico`、产品名、版本 1.2.2、公司/版权 `1-2-Player Dev`；完整用法见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-v1.2.4-beta.48.pdf) 与 [知识库索引](docs/知识库/README.md)。
+> v1.2.0 起打包脚本用 rcedit 写入 `assets/icon.ico`、产品名、版本 1.2.2、公司/版权 `1-2-Player Dev`；完整用法见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.2.5.pdf) 与 [知识库索引](docs/知识库/README.md)。
 
 ## 使用
 
@@ -239,7 +239,7 @@ pnpm build:react
 ## 下一阶段
 
 - **P1b**：已完成（含音频波形/混音、翻译覆盖）。
-- **P2/P3**：P2 全部完成；P3 插件系统已按用户决定永久取消；P4c FBX 进导出已在 1.2.4-beta.19 实装；日常使用见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-v1.2.4-beta.48.pdf)。
+- **P2/P3**：P2 全部完成；P3 插件系统已按用户决定永久取消；P4c FBX 进导出已在 1.2.4-beta.19 实装；日常使用见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.2.5.pdf)。
 
 阶段状态以 [需求文档.md](需求文档.md) 为准。
 

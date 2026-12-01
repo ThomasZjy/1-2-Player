@@ -1,0 +1,47 @@
+# Release 归档说明
+
+本目录保存可交付安装包与校验文件。历史 beta 包保持原样，不再改名；从 **1.2.5** 起统一使用下面的命名规范。
+
+## 命名规范（1.2.5 起）
+
+- 安装包：`1-2-Player-<version>-win64.zip`
+- 校验文件：`1-2-Player-<version>-win64.zip.sha256`
+- 版本号不带 `v` 前缀（`v` 只用于 Git tag）
+- 解压后顶层目录为 `1-2-Player/`，启动 `1-2-Player/1-2-Player.exe`
+
+历史 beta（1.2.4-beta.16 ~ .48）使用 `1-2-Player-<version>-win64.7z` + `.sha256`，保留不迁移，避免破坏已有下载链接。
+
+## 版本表（近期）
+
+| 版本 | 日期 | Git tag | Commit | 安装包 | 大小 | SHA256 |
+|---|---|---|---|---|---|---|
+| 1.2.5 | 2026-12-01 | `v1.2.5` | `ac8df47` | `1-2-Player-1.2.5-win64.zip` | 195 MB | `b316699d9d07a879aa0fe97b3591e16cc5a000cbea3c59a22480600d7dabe187` |
+| 1.2.4-beta.48 | 2026-11-30 | `v1.2.4-beta.48` | `3f2035b` | `1-2-Player-1.2.4-beta.48-win64.7z` | 143 MB | `c4004bdaa5abecae44facc639251ff7fefe0a9bcc1e71047d53c244d11af56f6` |
+| 1.2.4-beta.47 | 2026-11-30 | `v1.2.4-beta.47` | `040dcb5` | `1-2-Player-1.2.4-beta.47-win64.7z` | 143 MB | `18ff902d600c6257ece4084b98c03d44048b4c002b2644a57358d95131390a27` |
+| 1.2.4-beta.46 | 2026-11-30 | `v1.2.4-beta.46` | `c9a7e92` | `1-2-Player-1.2.4-beta.46-win64.7z` | 143 MB | `881e75c1215ae07f479a849d16e0a1f92787ad0d425f2c9abb5a331dff1a2706` |
+| 1.2.4-beta.45 | 2026-11-30 | `v1.2.4-beta.45` | `299d0d2` | `1-2-Player-1.2.4-beta.45-win64.7z` | 143 MB | `b1320bef91506aae44083cd27b55a63790f98aa4f4acc638a13267571f56c8d8` |
+| 1.2.4-beta.44 | 2026-11-30 | `v1.2.4-beta.44` | `707e17b` | `1-2-Player-1.2.4-beta.44-win64.7z` | 143 MB | `95dd658bfd437de6ae0fd06657c96dc1f0eaa046ebaa07e55f99729e58c70424` |
+| 1.2.4-beta.43 | 2026-11-29 | `v1.2.4-beta.43` | `e9fb3b7` | `1-2-Player-1.2.4-beta.43-win64.7z` | 132 MB | `d2569cf1c8b69b8efd63fa186a575ae3eb3a1be4fd8ec56d96e293fdf4961864` |
+
+> 1.2.5 是 beta.48 之后的正式版；没有发布 1.2.4 正式版，避免补造历史 tag。
+
+## 校验
+
+```bash
+cd release
+sha256sum -c 1-2-Player-1.2.5-win64.zip.sha256
+```
+
+Windows 可用：
+
+```powershell
+Get-FileHash .\1-2-Player-1.2.5-win64.zip -Algorithm SHA256
+```
+
+## 发版检查
+
+1. `package.json` 版本与 `BUILD_INFO.txt` 一致
+2. `dist/1-2-Player` 打包版实机启动、恢复会话、导入/导出各 1 次
+3. 生成 zip 后校验顶层为 `1-2-Player/`，且包含 `1-2-Player.exe`、`1-2-Player-app.exe`、`resources/app`、`BUILD_INFO.txt`
+4. 生成 `.sha256`，在本表补一行
+5. 更新 `docs/知识库/` 手册版本与变更章节
