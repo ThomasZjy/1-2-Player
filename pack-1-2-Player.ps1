@@ -38,7 +38,12 @@ New-Item -ItemType Directory -Path $target -Force | Out-Null
 
 Write-Host "[2/6] 复制 Electron 运行时"
 $appDir = Join-Path $root "runtime\resources\app"
-robocopy (Join-Path $root "runtime") $target /E /NFL /NDL /NJH /NJS /R:1 /W:1 /XD $appDir | Out-Null
+$runtimeUserData = Join-Path $root "runtime\user-data"
+robocopy (Join-Path $root "runtime") $target /E /NFL /NDL /NJH /NJS /R:1 /W:1 /XD $appDir $runtimeUserData | Out-Null
+$legacyUserData = Join-Path $target "user-data"
+if (Test-Path -LiteralPath $legacyUserData) {
+  Remove-Item -LiteralPath $legacyUserData -Recurse -Force
+}
 $legacyApp = Join-Path $target "resources\app"
 if (Test-Path -LiteralPath $legacyApp) {
   Remove-Item -LiteralPath $legacyApp -Recurse -Force
