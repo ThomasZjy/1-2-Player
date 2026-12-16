@@ -7,8 +7,11 @@ import { selectedClip, useEditorStore } from '../store/editorStore';
 import { audioMeter } from '../lib/audioMeter';
 import { translatePhrase, useT } from '../lib/i18n';
 import { parse as parseExposureCsv } from '../../shared/exposureCsv.js';
+import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
 import { EFFECT_PRESETS } from '../lib/effects';
+import { canEditEffects } from '../lib/modePermissions';
 import EffectsPanel from './EffectsPanel';
+import ChromaKeyPanel from './ChromaKeyPanel';
 const tx = translatePhrase;
 
 interface SavedRatio {
@@ -96,7 +99,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export default function Inspector({ width, onNotify, effectsRequest, onImport, multiviewRequest }: { width?: number; onNotify?: (text: string, type?: 'ok' | 'error') => void; effectsRequest?: number; onImport?: (kind: string) => void; multiviewRequest?: number }) {
+export default function Inspector({ width, onNotify, effectsRequest, onImport, onOpenLibrary, multiviewRequest }: { width?: number; onNotify?: (text: string, type?: 'ok' | 'error') => void; effectsRequest?: number; onImport?: (kind: string) => void; onOpenLibrary?: () => void; multiviewRequest?: number }) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -143,6 +146,7 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
 
   const setClipOpacity = useEditorStore((state) => state.setClipOpacity);
   const setClipTransform = useEditorStore((state) => state.setClipTransform);
+  const toggleClipMirror = useEditorStore((state) => state.toggleClipMirror);
   const setClipBlend = useEditorStore((state) => state.setClipBlend);
   const setClipCropEditing = useEditorStore((state) => state.setClipCropEditing);
   const setCropRatio = useEditorStore((state) => state.setCropRatio);
@@ -196,7 +200,7 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
   const toggleSolo = useEditorStore((state) => state.toggleSolo);
   const setClipFade = useEditorStore((state) => state.setClipFade);
   const setName = useEditorStore((state) => state.setName);
-  const [tab, setTab] = useState<'clip' | 'effects' | 'project' | 'audio' | 'markers' | 'annotations'>('project');
+  const [tab, setTab] = useState<'clip' | 'effects' | 'key' | 'project' | 'audio' | 'markers' | 'annotations'>('project');
   const multiviewRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (effectsRequest) setTab('effects');
@@ -228,7 +232,9 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
   }, [tab]);
   const [diagnostic, setDiagnostic] = useState<{ message: string; code?: string | null; stderr?: string; args?: string[] | null; logPath?: string; log?: string } | null>(null);
   const source = selected ? project.sources.find((item) => item.id === selected.sourceId) : undefined;
-  const usedSourceIds = new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceId)));
+  // 根轨 + 可达嵌套序列里被引用的素材都算“已用”；孤儿序列不算。
+  const usedSourceIds = collectUsedSourceIds(project);
+  const unusedSourceCount = project.sources.filter((item) => !usedSourceIds.has(item.id)).length;
   const summaryThumb = (() => {
     const item = selected?.type === 'sequence'
       ? (() => {
@@ -554,117 +560,25 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
       <div className="inspector-topline"><span className="eyebrow">INSPECTOR</span><span className="live-state"><i />{tx('实时')}</span></div>
       <div className="inspector-tabs">
         <button className={tab === 'clip' ? 'active' : ''} onClick={() => setTab('clip')}>{tr('inspector.clip')}</button>
-        <button className={tab === 'project' ? 'active' : ''} onClick={() => setTab('project')}>{tr('inspector.project')}</button>
+        <button className={tab === 'project' ? 'active' : ''} onClick={() => setTab('project')} title={tx('画布管理：分辨率、帧率、多画面拼接')}>{tx('画布')}</button>
         <button className={tab === 'audio' ? 'active' : ''} onClick={() => setTab('audio')}>{tr('inspector.audio')}</button>
         <button className={tab === 'markers' ? 'active' : ''} onClick={() => setTab('markers')}>{tr('inspector.markers')}</button>
         <button className={tab === 'effects' ? 'active' : ''} onClick={() => setTab('effects')}>{tr('inspector.effects')}</button>
+        <button className={tab === 'key' ? 'active' : ''} onClick={() => setTab('key')} title={tx('超级键：绿幕/蓝幕色键抠像')}>{tx('抠像')}</button>
       </div>
       {tab === 'effects' && <EffectsPanel />}
+      {tab === 'key' && <ChromaKeyPanel />}
       {tab === 'project' && (
         <>
       <section>
-        <h2 className="section-head">
-          <span>{tx('素材')}</span>
-          <div className="panel-head-actions">
-            {project.sources.some((item) => !usedSourceIds.has(item.id)) && (
-              <button
-                className="mini-btn"
-                title={tx('移除所有没有片段引用的素材（不影响磁盘上的文件）')}
-                onClick={() => {
-                  const count = project.sources.filter((item) => !usedSourceIds.has(item.id)).length;
-                  if (window.confirm(`${tx('确定从媒体池移除')} ${count} ${tx('个未入轨素材？')}`)) cleanupUnusedSources();
-                }}
-              >
-                {tx('清理未入轨')}
-              </button>
-            )}
-            <div className="panel-import">
-              <button className="mini-btn" title={tx('导入素材')} onClick={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setSourceMenuPos({ left: rect.right - 200, top: rect.bottom + 4 });
-                setSourceMenu((v) => !v);
-              }}>+</button>
-              {sourceMenu && createPortal(
-                <div className="import-menu panel-import-menu" style={{ position: 'fixed', left: sourceMenuPos.left, right: 'auto', width: 220, top: sourceMenuPos.top, zIndex: 9999 }}>
-                  {[
-                    ['sequenceFolder', tx('序列帧文件夹…')],
-                    ['sequenceFiles', tx('批量图片…')],
-                    ['singleImage', tx('单张图片…')],
-                    ['video', tx('视频文件…')],
-                    ['audio', tx('音频文件…')],
-                    ['fbx', tx('FBX 骨骼动画…')],
-                    ['psd', tx('PSD 分层…')],
-                    ['csv', tx('导入律表 CSV…')],
-                    ['transcoder', tx('格式转换…')],
-                  ].map(([kind, label]) => (
-                    <button key={kind} onClick={() => { setSourceMenu(false); onImport?.(kind); }}>{label}</button>
-                  ))}
-                </div>, document.body)}
-            </div>
+        <h2 className="section-head"><span>{tx('素材库')}</span></h2>
+        <div className="library-entry" data-library-entry>
+          <div className="library-entry-info">
+            <b>{tx('素材库')}</b>
+            <span className="muted small">{project.sources.length} {tx('个素材')} · {unusedSourceCount} {tx('未入轨')}</span>
           </div>
-        </h2>
-        {project.sources.length === 0 && <p className="muted small">{tx('还没有素材。点素材库的“+”或直接拖入文件。')}</p>}
-        <div className="source-list">
-          {project.sources.map((item) => (
-            <div className="source-card" key={item.id}>
-              <div className="source-thumb">
-                {item.type === 'video' && item.thumbUrl ? <img src={item.thumbUrl} alt="" /> : item.type === 'images' ? 'SEQ' : 'VID'}
-              </div>
-              <div className="source-meta">
-                <div className="source-name" title={item.name}>{item.name}</div>
-                <div className="muted small">
-                  {item.type === 'images'
-                    ? `${item.assets.length} 张 · ${item.width}×${item.height}`
-                    : item.type === 'audio'
-                      ? `${item.duration.toFixed(1)}s · 音频${item.fromVideoSourceId ? '（已分离）' : ''}`
-                      : `${item.duration.toFixed(1)}s · ${item.width}×${item.height}`}
-                </div>
-                {item.type !== 'audio' && (
-                  <select
-                    className="source-align"
-                    value={item.alignment || 'automatic'}
-                    title={tx("该素材在底片上的对齐方式")}
-                    onChange={(event) => updateSourceAlign(item.id, event.target.value as AlignmentMode)}
-                  >
-                    {ALIGNMENTS.map((option) => <option key={option.value} value={option.value}>{tx(option.label)}</option>)}
-                  </select>
-                )}
-                {item.type === 'video' && (
-                  <div className="source-actions">
-                    {item.audioDetached ? (
-                      <span className="muted small">{tx("音频已分离")}</span>
-                    ) : (
-                      <button
-                        className="mini-btn"
-                        disabled={separating === item.id}
-                        onClick={() => void separateAudio(item)}
-                      >
-                        {tx(separating === item.id ? '分离中…' : '分离音频')}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className="source-buttons">
-                <button
-                  className="mini-btn"
-                  title={tx("自动找到空轨并加入，必要时新增轨道")}
-                  onClick={() => addClip(item.id)}
-                >
-                  +
-                </button>
-                <button
-                  className="mini-btn"
-                  disabled={usedSourceIds.has(item.id)}
-                  title={usedSourceIds.has(item.id) ? tx("该素材仍被片段引用，先从时间线移除片段再移除素材") : tx("从媒体池移除（不影响已导出的文件）")}
-                  onClick={() => removeSource(item.id)}
-                >
-                  ✕
-                </button>
-                {!usedSourceIds.has(item.id) && <span className="muted small">{tx("未入轨")}</span>}
-              </div>
-            </div>
-          ))}
+          <button className="mini-btn primary library-entry-open" onClick={() => onOpenLibrary?.()} title={tx('打开素材库：搜索、筛选、重命名、分离音频；双击或拖到时间线入轨')}>{tx('打开素材库')}（{project.sources.length}）</button>
+          <p className="muted small">{tx('素材管理与画布管理分开：素材库负责素材的导入、查找与中转；这里只管理画布。导入后先在“导入摆放”里选择作为层/序列与落点。')}</p>
         </div>
       </section>
 
@@ -890,7 +804,7 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
               min={0}
               max={100}
               value={Math.round(selected.opacity * 100)}
-              disabled={editorMode !== 'effects'} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
+              disabled={!canEditEffects(editorMode)} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
             />
             <b>{Math.round(selected.opacity * 100)}%</b>
           </div>
@@ -1008,7 +922,7 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
                 min={0}
                 max={100}
                 value={Math.round(selected.opacity * 100)}
-                disabled={editorMode !== 'effects'} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
+                disabled={!canEditEffects(editorMode)} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
               />
               <b>{Math.round(selected.opacity * 100)}%</b>
             </div>
@@ -1134,7 +1048,7 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
                 min={0}
                 max={100}
                 value={Math.round(selected.opacity * 100)}
-                disabled={editorMode !== 'effects'} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
+                disabled={!canEditEffects(editorMode)} onChange={(event) => setClipOpacity(selected.id, Number(event.target.value) / 100)}
               />
               <b>{Math.round(selected.opacity * 100)}%</b>
               <KeyControls
@@ -1160,7 +1074,7 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
               <input
                 type="number" min={1} max={1000} step={1}
                 value={Math.round(selected.transform.scale * 100)}
-                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { scale: Math.max(0.01, (Number(event.target.value) || 100) / 100) })}
+                disabled={!canEditEffects(editorMode)} onChange={(event) => setClipTransform(selected.id, { scale: Math.max(0.01, (Number(event.target.value) || 100) / 100) })}
               />
               <span className="muted">%</span>
               <KeyControls
@@ -1175,13 +1089,13 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
               <input
                 type="number" min={-200} max={200} step={1}
                 value={Math.round(selected.transform.x)}
-                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { x: Number(event.target.value) || 0 })}
+                disabled={!canEditEffects(editorMode)} onChange={(event) => setClipTransform(selected.id, { x: Number(event.target.value) || 0 })}
               />
               <span className="muted">X %</span>
               <input
                 type="number" min={-200} max={200} step={1}
                 value={Math.round(selected.transform.y)}
-                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { y: Number(event.target.value) || 0 })}
+                disabled={!canEditEffects(editorMode)} onChange={(event) => setClipTransform(selected.id, { y: Number(event.target.value) || 0 })}
               />
               <span className="muted">Y %</span>
               <KeyControls
@@ -1196,7 +1110,7 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
               <input
                 type="number" min={-3600} max={3600} step={1}
                 value={Math.round(selected.transform.rotation || 0)}
-                disabled={editorMode !== 'effects'} onChange={(event) => setClipTransform(selected.id, { rotation: Number(event.target.value) || 0 })}
+                disabled={!canEditEffects(editorMode)} onChange={(event) => setClipTransform(selected.id, { rotation: Number(event.target.value) || 0 })}
               />
               <span className="muted">°</span>
               <KeyControls
@@ -1205,6 +1119,27 @@ export default function Inspector({ width, onNotify, effectsRequest, onImport, m
                 onKey={() => toggleKeyframe(selected.id, currentFrame, ['rotation'])}
                 onEase={(easing) => currentKeyframe && updateKeyframe(selected.id, currentKeyframe.id, { easing })}
               />
+            </div>
+            <div className="field-row clip-mirror-row">
+              <span>{tx('镜像')}</span>
+              <div className="mirror-inline" role="group" aria-label={tx('画面镜像')}>
+                <button
+                  type="button"
+                  className={`mini-btn${selected.transform.flipX ? ' active' : ''}`}
+                  aria-pressed={!!selected.transform.flipX}
+                  disabled={!canEditEffects(editorMode)}
+                  title={tx('水平镜像：左右翻转当前片段，围绕画面中心；可叠加预设与旋转，单独撤销')}
+                  onClick={() => toggleClipMirror(selected.id, 'x')}
+                >{tx('水平镜像')}</button>
+                <button
+                  type="button"
+                  className={`mini-btn${selected.transform.flipY ? ' active' : ''}`}
+                  aria-pressed={!!selected.transform.flipY}
+                  disabled={!canEditEffects(editorMode)}
+                  title={tx('垂直镜像：上下翻转当前片段，围绕画面中心；可叠加预设与旋转，单独撤销')}
+                  onClick={() => toggleClipMirror(selected.id, 'y')}
+                >{tx('垂直镜像')}</button>
+              </div>
             </div>
             <div className="field-row">
               <span>{tr('inspector.blend')}</span>

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { EffectPreset } from '../types';
-import { EFFECT_PRESETS } from '../lib/effects';
+import { EFFECT_PRESETS, mirrorKey, type MirrorAxis } from '../lib/effects';
+import { canEditEffects } from '../lib/modePermissions';
 import { useT, translatePhrase } from '../lib/i18n';
 import { useEditorStore } from '../store/editorStore';
 
@@ -20,6 +21,22 @@ const TRANSITIONS: { id: TransitionPreset; label: string }[] = [
   { id: 'wipeLeft', label: '划像' }, { id: 'white', label: '白场' },
 ];
 
+function MirrorIcon({ axis }: { axis: MirrorAxis }) {
+  return axis === 'x' ? (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M8 1.5v13" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" opacity=".5" fill="none" />
+      <path d="M6.2 3.8 1.8 8l4.4 4.2V3.8Z" fill="currentColor" opacity=".45" />
+      <path d="M9.8 3.8 14.2 8l-4.4 4.2V3.8Z" fill="currentColor" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M1.5 8h13" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" opacity=".5" fill="none" />
+      <path d="M3.8 6.2 8 1.8l4.2 4.4H3.8Z" fill="currentColor" opacity=".45" />
+      <path d="M3.8 9.8 8 14.2l4.2-4.4H3.8Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 export default function EffectsPanel() {
   useT();
   const tx = translatePhrase;
@@ -30,6 +47,9 @@ export default function EffectsPanel() {
   const applyTrackEffect = useEditorStore((s) => s.applyTrackEffect);
   const applyTrackAudioFade = useEditorStore((s) => s.applyTrackAudioFade);
   const setClipFade = useEditorStore((s) => s.setClipFade);
+  const toggleClipMirror = useEditorStore((s) => s.toggleClipMirror);
+  const toggleTrackMirror = useEditorStore((s) => s.toggleTrackMirror);
+  const editorMode = useEditorStore((s) => s.editorMode);
   const selected = project.tracks
     .flatMap((track) => track.clips.map((clip) => ({ clip, track })))
     .find((item) => item.clip.id === selectedClipId);
@@ -39,9 +59,34 @@ export default function EffectsPanel() {
   const [active, setActive] = useState<string>('');
   const [notice, setNotice] = useState('');
   const [targetMode, setTargetMode] = useState<'auto' | 'clip' | 'track'>('auto');
+  // 切换片段/轨道/目标时清掉上一次操作的提示，避免在音频轨上还显示“整轨关闭水平镜像”等旧文案。
+  useEffect(() => { setNotice(''); }, [selectedClipId, selectedTrackId, targetMode]);
   const autoTrack = !!selectedTrack && (!selected || selected.track.id !== selectedTrack.id);
   const useTrack = targetMode === 'track' || (targetMode === 'auto' && autoTrack);
   const canApply = category === 'transition' ? false : useTrack ? !!selectedTrack : !!selected;
+  // 镜像按当前“效果目标”（自动/片段/整轨）求值；音频片段与音频轨没有画面可镜像。
+  const visualClips = useTrack
+    ? (selectedTrack ? selectedTrack.clips.filter((clip) => clip.type !== 'audio') : [])
+    : (selected && selected.clip.type !== 'audio' ? [selected.clip] : []);
+  const canMirror = category === 'visual' && visualClips.length > 0 && canEditEffects(editorMode);
+  const mirrorOn = (axis: MirrorAxis) => visualClips.length > 0 && visualClips.every((clip) => !!clip.transform?.[mirrorKey(axis)]);
+  const mirrorX = mirrorOn('x');
+  const mirrorY = mirrorOn('y');
+
+  const toggleMirror = (axis: MirrorAxis) => {
+    if (!canMirror) { setNotice(tx('先选择带画面的片段或轨道')); return; }
+    const nextOn = !mirrorOn(axis);
+    const label = `${useTrack ? '整轨' : '片段'}${nextOn ? '开启' : '关闭'}${axis === 'x' ? '水平' : '垂直'}镜像`;
+    if (useTrack) {
+      if (!selectedTrack) return;
+      toggleTrackMirror(selectedTrack.id, axis);
+    } else if (selected) {
+      toggleClipMirror(selected.clip.id, axis);
+    } else {
+      return;
+    }
+    setNotice(tx(label));
+  };
 
   const apply = (id: string) => {
     if (useTrack) {
@@ -112,6 +157,37 @@ export default function EffectsPanel() {
         {!useTrack && selected && <span className="muted small">{selected.track.name} · {selected.clip.duration} {tx('帧')}</span>}
         <span className="effects-target-hint muted small">{useTrack ? tx('整轨 · 一次撤销') : tx('仅当前片段')}</span>
       </div>
+      {category === 'visual' && (
+        <div className="effects-mirror" role="group" aria-label={tx('画面镜像')}>
+          <div className="effects-mirror-head">
+            <span>{tx('画面镜像')}</span>
+            <span className="muted small">{tx('单击切换 · 不随预设重置')}</span>
+          </div>
+          <div className="effects-mirror-btns">
+            {(['x', 'y'] as const).map((axis) => {
+              const on = axis === 'x' ? mirrorX : mirrorY;
+              return (
+                <button
+                  key={axis}
+                  type="button"
+                  data-mirror={axis}
+                  aria-pressed={on}
+                  className={`mirror-btn${on ? ' active' : ''}`}
+                  disabled={!canMirror}
+                  title={tx(axis === 'x'
+                    ? '水平镜像：左右翻转当前目标，围绕画面中心；与预设、旋转、裁剪叠加生效'
+                    : '垂直镜像：上下翻转当前目标，围绕画面中心；与预设、旋转、裁剪叠加生效')}
+                  onClick={() => toggleMirror(axis)}
+                >
+                  <MirrorIcon axis={axis} />
+                  <span>{tx(axis === 'x' ? '水平镜像' : '垂直镜像')}</span>
+                  <em>{on ? tx('开') : tx('关')}</em>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="effects-grid">
         {category === 'visual' && EFFECT_PRESETS.filter((item) => item.id !== 'none').map((item) => (
           <button key={item.id} draggable data-effect={item.id} className={`effect-card${active === item.id ? ' active' : ''}`}
@@ -137,7 +213,7 @@ export default function EffectsPanel() {
         <label className="effects-strength">{tx('强度')} <input type="range" min={10} max={100} value={strength} onChange={(e) => setStrength(Number(e.target.value))} /> <span>{strength}%</span></label>
       )}
       <div className="effects-panel-foot">
-        <span className="muted small">{notice || tx('双击卡片应用；也可拖到时间线片段上')}</span>
+        <span className="muted small" title={notice || tx('双击预设应用；镜像单击切换；也能拖到片段')}>{notice || tx('双击预设应用；镜像单击切换；也能拖到片段')}</span>
         <button className="primary-btn" disabled={!canApply || !active} onClick={() => apply(active)}>{useTrack ? tx('应用到整轨') : tx('应用到片段')}</button>
       </div>
     </div>

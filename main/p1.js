@@ -13,6 +13,7 @@ const proxy = require('./proxy');
 const cache = require('./cache');
 const settingsStore = require('./settings');
 const logger = require('./logger');
+const sequenceNaming = require('../shared/sequenceNaming');
 
 const SAFE_MODE = process.argv.includes('--safe-mode') || process.env.PT_SAFE_MODE === '1';
 const activeExports = new Map();
@@ -405,11 +406,62 @@ function wasSessionActive() {
   return sessionActive;
 }
 
+/**
+ * 序列帧导出的落盘计划（不写文件）：目标目录、命名、待写文件名、同名冲突。
+ *  - 默认 direct：直接写进用户选择的目录，不再自动套一层文件夹。
+ *  - subfolder：旧行为，PNG_/EXR_/TIFF_ + 工程名 + 时间戳。
+ *  - 命名：maya（素材名.0001.png）/ legacy（frame_000001.png）/ original（旧素材名，兼容旧版）；
+ *    未传 sequenceNaming 的旧调用保持旧命名（有 names → original，否则 legacy）。
+ */
+function resolveSequenceExportPlan(payload) {
+  const format = payload.format === 'exr' ? 'exr' : payload.format === 'tiff' ? 'tiff' : 'png';
+  const originalNames = Array.isArray(payload.names) ? payload.names.map((name) => String(name)) : [];
+  const count = Math.max(1, Math.floor(Number(payload.totalFrames) || 0) || originalNames.length || 1);
+  const naming = payload.sequenceNaming
+    ? sequenceNaming.normalizeSequenceNaming(payload.sequenceNaming)
+    : (originalNames.length ? 'original' : 'legacy');
+  const base = sequenceNaming.safeSequenceBase(payload.base || payload.name || '');
+  const names = sequenceNaming.buildSequenceFilenames({ mode: naming, base, originalNames, count, format });
+  const layout = payload.sequenceLayout === 'subfolder' ? 'subfolder' : 'direct';
+  const baseDir = path.resolve(String(payload.outputPath || ''));
+  const outDir = layout === 'subfolder'
+    ? path.join(baseDir, sequenceNaming.sequenceFolderName({ format, projectName: payload.name || 'sequence', stamp: payload.folderStamp ? String(payload.folderStamp) : timestamp() }))
+    : baseDir;
+  const conflicts = names.filter((name) => fs.existsSync(path.join(outDir, name)));
+  return { format, naming, layout, base, names, count, outDir, conflicts, writeCsv: payload.sequenceCsv === true };
+}
+
+/** 导出前预检：返回将写入的目录、文件名、同名冲突；不创建目录、不写文件。 */
+function previewSequenceExport(payload) {
+  const plan = resolveSequenceExportPlan(payload || {});
+  return {
+    outDir: plan.outDir,
+    layout: plan.layout,
+    naming: plan.naming,
+    count: plan.count,
+    first: plan.names[0] || '',
+    last: plan.names[plan.names.length - 1] || '',
+    conflictCount: plan.conflicts.length,
+    conflicts: plan.conflicts.slice(0, 20),
+    csv: plan.writeCsv,
+    csvName: plan.writeCsv ? 'frame_map.csv' : '',
+  };
+}
+
 function beginFrameExport(payload) {
   const id = crypto.randomUUID();
   const sequence = payload.format === 'png' || payload.format === 'exr' || payload.format === 'tiff';
   const format = sequence ? payload.format : payload.format === 'mp4' ? 'mp4' : payload.format === 'dnxhr' ? 'dnxhr' : 'mov';
   const outputPath = assertWritableTarget(payload.outputPath, sequence);
+  let plan = null;
+  if (sequence) {
+    plan = resolveSequenceExportPlan({ ...payload, outputPath });
+    if (plan.conflicts.length) {
+      const error = new Error('目标目录已存在 ' + plan.conflicts.length + ' 个同名序列帧（例如 ' + plan.conflicts[0] + '）。为避免覆盖已取消，请更换目录、命名方式或改用“新建子文件夹”。');
+      error.code = 'SEQUENCE_CONFLICT';
+      throw error;
+    }
+  }
   const dir = cache.ensure(path.join('p1-export', id));
   const framesDir = path.join(dir, 'frames');
   fs.rmSync(framesDir, { recursive: true, force: true });
@@ -418,6 +470,10 @@ function beginFrameExport(payload) {
     jobId: id,
     format,
     outputPath,
+    sequenceNaming: plan ? plan.naming : undefined,
+    sequenceLayout: plan ? plan.layout : undefined,
+    sequenceOutDir: plan ? plan.outDir : undefined,
+    sequenceCsv: plan ? plan.writeCsv : undefined,
     width: Number(payload.width) || 1920,
     height: Number(payload.height) || 1080,
     fps: payload.fps || '24',
@@ -448,6 +504,12 @@ function beginFrameExport(payload) {
     format,
     outputPath,
     name: safeName(payload.name),
+    sequenceNaming: plan ? plan.naming : null,
+    sequenceLayout: plan ? plan.layout : null,
+    sequenceOutDir: plan ? plan.outDir : null,
+    sequenceNames: plan ? plan.names : null,
+    sequenceCsv: plan ? plan.writeCsv : false,
+    sequenceBase: plan ? plan.base : null,
     startedAt: Date.now(),
   });
   return { jobId: id };
@@ -651,7 +713,7 @@ async function finishFrameExport(jobId, count) {
     if (job.format === 'exr' || job.format === 'tiff') {
       const label = job.format === 'exr' ? 'EXR' : 'TIFF';
       const ext = job.format === 'exr' ? 'exr' : 'tif';
-      const outDir = path.join(job.outputPath, label + '_' + job.name + '_' + timestamp());
+      const outDir = job.sequenceOutDir || job.outputPath;
       const converted = path.join(job.outputPath, '.p12-tmp-' + job.id);
       fs.mkdirSync(converted, { recursive: true });
       fs.mkdirSync(outDir, { recursive: true });
@@ -660,34 +722,28 @@ async function finishFrameExport(jobId, count) {
       const codec = job.format === 'exr' ? 'exr' : 'tiff';
       const pixFmt = job.format === 'exr' ? 'gbrpf32le' : 'rgb48le';
       await ffmpeg.run(['-framerate', String(job.fpsValue || 24), '-i', inputPattern, '-frames:v', String(frames.length), '-c:v', codec, '-pix_fmt', pixFmt, outputPattern]);
-      const manifest = ['输出文件,时间线帧'];
-      for (let i = 0; i < frames.length; i++) {
-        const base = job.names && job.names[i] ? safeName(job.names[i]) : 'frame_' + String(i + 1).padStart(6, '0');
-        let to = base + '.' + ext;
-        let suffix = 1;
-        while (fs.existsSync(path.join(outDir, to))) to = base + '_' + String(++suffix).padStart(3, '0') + '.' + ext;
-        fs.copyFileSync(path.join(converted, 'out_' + String(i + 1).padStart(6, '0') + '.' + ext), path.join(outDir, to));
-        manifest.push(to + ',' + (i + 1));
+      try {
+        const names = Array.isArray(job.sequenceNames) ? job.sequenceNames : [];
+        if (names.length !== frames.length) throw new Error('导出命名计划与帧数不一致：期望 ' + frames.length + ' 个文件名，实际 ' + names.length + ' 个');
+        for (let i = 0; i < frames.length; i++) {
+          const from = path.join(converted, 'out_' + String(i + 1).padStart(6, '0') + '.' + ext);
+          fs.copyFileSync(from, path.join(outDir, names[i]));
+        }
+        if (job.sequenceCsv) fs.writeFileSync(path.join(outDir, 'frame_map.csv'), sequenceNaming.buildSequenceManifest(names), 'utf8');
+      } finally {
+        try { fs.rmSync(converted, { recursive: true, force: true }); } catch {}
       }
-      fs.writeFileSync(path.join(outDir, 'frame_map.csv'), '\ufeff' + manifest.join('\r\n') + '\r\n', 'utf8');
-      try { fs.rmSync(converted, { recursive: true, force: true }); } catch {}
-      return { outputPath: outDir, frames: frames.length, expected: total };
+      return { outputPath: outDir, frames: frames.length, expected: total, naming: job.sequenceNaming, layout: job.sequenceLayout, csvWritten: !!job.sequenceCsv };
     }
-    const outDir = path.join(job.outputPath, 'PNG_' + job.name + '_' + timestamp());
+    const outDir = job.sequenceOutDir || job.outputPath;
     fs.mkdirSync(outDir, { recursive: true });
-    const manifest = ['输出文件,时间线帧'];
+    const names = Array.isArray(job.sequenceNames) ? job.sequenceNames : [];
+    if (names.length !== frames.length) throw new Error('导出命名计划与帧数不一致：期望 ' + frames.length + ' 个文件名，实际 ' + names.length + ' 个');
     for (let i = 0; i < frames.length; i++) {
-      const base = job.names && job.names[i] ? safeName(job.names[i]) : 'frame_' + String(i + 1).padStart(6, '0');
-      let to = base + '.png';
-      let suffix = 1;
-      while (fs.existsSync(path.join(outDir, to))) {
-        to = base + '_' + String(++suffix).padStart(3, '0') + '.png';
-      }
-      fs.copyFileSync(path.join(job.framesDir, frames[i]), path.join(outDir, to));
-      manifest.push(to + ',' + (i + 1));
+      fs.copyFileSync(path.join(job.framesDir, frames[i]), path.join(outDir, names[i]));
     }
-    fs.writeFileSync(path.join(outDir, 'frame_map.csv'), '\ufeff' + manifest.join('\r\n') + '\r\n', 'utf8');
-    return { outputPath: outDir, frames: frames.length, expected: total };
+    if (job.sequenceCsv) fs.writeFileSync(path.join(outDir, 'frame_map.csv'), sequenceNaming.buildSequenceManifest(names), 'utf8');
+    return { outputPath: outDir, frames: frames.length, expected: total, naming: job.sequenceNaming, layout: job.sequenceLayout, csvWritten: !!job.sequenceCsv };
   } finally {
     activeExports.delete(jobId);
     try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
@@ -1000,6 +1056,7 @@ module.exports = {
   clearSession,
   wasSessionActive,
   beginFrameExport,
+  previewSequenceExport,
   beginStreamExport,
   directVideoExport,
   writeStreamFrame,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Project, ReviewComposite, ReviewCompositeCell } from '../types';
 import { useEditorStore } from '../store/editorStore';
 import { useT } from '../lib/i18n';
+import MaterialLibrary from './MaterialLibrary';
 
 export type QueueItem = {
   id: string;
@@ -48,15 +49,23 @@ export function timelineOrder(items: QueueItem[]): QueueItem[] {
   return [...items].sort((a, b) => a.start - b.start || a.trackIndex - b.trackIndex);
 }
 
-type Props = { onClose: () => void };
+type Props = {
+  onClose: () => void;
+  initialTab?: 'library' | 'queue';
+  onImport?: (kind: string) => void;
+  onNotify?: (text: string, type?: 'ok' | 'error') => void;
+};
 
-export default function QueueDialog({ onClose }: Props) {
+export default function QueueDialog({ onClose, initialTab = 'queue', onImport, onNotify }: Props) {
   const t = useT();
+  const [tab, setTab] = useState<'library' | 'queue'>(initialTab);
   const project = useEditorStore((state) => state.project);
   const setReviewSequence = useEditorStore((state) => state.setReviewSequence);
   const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
   const setCurrentFrame = useEditorStore((state) => state.setCurrentFrame);
   const setPlaying = useEditorStore((state) => state.setPlaying);
+  const setPlayDirection = useEditorStore((state) => state.setPlayDirection);
+  const setPlaybackRate = useEditorStore((state) => state.setPlaybackRate);
 
   const allItems = useMemo(() => collectQueueItems(project), [project]);
   const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
@@ -175,6 +184,9 @@ export default function QueueDialog({ onClose }: Props) {
   const play = () => {
     const first = ordered[0];
     if (!first) return;
+    // 从审片队列进入播放时统一正放 1×：否则上一次倒放 / 加速的状态会让首段开播即停或越播越快。
+    setPlaybackRate(1);
+    setPlayDirection('forward');
     setCurrentFrame(first.start);
     setPlaying(true);
     onClose();
@@ -184,11 +196,30 @@ export default function QueueDialog({ onClose }: Props) {
 
   return (
     <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="modal queue-modal" role="dialog" aria-label={t('审片序列')}>
+      <div className="modal queue-modal" role="dialog" aria-label={t('素材库与待播')}>
         <header className="modal-header">
-          <span>{t('审片序列')}</span>
+          <span>{t('素材库与待播')}</span>
+          <div className="queue-tabs" role="tablist" aria-label={t('素材库与待播')}>
+            <button type="button" role="tab" aria-selected={tab === 'library'} className={tab === 'library' ? 'active' : ''} onClick={() => setTab('library')}>{t('素材库')}</button>
+            <button type="button" role="tab" aria-selected={tab === 'queue'} className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>{t('待播序列')}</button>
+          </div>
+          <span className="spacer" />
           <button className="mini-btn" onClick={onClose} title={t('关闭')}>×</button>
         </header>
+        {tab === 'library' ? (
+          <>
+            <div className="modal-body queue-body library-body">
+              <MaterialLibrary onImport={onImport} onNotify={onNotify} draggable />
+            </div>
+            <footer className="modal-footer queue-footer">
+              <span className="muted small">{t('素材库只是暂存与中转：双击或拖到时间线才会入轨；“待播序列”决定审片顺序。')}</span>
+              <span className="spacer" />
+              <button className="ghost-btn" onClick={() => setTab('queue')}>{t('查看待播序列')}</button>
+              <button className="ghost-btn" onClick={onClose}>{t('关闭')}</button>
+            </footer>
+          </>
+        ) : (
+        <>
         <div className="modal-body queue-body">
           <p className="queue-hint">
             {t('审片序列决定成片顺序：按下面的顺序逐段播放，不改动时间线；清空后按时间线播放。')}
@@ -339,6 +370,8 @@ export default function QueueDialog({ onClose }: Props) {
           <button className="ghost-btn" onClick={onClose}>{t('关闭')}</button>
           <button className="primary-btn" onClick={play} disabled={!ordered.length}>{t('从第一段播放')}</button>
         </footer>
+        </>
+        )}
       </div>
     </div>
   );

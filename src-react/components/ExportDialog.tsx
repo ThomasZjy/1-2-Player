@@ -3,7 +3,7 @@ import type { AppSettings, Project } from '../types';
 import { Compositor } from '../lib/compositor';
 import { cropSize, timelineDuration } from '../lib/timeline';
 import { buildReviewPlan } from '../lib/reviewSequence';
-import { exportTimeline } from '../lib/exporter';
+import { exportTimeline, pngFrameNames, reviewSequenceExportBase, sequenceExportBase } from '../lib/exporter';
 import type { ExportValidation } from '../lib/exporter';
 import { translatePhrase, useT } from '../lib/i18n';
 import { useEditorStore } from '../store/editorStore';
@@ -13,6 +13,37 @@ interface Props {
   project: Project;
   compositor: Compositor;
   onClose: () => void;
+}
+
+interface SequencePreview {
+  key: string;
+  outDir: string;
+  layout: string;
+  naming: string;
+  count: number;
+  first: string;
+  last: string;
+  conflictCount: number;
+  conflicts: string[];
+  csv: boolean;
+  csvName: string;
+}
+
+/** 导出面板的时间戳（本地时间 YYYYMMDD_HHMMSS），与主进程旧格式一致；用于“新建子文件夹”的预检/导出同目录。 */
+function formatExportStamp(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return String(d.getFullYear()) + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+}
+
+/** 一次导出成功后换到下一秒的时间戳，下一次“新建子文件夹”导出不会撞上刚写出的文件。 */
+function nextExportStamp(previous: string): string {
+  let at = Date.now();
+  for (let i = 0; i < 8; i++) {
+    const stamp = formatExportStamp(new Date(at));
+    if (stamp !== previous) return stamp;
+    at += 1000;
+  }
+  return formatExportStamp(new Date(at));
 }
 
 export default function ExportDialog({ project, compositor, onClose }: Props) {
@@ -45,14 +76,47 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const [detailedLog, setDetailedLog] = useState('');
   const [logPath, setLogPath] = useState('');
   const [showLog, setShowLog] = useState(false);
-  const [settings, setSettings] = useState<AppSettings | null>(null);
   const [crf, setCrf] = useState(18);
   const [preset, setPreset] = useState('medium');
   const [nvenc, setNvenc] = useState<boolean | null>(null);
   const [pipeline, setPipeline] = useState<'auto' | 'webcodecs' | 'jpeg'>('auto');
+  const [seqNaming, setSeqNaming] = useState<'maya' | 'legacy' | 'original'>('maya');
+  const [sequenceLayout, setSequenceLayout] = useState<'direct' | 'subfolder'>('direct');
+  const [sequenceCsv, setSequenceCsv] = useState(false);
+  const [seqStamp, setSeqStamp] = useState(() => formatExportStamp(new Date()));
+  const [seqPreview, setSeqPreview] = useState<SequencePreview | null>(null);
+  const [seqPreviewError, setSeqPreviewError] = useState('');
   const cancelRef = useRef({ cancelled: false });
   const crop = useMemo(() => cropSize(project), [project]);
   const movName = project.name.replace(/[\\/:*?"<>|]/g, '_') + (format === 'mp4' ? '.mp4' : format === 'dnxhr' ? '.mxf' : '.mov');
+  const sequenceFormat = format === 'png' || format === 'exr' || format === 'tiff';
+  const seqFrom = Math.max(0, Math.min(total - 1, Math.round(start) - 1));
+  const seqTo = Math.max(seqFrom + 1, Math.min(total, Math.round(end)));
+  const seqCount = reviewTotal > 0 ? reviewTotal : Math.max(1, seqTo - seqFrom);
+  // 预检请求与真正导出走同一套命名/布局逻辑（主进程 resolveSequenceExportPlan），确保“预览=导出”。
+  const seqRequest = useMemo(() => {
+    if (!sequenceFormat) return null;
+    const payload: Record<string, unknown> = {
+      format,
+      outputPath,
+      name: project.name,
+      totalFrames: seqCount,
+      sequenceNaming: seqNaming,
+      sequenceLayout,
+      sequenceCsv,
+      folderStamp: seqStamp,
+    };
+    if (reviewTotal > 0) {
+      payload.base = reviewSequenceExportBase(project);
+    } else {
+      payload.base = sequenceExportBase(project, seqFrom);
+      if (seqNaming === 'original') payload.names = pngFrameNames(project, seqFrom, seqTo);
+    }
+    return payload;
+  }, [sequenceFormat, format, outputPath, project, seqCount, reviewTotal, seqNaming, sequenceLayout, sequenceCsv, seqStamp, seqFrom, seqTo]);
+  const seqKey = seqRequest ? JSON.stringify(seqRequest) : '';
+  const currentPreview = sequenceFormat && seqPreview && seqPreview.key === seqKey ? seqPreview : null;
+  const seqConflict = !!currentPreview && currentPreview.conflictCount > 0;
 
   useEffect(() => {
     let active = true;
@@ -73,7 +137,6 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
 
   useEffect(() => {
     window.api?.getSettings().then((loaded) => {
-      setSettings(loaded as AppSettings);
       if (loaded.export.codec === 'prores') setFormat('prores');
       if (loaded.export.proresProfile) setProresProfile(loaded.export.proresProfile);
       if (loaded.export.burnIn === 'frame' || loaded.export.burnIn === 'timecode') setBurnIn(loaded.export.burnIn);
@@ -84,6 +147,9 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
       setCrf(typeof loaded.export.movCrf === 'number' ? loaded.export.movCrf : 18);
       setPreset(loaded.export.movPreset || 'medium');
       setPipeline(loaded.export.pipeline === 'webcodecs' || loaded.export.pipeline === 'jpeg' ? loaded.export.pipeline : 'auto');
+      setSeqNaming(loaded.export.pngNaming === 'legacy' || loaded.export.pngNaming === 'original' ? loaded.export.pngNaming : 'maya');
+      setSequenceLayout(loaded.export.sequenceLayout === 'subfolder' ? 'subfolder' : 'direct');
+      setSequenceCsv(loaded.export.sequenceCsv === true);
       compositor.setMemoryLimitMB((loaded as AppSettings).performance.memoryCacheMB);
       compositor.setBackground((loaded as AppSettings).export.background);
     }).catch(() => undefined);
@@ -92,6 +158,25 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
       setNvenc(typeof info?.nvenc === 'boolean' ? info.nvenc : !!caps?.h264_nvenc);
     }).catch(() => setNvenc(false));
   }, [compositor]);
+
+  // 输出目录/范围/命名变化后即时预检：给出真实写入目录、首末文件名与同名冲突（不创建任何文件）。
+  useEffect(() => {
+    if (!seqRequest || !seqKey || !outputPath.trim()) {
+      setSeqPreview(null);
+      setSeqPreviewError('');
+      return;
+    }
+    let active = true;
+    setSeqPreviewError('');
+    window.api?.p1.previewSequenceExport(seqRequest).then((preview) => {
+      if (active) setSeqPreview({ ...preview, key: seqKey });
+    }).catch((err) => {
+      if (!active) return;
+      setSeqPreview(null);
+      setSeqPreviewError(err instanceof Error ? err.message : String(err));
+    });
+    return () => { active = false; };
+  }, [seqRequest, seqKey, outputPath]);
 
   // 导出面板的质量选项与设置面板共用 settings.export.movCrf / movPreset（立即写盘，下次打开仍生效）。
   const saveQuality = (next: { crf?: number; preset?: string; pipeline?: 'auto' | 'webcodecs' | 'jpeg' }) => {
@@ -102,8 +187,12 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
     void window.api?.updateSettings({ export: patch }).catch(() => undefined);
   };
 
+  const saveSequenceOption = (patch: { pngNaming?: string; sequenceLayout?: string; sequenceCsv?: boolean }) => {
+    void window.api?.updateSettings({ export: patch }).catch(() => undefined);
+  };
+
   const choosePath = async () => {
-    if (format !== 'png') {
+    if (!sequenceFormat) {
       const selected = await window.api?.chooseMovPath(movName);
       if (selected) setOutputPath(selected);
     } else {
@@ -113,8 +202,12 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   };
 
   const startExport = async () => {
+    if (seqConflict && currentPreview) {
+      setError(`目标目录已有 ${currentPreview.conflictCount} 个同名序列帧（例如 ${currentPreview.conflicts[0]}）。请更换目录、命名方式，或改用“新建子文件夹”。`);
+      return;
+    }
     let target = outputPath;
-    if (!target && (format === 'png' || format === 'exr' || format === 'tiff')) {
+    if (!target && sequenceFormat) {
       target = (await window.api?.defaultPngDir()) || '';
       if (target) setOutputPath(target);
     }
@@ -147,7 +240,10 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
         includeAudio,
         includeAnnotations,
         pipeline,
-        pngNaming: settings?.export.pngNaming,
+        pngNaming: seqNaming,
+        sequenceLayout,
+        sequenceCsv,
+        sequenceFolderStamp: seqStamp,
         pngAlpha,
         pngDepth,
         pngColorSpace,
@@ -162,6 +258,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
       setProgress(100);
       setStatus('导出完成');
       setDonePath(result.outputPath);
+      setSeqStamp((previous) => nextExportStamp(previous));
       setValidation(result.validation || null);
       const log = await window.api?.getRecentLog().catch(() => null);
       if (log) {
@@ -241,6 +338,69 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                   <option value="linear">{tx('线性 sRGB（转换像素）')}</option>
                 </select>
                 <span className="muted small form-span">{tx('16 位由 8 位画布上采样；线性模式会逐通道转换并写入 gAMA 标记。')}</span>
+                <label>{tx('序列命名')}</label>
+                <div className="inline">
+                  <select
+                    data-seq-naming
+                    value={seqNaming}
+                    onChange={(event) => {
+                      const next = event.target.value === 'legacy' || event.target.value === 'original' ? event.target.value : 'maya';
+                      setSeqNaming(next);
+                      saveSequenceOption({ pngNaming: next });
+                    }}
+                  >
+                    <option value="maya">{tx('素材名.0001（Maya 兼容，默认）')}</option>
+                    <option value="legacy">{tx('frame_000001（旧版默认）')}</option>
+                    <option value="original">{tx('保留原图名（旧，不连续）')}</option>
+                  </select>
+                  <span className="muted small">{tx('Maya 只识别点号分隔的序列，例如 shot.0001.png。')}</span>
+                </div>
+                <label>{tx('输出位置')}</label>
+                <div className="inline">
+                  <select
+                    data-seq-layout
+                    value={sequenceLayout}
+                    onChange={(event) => {
+                      const next = event.target.value === 'subfolder' ? 'subfolder' : 'direct';
+                      setSequenceLayout(next);
+                      saveSequenceOption({ sequenceLayout: next });
+                    }}
+                  >
+                    <option value="direct">{tx('直接输出到所选目录（推荐）')}</option>
+                    <option value="subfolder">{tx('新建子文件夹（格式_工程名_时间戳）')}</option>
+                  </select>
+                </div>
+                <label>{tx('帧映射表')}</label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    data-seq-csv
+                    checked={sequenceCsv}
+                    onChange={(event) => {
+                      const next = event.target.checked;
+                      setSequenceCsv(next);
+                      saveSequenceOption({ sequenceCsv: next });
+                    }}
+                  />
+                  <span>{tx('同时生成 frame_map.csv（默认关闭）')}</span>
+                </label>
+                {currentPreview && (
+                  <span className={`muted small form-span${seqConflict ? ' seq-preview-conflict' : ''}`} data-seq-preview>
+                    {tx('将写入：')}<b>{currentPreview.outDir}</b>{` · ${currentPreview.count} 帧 · ${currentPreview.first} → ${currentPreview.last}`}
+                    {currentPreview.csv ? ` · ${tx('同时生成')} ${currentPreview.csvName || 'frame_map.csv'}` : ` · ${tx('不生成 CSV')}`}
+                  </span>
+                )}
+                {currentPreview && seqConflict && (
+                  <span className="error-line form-span" data-seq-conflict>
+                    {tx(`目标目录已有 ${currentPreview.conflictCount} 个同名文件（例如 ${currentPreview.conflicts[0]}）。请更换目录、命名方式，或改用“新建子文件夹”。`)}
+                  </span>
+                )}
+                {!currentPreview && seqPreviewError && (
+                  <span className="muted small form-span" data-seq-preview-error>{tx('无法预检目标目录：')}{seqPreviewError}</span>
+                )}
+                {!currentPreview && !seqPreviewError && outputPath.trim() !== '' && (
+                  <span className="muted small form-span">{tx('正在预检输出目录…')}</span>
+                )}
               </>
             )}
             {format !== 'png' && (
@@ -386,7 +546,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
           {donePath && (
             <div className="success-line">
               {tx("已导出：")}{donePath}
-              <button className="mini-btn" onClick={() => format !== 'png' ? window.api?.showItemInFolder(donePath) : window.api?.openPath(donePath)}>{tx("打开")}</button>
+              <button className="mini-btn" onClick={() => sequenceFormat ? window.api?.openPath(donePath) : window.api?.showItemInFolder(donePath)}>{tx("打开")}</button>
             </div>
           )}
           {validation && (
@@ -402,7 +562,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
         <footer className="modal-footer">
           {busy && <button className="mini-btn danger" onClick={cancel}>{tx('取消导出')}</button>}
           <button className="mini-btn" onClick={onClose}>{tx('关闭')}</button>
-          <button className="primary-btn" disabled={busy} onClick={() => void startExport()}>
+          <button className="primary-btn" disabled={busy || seqConflict} title={seqConflict ? tx('目标目录存在同名序列帧，请先处理冲突') : undefined} onClick={() => void startExport()}>
             {busy ? tx('导出中…') : tx('开始导出')}
           </button>
         </footer>

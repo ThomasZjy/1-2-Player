@@ -98,9 +98,26 @@ export interface ClipTransform {
   y: number;
   /** 顺时针旋转角度。 */
   rotation?: number;
+  /** 水平镜像：围绕画面中心左右翻转。独立于效果预设，缺省关闭。 */
+  flipX?: boolean;
+  /** 垂直镜像：围绕画面中心上下翻转。独立于效果预设，缺省关闭。 */
+  flipY?: boolean;
 }
 
 export type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
+
+/** 超级键（色键抠像）参数；独立于效果预设，随工程保存并可撤销。 */
+export interface ChromaKeySettings {
+  enabled: boolean;
+  /** 键色 #RRGGBB；绿幕默认 #00B140，蓝幕默认 #0047BB。 */
+  color: string;
+  /** 容差 0-100；越大越多相近色被键掉。 */
+  tolerance: number;
+  /** 柔边 0-100；键色边缘过渡带宽度。 */
+  softness: number;
+  /** 溢色抑制 0-100；保留像素按键色主通道回压。 */
+  spill: number;
+}
 
 export interface Keyframe {
   id: string;
@@ -115,6 +132,9 @@ export interface Keyframe {
 }
 
 export type EditorMode = 'review' | 'edit' | 'effects';
+
+/** 时间线刻度/标注提示的显示方式：纯帧数 / SMPTE 时间码 / 秒+帧（律表式，如 1s+12f）。 */
+export type TimeDisplay = 'frames' | 'timecode' | 'secondsFrames';
 export type EffectPreset = 'none' | 'fadeIn' | 'fadeOut' | 'fadeInOut' | 'popIn' | 'pushIn' | 'slideUp' | 'darken' | 'blur' | 'grayscale' | 'sepia';
 export type KeyframeProperty = 'opacity' | 'scale' | 'x' | 'y' | 'rotation';
 
@@ -185,6 +205,8 @@ interface ClipBase {
   effectPreset?: EffectPreset;
   effectStrength?: number;
   effectKeyframeIds?: string[];
+  /** 超级键/色键抠像；缺省关闭，旧工程无此字段。只作用于带画面的片段。 */
+  chromaKey?: ChromaKeySettings;
   /** 本段单独覆盖素材的对齐方式；空 = 跟随素材。 */
   alignment?: AlignmentMode;
 }
@@ -534,7 +556,12 @@ export interface AppSettings {
     /** 视频编码管线：auto=WebCodecs 可用即启用；webcodecs=强制；jpeg=经典逐帧。 */
     pipeline?: 'auto' | 'webcodecs' | 'jpeg';
     background: string;
-    pngNaming: 'numbered' | 'original' | string;
+    /** 序列帧默认命名：maya=素材名.0001.ext；legacy=frame_000001.ext；original=保留原图名。旧值 numbered 读取时迁移为 maya。 */
+    pngNaming: 'maya' | 'legacy' | 'original' | string;
+    /** 序列帧输出布局：direct=直接写入选定目录；subfolder=新建 格式_工程名_时间戳 子文件夹。 */
+    sequenceLayout?: 'direct' | 'subfolder' | string;
+    /** 序列帧导出是否同时生成 frame_map.csv（默认 false）。 */
+    sequenceCsv?: boolean;
     codec?: 'h264' | 'prores' | string;
     proresProfile?: 'proxy' | 'lt' | 'standard' | 'hq' | '4444' | string;
     burnIn?: 'none' | 'frame' | 'timecode' | string;
@@ -558,7 +585,7 @@ export interface AppSettings {
     timelineHeight?: number;
     scale?: number;
     theme?: 'orbit' | 'dark' | 'maya' | 'light';
-    timeDisplay?: 'frames' | 'timecode';
+    timeDisplay?: TimeDisplay;
     /** 界面预设（方案 4）：入门 / 标准 / 专业 / 自定义。 */
     preset?: 'basic' | 'standard' | 'pro' | 'custom';
     alwaysOnTop?: boolean;

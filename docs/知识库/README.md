@@ -6,12 +6,12 @@
 
 | 项目 | 内容 |
 |---|---|
-| 产品版本 | `v1.2.5` |
-| 构建日期 | 2026-12-01 |
+| 产品版本 | `v1.3.0`（开源反馈版） |
+| 构建日期 | 2026-12-17 |
 | 适用平台 | Windows 10 22H2+ / Windows 11 x64 |
-| 手册版本 | 20 章，43 页 |
-| 正式 PDF | [`1-2-Player-使用手册-1.2.5.pdf`](1-2-Player-使用手册-1.2.5.pdf) |
-| 可打印 HTML | [`1-2-Player-使用手册-1.2.5.html`](1-2-Player-使用手册-1.2.5.html) |
+| 手册版本 | 21 章，58 页 |
+| 正式 PDF | [`1-2-Player-使用手册-1.3.0.pdf`](1-2-Player-使用手册-1.3.0.pdf) |
+| 可打印 HTML | [`1-2-Player-使用手册-1.3.0.html`](1-2-Player-使用手册-1.3.0.html) |
 | 截图目录 | [`assets/`](assets/) |
 
 ## 文件说明
@@ -21,15 +21,15 @@
 | `manual-head.html` | 封面、目录、第 1–3 章 |
 | `manual-body1.html` | 第 4–7 章 |
 | `manual-body2.html` | 第 8–11 章 |
-| `manual-tail.html` | 第 12–20 章 |
+| `manual-tail.html` | 第 12–21 章（第 21 章为 v1.3.0 开源反馈版新增与变更） |
 | `manual.css` | 手册排版、封面、表格、打印样式 |
-| `1-2-Player-使用手册-1.2.5.html` | 由上面四段拼接出的完整可打印 HTML，**不要直接改这个文件** |
-| `1-2-Player-使用手册-1.2.5.pdf` | 由完整 HTML 打印出的正式 PDF |
-| `assets/01-main-ui.png` … `12-transcoder.png` | 手册插图；当前 18 张（含 1.2.5 新增截图） |
+| `1-2-Player-使用手册-1.3.0.html` | 由上面四段拼接出的完整可打印 HTML，**不要直接改这个文件** |
+| `1-2-Player-使用手册-1.3.0.pdf` | 由完整 HTML 打印出的正式 PDF（58 页） |
+| `assets/` | 手册插图；1.3.0 新增 `13-edit-v130.png` … `26-ruler-v130.png` 等 14 张当前界面截图，同时保留旧版基线截图供前 20 章使用 |
 
 ## 历史手册
 
-旧版 `1.2.4-beta.48` 的 HTML/PDF 已归档在 [`archive/`](archive/)，仅用于追溯，不再随当前版本维护。
+旧版 `1.2.5` 与 `1.2.4-beta.48` 的 HTML/PDF 已归档在 [`archive/`](archive/)，仅用于追溯，不再随当前版本维护。
 
 ## 手册目录
 
@@ -53,6 +53,7 @@
 18. Maya 双向同步
 19. 快捷键总表
 20. 缓存、故障与限制
+21. v1.3.0 开源反馈版新增与变更
 
 ## 重新生成 HTML / PDF
 
@@ -61,7 +62,7 @@
 ```bash
 cd docs/知识库
 cat manual-head.html manual-body1.html manual-body2.html manual-tail.html \
-  > "1-2-Player-使用手册-1.2.5.html"
+  > "1-2-Player-使用手册-1.3.0.html"
 ```
 
 用 Edge/Chromium 打印为 PDF（`<Edge>` 替换为本机 Edge 路径）：
@@ -69,13 +70,13 @@ cat manual-head.html manual-body1.html manual-body2.html manual-tail.html \
 ```bash
 "<Edge>" --headless=new --disable-gpu --no-pdf-header-footer \
   --run-all-compositor-stages-before-draw --virtual-time-budget=20000 \
-  --print-to-pdf="1-2-Player-使用手册-1.2.5.pdf" \
-  "file:///<repo>/docs/知识库/1-2-Player-使用手册-1.2.5.html"
+  --print-to-pdf="1-2-Player-使用手册-1.3.0.pdf" \
+  "file:///<repo>/docs/知识库/1-2-Player-使用手册-1.3.0.html"
 ```
 
 生成后至少检查：
 
-- PDF 能打开，页数约 43 页；
+- PDF 能打开，页数约 58 页；
 - 封面标题为“使用手册”，版本号与产品版本一致；
 - 每章首屏、表格、截图没有被截断；
 - 图片路径全部为 `assets/...`，没有本机绝对路径；

@@ -14,3 +14,12 @@ release/*
 
 testdata/bench-*.mp4
 testdata/review/
+# 本地设计稿/录屏源素材与系统残留（2026-12-17 发布整理；不删除本地文件，仅不入库）
+design/
+docs/发布视频/
+%SystemDrive%/
+CON
+.backup-*/
+.tmp-scan/
+tmp/
+NVIDIA Corporation/

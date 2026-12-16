@@ -22,6 +22,28 @@ export const EFFECT_PRESETS: EffectPresetDef[] = [
 
 export const DEFAULT_TRANSFORM: ClipTransform = { scale: 1, x: 0, y: 0, rotation: 0 };
 
+export type MirrorAxis = 'x' | 'y';
+
+export function mirrorKey(axis: MirrorAxis): 'flipX' | 'flipY' {
+  return axis === 'x' ? 'flipX' : 'flipY';
+}
+
+/** 只取镜像开关；旧工程没有这两个字段时返回空对象。 */
+export function mirrorFlags(transform: ClipTransform | undefined): Pick<ClipTransform, 'flipX' | 'flipY'> {
+  const flags: Pick<ClipTransform, 'flipX' | 'flipY'> = {};
+  if (transform?.flipX) flags.flipX = true;
+  if (transform?.flipY) flags.flipY = true;
+  return flags;
+}
+
+/** 保留缩放/位置/旋转，只改水平或垂直镜像开关。 */
+export function setMirror(transform: ClipTransform | undefined, axis: MirrorAxis, on: boolean): ClipTransform {
+  const next: ClipTransform = { ...DEFAULT_TRANSFORM, ...(transform || {}) };
+  if (axis === 'x') next.flipX = on;
+  else next.flipY = on;
+  return next;
+}
+
 function effectKeyframes(clip: Clip, preset: EffectPreset, strength: number, makeId: () => string): Keyframe[] {
   const k = Math.max(0, Math.min(1, strength / 100));
   if (k <= 0 || preset === 'none' || preset === 'darken' || preset === 'blur' || preset === 'grayscale' || preset === 'sepia' || clip.duration < 2) return [];
@@ -73,7 +95,8 @@ export function buildEffectPatch(
   const opacity = preset === 'darken' ? Math.max(0.05, 1 - 0.6 * k) : 1;
   const base: Partial<Clip> = {
     opacity,
-    transform: { ...DEFAULT_TRANSFORM },
+    // 预设只重置缩放/位置/旋转；镜像独立开关，切换或重置预设都不改变它。
+    transform: { ...DEFAULT_TRANSFORM, ...mirrorFlags(clip.transform) },
     effectPreset: preset === 'none' ? undefined : preset,
     effectStrength: preset === 'none' ? 0 : Math.round(strength),
     effectKeyframeIds: generated.map((item) => item.id),
@@ -86,7 +109,7 @@ export function resetEffectPatch(clip: Clip): Partial<Clip> {
   const previous = new Set(clip.effectKeyframeIds || []);
   return {
     opacity: 1,
-    transform: { ...DEFAULT_TRANSFORM },
+    transform: { ...DEFAULT_TRANSFORM, ...mirrorFlags(clip.transform) },
     effectPreset: undefined,
     effectStrength: 0,
     effectKeyframeIds: undefined,

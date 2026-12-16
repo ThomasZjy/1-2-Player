@@ -6,6 +6,7 @@ const { spawn } = require('node:child_process');
 const ffmpeg = require('./ffmpeg');
 const logger = require('./logger');
 const { outputExtension, normalizeOutput } = require('./outputPath');
+const renameRules = require('../shared/renameRules');
 
 const jobs = new Map();
 
@@ -421,4 +422,336 @@ function cancelTranscode(jobId) {
   return true;
 }
 
-module.exports = { startTranscode, startImageConvert, cancelTranscode, planTranscode };
+
+// ===================== 批量改名（T15） =====================
+// 设计：纯规则在 shared/renameRules.js；本段只做文件系统探测、计划与执行。
+// 安全约定：复制默认不覆盖（COPYFILE_EXCL），直接重命名不覆盖已有目标；任何模式都不删除源文件。
+
+const MAX_RENAME_FILES = 5000;
+
+function renameDialog() {
+  // 延迟 require('electron')，便于本文件在纯 Node 环境下被 require 做静态检查。
+  return require('electron').dialog;
+}
+
+function renameParentWindow(win) {
+  return win && typeof win.isDestroyed === 'function' && !win.isDestroyed() ? win : null;
+}
+
+function showRenameOpenDialog(win, options) {
+  const dlg = renameDialog();
+  const parent = renameParentWindow(win);
+  return parent ? dlg.showOpenDialog(parent, options) : dlg.showOpenDialog(options);
+}
+
+function dedupeRenameEntries(entries) {
+  const seen = new Set();
+  const out = [];
+  for (const item of entries) {
+    if (!item || typeof item.path !== 'string' || !item.path.trim()) continue;
+    let p = '';
+    try { p = path.resolve(item.path.trim()); } catch { continue; }
+    const key = p.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let root = path.dirname(p);
+    if (typeof item.root === 'string' && item.root.trim()) {
+      try { root = path.resolve(item.root.trim()); } catch { root = path.dirname(p); }
+    }
+    const rel = path.relative(root, p);
+    if (!rel || rel === '..' || rel.indexOf('..' + path.sep) === 0 || path.isAbsolute(rel)) root = path.dirname(p);
+    out.push({ path: p, root: root });
+  }
+  return out;
+}
+
+/** 选择一个或多个文件；取消返回 []。 */
+async function renamePickFiles(win) {
+  const res = await showRenameOpenDialog(win, {
+    title: '选择要批量改名的文件（可多选）',
+    properties: ['openFile', 'multiSelections'],
+  });
+  if (!res || res.canceled || !Array.isArray(res.filePaths)) return [];
+  const sorted = renameRules.naturalSort(res.filePaths.map((p) => String(p)));
+  const files = dedupeRenameEntries(sorted.map((p) => ({ path: p, root: path.dirname(p) })));
+  if (files.length > MAX_RENAME_FILES) throw new Error('一次最多处理 ' + MAX_RENAME_FILES + ' 个文件，请分批添加');
+  return files;
+}
+
+/** 递归收集文件夹内的普通文件（跳过符号链接/联接，避免环路）；返回自然序列表。 */
+function collectRenameFolderFiles(rootAbs) {
+  const root = path.resolve(String(rootAbs));
+  const out = [];
+  const stack = [root];
+  while (stack.length) {
+    const dir = stack.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      throw new Error('无法读取文件夹：' + dir + '（' + (err && err.code ? err.code : String(err && err.message || err)) + '）');
+    }
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name);
+      if (ent.isSymbolicLink()) continue;
+      if (ent.isDirectory()) { stack.push(full); continue; }
+      if (!ent.isFile()) continue;
+      out.push({ path: full, root: root });
+      if (out.length > MAX_RENAME_FILES) throw new Error('文件夹内文件超过 ' + MAX_RENAME_FILES + ' 个，请分批处理');
+    }
+  }
+  out.sort((a, b) => renameRules.naturalCompare(path.relative(root, a.path), path.relative(root, b.path)));
+  return { root: root, files: out };
+}
+
+/** 选择文件夹：递归包含子目录文件（自然序）；取消返回 null。 */
+async function renamePickFolder(win) {
+  const res = await showRenameOpenDialog(win, { title: '选择要批量改名的文件夹（含子文件夹）', properties: ['openDirectory'] });
+  if (!res || res.canceled || !Array.isArray(res.filePaths) || !res.filePaths[0]) return null;
+  return collectRenameFolderFiles(res.filePaths[0]);
+}
+
+/** 选择复制输出目录；取消返回 null。 */
+async function renamePickOutputDir(payload, win) {
+  const defaultPath = payload && typeof payload.defaultPath === 'string' && payload.defaultPath.trim() ? payload.defaultPath.trim() : undefined;
+  const res = await showRenameOpenDialog(win, { title: '选择复制到的输出目录', properties: ['openDirectory'], defaultPath: defaultPath });
+  if (!res || res.canceled || !Array.isArray(res.filePaths) || !res.filePaths[0]) return null;
+  return path.resolve(res.filePaths[0]);
+}
+
+function renameTargetLabel(mode, outputDir, keepStructure) {
+  if (mode === 'rename') return '各源文件所在目录（就地重命名）';
+  if (!outputDir) return '源文件所在目录（同目录副本）';
+  return keepStructure ? '复制到：' + outputDir + '（保留相对目录结构）' : '复制到：' + outputDir + '（平铺，不保留目录）';
+}
+
+/** 纯预览：计算新名、目标路径并做冲突检测（exists 检查在此刻进行）；不写任何文件。 */
+function planRename(payload) {
+  const input = payload && typeof payload === 'object' ? payload : {};
+  const rules = renameRules.normalizeRenameRules(input.rules);
+  const mode = input.mode === 'rename' ? 'rename' : 'copy';
+  const keepStructure = input.keepStructure !== false;
+  const skipConflicts = input.skipConflicts === true;
+
+  let outputDir = '';
+  if (mode === 'copy' && typeof input.outputDir === 'string' && input.outputDir.trim()) {
+    try { outputDir = path.resolve(input.outputDir.trim()); } catch { outputDir = ''; }
+    if (outputDir && fs.existsSync(outputDir) && !fs.statSync(outputDir).isDirectory()) {
+      throw new Error('“复制到目录”不是文件夹：' + outputDir + '，请重新选择输出目录');
+    }
+  }
+
+  const rawFiles = Array.isArray(input.files) ? input.files : [];
+  const normalized = [];
+  for (const item of rawFiles) {
+    if (typeof item === 'string') normalized.push({ path: item });
+    else if (item && typeof item === 'object') normalized.push(item);
+  }
+  const entries = dedupeRenameEntries(normalized);
+  if (entries.length > MAX_RENAME_FILES) throw new Error('一次最多处理 ' + MAX_RENAME_FILES + ' 个文件，请分批添加');
+
+  // 1) 逐个套规则得到新文件名与目标路径
+  const rows = entries.map((entry, index) => {
+    const source = entry.path;
+    const sourceName = path.basename(source);
+    let sourceRel = path.relative(entry.root, source);
+    if (!sourceRel || sourceRel === '..' || sourceRel.indexOf('..' + path.sep) === 0 || path.isAbsolute(sourceRel)) sourceRel = sourceName;
+    const applied = renameRules.applyRenameRules(sourceName, rules, index);
+    const newName = applied.newName;
+    let target;
+    let rel;
+    if (mode === 'copy' && outputDir) {
+      if (keepStructure) {
+        const dirPart = path.dirname(sourceRel);
+        target = path.join(outputDir, dirPart === '.' ? '' : dirPart, newName);
+      } else {
+        target = path.join(outputDir, newName);
+      }
+      rel = path.relative(outputDir, target);
+    } else {
+      target = path.join(path.dirname(source), newName);
+      rel = newName;
+    }
+    return { entry: entry, index: index, source: source, sourceName: sourceName, sourceRoot: entry.root, sourceRel: sourceRel, newName: newName, target: target, rel: rel, ruleError: applied.error || '' };
+  });
+
+  // 2) 纯函数冲突检测（无效名 / 批内重名 / 同源 / 未变化 / 目标已存在）
+  const pure = renameRules.detectTargetConflicts(
+    rows.map((r) => ({ source: r.source, target: r.target, newName: r.newName })),
+    { mode: mode, exists: (target) => { try { return fs.existsSync(target); } catch { return false; } } }
+  );
+
+  // 3) 合并规则错误、源缺失和纯函数冲突
+  const items = rows.map((row, i) => {
+    const conflicts = [];
+    try {
+      const st = fs.statSync(row.source);
+      if (!st.isFile()) conflicts.push({ code: 'source', message: '源路径不是文件' });
+    } catch (err) {
+      const code = err && err.code ? err.code : '';
+      conflicts.push({ code: 'source', message: code === 'ENOENT' ? '源文件不存在（可能已被移动或删除）' : '无法读取源文件' + (code ? '（' + code + '）' : '') });
+    }
+    if (row.ruleError) conflicts.push({ code: 'rule', message: row.ruleError });
+    for (const c of pure[i] || []) conflicts.push(c);
+    return {
+      id: 'r' + row.index,
+      source: row.source, sourceName: row.sourceName, sourceRoot: row.sourceRoot, sourceRel: row.sourceRel,
+      newName: row.newName, target: row.target, rel: row.rel,
+      conflicts: conflicts,
+      willSkip: skipConflicts && conflicts.length > 0,
+      ruleError: row.ruleError,
+    };
+  });
+
+  const count = (code) => items.filter((it) => it.conflicts.some((c) => c.code === code)).length;
+  const total = items.length;
+  const conflictItems = items.filter((it) => it.conflicts.length > 0).length;
+  const skipped = skipConflicts ? conflictItems : 0;
+  const willRun = skipConflicts ? total - conflictItems : (conflictItems === 0 ? total : 0);
+  const summary = {
+    total: total,
+    ok: total - conflictItems,
+    conflicts: conflictItems,
+    duplicates: count('duplicate'),
+    exists: count('exists'),
+    invalid: count('invalid'),
+    sameSource: count('same-source'),
+    unchanged: count('unchanged'),
+    ruleErrors: count('rule'),
+    missingSources: count('source'),
+    skipped: skipped,
+    willRun: willRun,
+    canExecute: willRun > 0,
+    mode: mode,
+    outputDir: outputDir,
+    keepStructure: keepStructure,
+    skipConflicts: skipConflicts,
+    targetLabel: renameTargetLabel(mode, outputDir, keepStructure),
+  };
+  return { items: items, summary: summary, mode: mode, outputDir: outputDir, keepStructure: keepStructure, skipConflicts: skipConflicts };
+}
+
+function renameErrorMessage(err, mode) {
+  if (err && typeof err === 'object' && err.code) {
+    switch (err.code) {
+      case 'EXDEV': return '跨磁盘/分区无法直接重命名（EXDEV）：请改用「复制为新文件」到目标磁盘，或先在资源管理器中移动；不会自动复制或删除源文件';
+      case 'EEXIST': return '目标文件已存在，未覆盖';
+      case 'ENOENT': return '源文件或目标目录不存在';
+      case 'EACCES': case 'EPERM': return '没有权限或文件被占用（' + err.code + '）';
+      case 'ENOSPC': return '磁盘空间不足（ENOSPC）';
+      case 'EBUSY': return '文件正被其他程序占用（EBUSY）';
+      case 'EROFS': return '目标磁盘为只读（EROFS）';
+      default: return (err.code ? err.code + '：' : '') + String(err && err.message ? err.message : err);
+    }
+  }
+  return String(err && err.message ? err.message : err);
+}
+
+function copyRenameItem(item) {
+  const source = item.source;
+  const target = item.target;
+  // 入口校验：目标叶子必须严格等于已校验的新文件名；目标与源是同一文件时绝不写入。
+  if (!target || path.basename(target) !== item.newName) throw new Error('目标文件名校验失败，已阻止写入');
+  if (renameRules.samePath(source, target)) throw new Error('目标与源文件相同，已阻止覆盖源文件');
+  const st = fs.statSync(source);
+  if (!st.isFile()) throw new Error('源路径不是文件');
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+  } catch (err) {
+    if (err && (err.code === 'EEXIST' || err.code === 'ENOTDIR')) throw new Error('无法创建目标文件夹：路径上存在同名文件（' + err.code + '）');
+    throw err;
+  }
+  try {
+    fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
+  } catch (err) {
+    if (err && err.code === 'EEXIST') throw new Error('目标文件已存在，未覆盖（可能在预览后被创建）');
+    throw err;
+  }
+}
+
+function renameSourceItem(item) {
+  const source = item.source;
+  const target = item.target;
+  if (!target || path.basename(target) !== item.newName) throw new Error('目标文件名校验失败，已阻止重命名');
+  if (source === target) throw new Error('新文件名与原文件名相同，无需重命名');
+  const st = fs.statSync(source);
+  if (!st.isFile()) throw new Error('源路径不是文件');
+  const caseOnly = renameRules.samePath(source, target);
+  // 仅大小写变化在 Windows 上是同一个文件，允许；其它情况目标已存在一律不覆盖。
+  if (!caseOnly && fs.existsSync(target)) throw new Error('目标文件已存在，未覆盖（可能在预览后被创建）');
+  fs.renameSync(source, target);
+}
+
+/**
+ * 执行批量改名：执行前重新预检（防预览后变化）；有冲突且未允许跳过则整批不动。
+ * 逐项独立 try/catch，单文件失败不影响其它项；返回逐项状态与汇总。
+ */
+function executeRename(payload) {
+  const input = payload && typeof payload === 'object' ? payload : {};
+  const mode = input.mode === 'rename' ? 'rename' : 'copy';
+  if (mode === 'rename' && input.confirmRename !== true) {
+    throw new Error('直接重命名会修改源文件名且不可撤销，需要二次确认后才能执行');
+  }
+  const plan = planRename(input);
+  const summary = plan.summary;
+  const items = plan.items;
+  if (summary.total === 0) throw new Error('没有要处理的文件，未改动任何文件');
+  if (summary.conflicts > 0 && !plan.skipConflicts) {
+    const first = items.find((it) => it.conflicts.length > 0);
+    const why = first ? '例如「' + first.sourceName + '」：' + first.conflicts.map((c) => c.message).join('；') : '';
+    throw new Error('预检发现 ' + summary.conflicts + ' 项冲突，已取消整批执行，未改动任何文件。' + why);
+  }
+  if (summary.willRun <= 0) throw new Error('没有可执行的项，未改动任何文件');
+
+  const out = [];
+  let succeeded = 0;
+  let failed = 0;
+  let skipped = 0;
+  for (const item of items) {
+    const base = { id: item.id, source: item.source, sourceName: item.sourceName, newName: item.newName, target: item.target, rel: item.rel };
+    if (item.willSkip) {
+      skipped += 1;
+      out.push(Object.assign({}, base, { status: 'skipped', message: '跳过冲突：' + item.conflicts.map((c) => c.message).join('；') }));
+      continue;
+    }
+    try {
+      if (mode === 'copy') copyRenameItem(item);
+      else renameSourceItem(item);
+      succeeded += 1;
+      out.push(Object.assign({}, base, { status: 'ok', message: mode === 'copy' ? '已复制为新文件' : '已重命名' }));
+    } catch (err) {
+      failed += 1;
+      out.push(Object.assign({}, base, { status: 'failed', message: renameErrorMessage(err, mode) }));
+    }
+  }
+
+  let message;
+  if (failed > 0) message = '完成，但有 ' + failed + ' 项失败：成功 ' + succeeded + '、失败 ' + failed + '、跳过 ' + skipped;
+  else if (succeeded === 0 && skipped > 0) message = '全部 ' + skipped + ' 项存在冲突，已按设置跳过，未改动文件';
+  else message = (mode === 'rename' ? '重命名' : '复制') + '完成：成功 ' + succeeded + '、失败 0、跳过 ' + skipped;
+
+  let openDir = '';
+  if (succeeded > 0 || skipped > 0) {
+    if (mode === 'copy' && summary.outputDir) openDir = summary.outputDir;
+    else {
+      const firstOk = out.find((it) => it.status === 'ok') || out[0];
+      if (firstOk) openDir = path.dirname(firstOk.target);
+    }
+  }
+  logger.info('rename.finish', { mode: mode, total: summary.total, succeeded: succeeded, failed: failed, skipped: skipped });
+  return {
+    ok: failed === 0,
+    total: summary.total,
+    succeeded: succeeded,
+    failed: failed,
+    skipped: skipped,
+    items: out,
+    message: message,
+    mode: mode,
+    outputDir: summary.outputDir,
+    openDir: openDir,
+  };
+}
+
+module.exports = { startTranscode, startImageConvert, cancelTranscode, planTranscode, renamePickFiles, renamePickFolder, renamePickOutputDir, planRename, executeRename };
+

@@ -1,9 +1,10 @@
-import type { Clip, FbxClip, FbxSource, ImageSource, Montage, MontagePreset, Project, Source, Track, VideoSource } from '../types';
+import type { ChromaKeySettings, Clip, FbxClip, FbxSource, ImageSource, Montage, MontagePreset, Project, Source, Track, VideoSource } from '../types';
+import { applyChromaKey, normalizeChromaKey } from '../../shared/chromaKey.js';
 import { pointInPolygon, splitRect } from './montage';
 import { encode as encodePng } from 'fast-png';
 import { ImageCache } from './imageCache';
 import { activeClips, cropSize, imageFrameAt } from './timeline';
-import { FbxExportRenderer } from './fbxExport';
+import { buildComparePlan, COMPARE_DIFF_GAIN, COMPARE_MAX_SIDE, COMPARE_OVERLAY_ALPHA, type CompareMode } from './viewerCompare';
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -84,6 +85,10 @@ interface SampledTransform {
   x: number;
   y: number;
   rotation: number;
+  flipX?: boolean;
+  flipY?: boolean;
+  /** 超级键（色键）参数；仅 enabled 时由 sampleClip 填入。 */
+  key?: ChromaKeySettings;
 }
 
 function easeValue(mode: string, t: number): number {
@@ -128,6 +133,9 @@ function sampleClip(clip: Clip, localFrame: number): SampledTransform {
     x: clip.transform?.x ?? 0,
     y: clip.transform?.y ?? 0,
     rotation: clip.transform?.rotation ?? 0,
+    flipX: !!clip.transform?.flipX,
+    flipY: !!clip.transform?.flipY,
+    key: clip.chromaKey && clip.chromaKey.enabled ? clip.chromaKey : undefined,
   };
   const keyframes = clip.keyframes || [];
   if (!keyframes.length) return base;
@@ -137,6 +145,9 @@ function sampleClip(clip: Clip, localFrame: number): SampledTransform {
     x: sampleChannel(keyframes, 'x', localFrame, base.x),
     y: sampleChannel(keyframes, 'y', localFrame, base.y),
     rotation: sampleChannel(keyframes, 'rotation', localFrame, base.rotation),
+    flipX: base.flipX,
+    flipY: base.flipY,
+    key: base.key,
   };
 }
 
@@ -209,7 +220,7 @@ export class Compositor {
   private outputCtx: CanvasRenderingContext2D;
   private cache = new ImageCache();
   private videos = new Map<string, VideoEntry>();
-  private fbxExport = new FbxExportRenderer();
+  private fbxExport: import('./fbxExport').FbxExportRenderer | null = null;
   private projectKey = '';
   private lastPreviewFrame = -1;
   private lastPreviewAt = 0;
@@ -231,6 +242,15 @@ export class Compositor {
   exportStaleFrames = 0;
   private transA: HTMLCanvasElement;
   private transB: HTMLCanvasElement;
+  /** 超级键离屏：视频/画布类 drawable 每帧复用同一 scratch，避免反复分配大画布。 */
+  private keyScratch: HTMLCanvasElement | null = null;
+  private keyScratchCtx: CanvasRenderingContext2D | null = null;
+  /** 超级键离屏缓存：仅对不可变的 ImageBitmap / HTMLImageElement 生效，按 drawable 身份 + 参数签名缓存。 */
+  private keyCache = new WeakMap<object, { sig: string; canvas: HTMLCanvasElement }>();
+  /** T12：查看器临时对比用的离屏缓冲；只在 drawPreview 的对比分支里读写，不参与导出。 */
+  private compareA: HTMLCanvasElement | null = null;
+  private compareB: HTMLCanvasElement | null = null;
+  private compareOut: HTMLCanvasElement | null = null;
 
   constructor() {
     this.full = document.createElement('canvas');
@@ -368,18 +388,69 @@ export class Compositor {
     const cx = originX + canvasWidth / 2 + offsetX;
     const cy = originY + canvasHeight / 2 + offsetY;
     const rotation = transform ? ((transform.rotation || 0) * Math.PI) / 180 : 0;
+    // 超级键：先按源像素做色度键控，再把抠好的透明画布按原几何（裁剪/旋转/镜像/缩放）绘制。
+    const drawable2 = transform?.key ? this.keyedDrawable(drawable, width, height, transform.key) : drawable;
     ctx.save();
     ctx.globalCompositeOperation = blendOperation(blendMode);
     ctx.globalAlpha = Math.max(0, Math.min(1, transform ? transform.opacity : opacity));
     if (filter && filter !== 'none') ctx.filter = filter;
     ctx.translate(cx, cy);
     ctx.rotate(rotation);
+    // 镜像在片段自身坐标系内完成，再随旋转一起呈现；缩放/位置/裁剪/不透明度不变。
+    if (transform?.flipX || transform?.flipY) {
+      ctx.scale(transform.flipX ? -1 : 1, transform.flipY ? -1 : 1);
+    }
     ctx.drawImage(
-      drawable,
+      drawable2,
       sx, sy, Math.min(sw, width - sx), Math.min(sh, height - sy),
       -dw / 2, -dh / 2, dw, dh,
     );
     ctx.restore();
+  }
+
+  /** 对单个 drawable 做色键，返回带透明度的画布（与源同尺寸、同坐标，供 drawContain 按原裁剪参数取用）。 */
+  private keyedDrawable(drawable: CanvasImageSource, width: number, height: number, rawKey: ChromaKeySettings): CanvasImageSource {
+    const key = normalizeChromaKey(rawKey);
+    if (!key || !key.enabled) return drawable;
+    const w = Math.max(1, Math.round(width || 0));
+    const h = Math.max(1, Math.round(height || 0));
+    const sig = key.color + '|' + key.tolerance + '|' + key.softness + '|' + key.spill + '|' + w + 'x' + h;
+    const cacheable = (typeof ImageBitmap !== 'undefined' && drawable instanceof ImageBitmap)
+      || (typeof HTMLImageElement !== 'undefined' && drawable instanceof HTMLImageElement);
+    let canvas: HTMLCanvasElement;
+    let kctx: CanvasRenderingContext2D | null;
+    if (cacheable) {
+      const hit = this.keyCache.get(drawable as object);
+      if (hit && hit.sig === sig) return hit.canvas;
+      canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      kctx = canvas.getContext('2d', { willReadFrequently: true });
+    } else {
+      // 视频/嵌套集合画布/多画面画布每帧内容都不同：不缓存结果，只复用 scratch 画布。
+      if (!this.keyScratch) {
+        this.keyScratch = document.createElement('canvas');
+        this.keyScratchCtx = this.keyScratch.getContext('2d', { willReadFrequently: true });
+      }
+      canvas = this.keyScratch;
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      kctx = this.keyScratchCtx;
+      if (!kctx) return drawable;
+      kctx.clearRect(0, 0, w, h);
+    }
+    if (!kctx) return drawable;
+    kctx.save();
+    kctx.globalCompositeOperation = 'copy';
+    kctx.globalAlpha = 1;
+    kctx.filter = 'none';
+    kctx.drawImage(drawable, 0, 0, w, h);
+    kctx.restore();
+    const image = kctx.getImageData(0, 0, w, h);
+    applyChromaKey(image.data, key);
+    kctx.putImageData(image, 0, 0);
+    if (cacheable) this.keyCache.set(drawable as object, { sig, canvas });
+    return canvas;
   }
 
   /** 导出时把 FBX 片段离屏渲染成透明画布，再按片段裁剪/变换/不透明度叠加。 */
@@ -395,6 +466,11 @@ export class Compositor {
     if (!forExport) return;
     const width = Math.max(1, Math.round(box ? box.w : this.full.width));
     const height = Math.max(1, Math.round(box ? box.h : this.full.height));
+    if (!this.fbxExport) {
+      // T10：只有导出 FBX 片段时才加载 three 导出渲染器。
+      const { FbxExportRenderer } = await import('./fbxExport');
+      this.fbxExport = new FbxExportRenderer();
+    }
     const canvas = await this.fbxExport.render(project, clip, source, width, height, frame);
     if (!canvas) return;
     const sampled = sampleClip(clip, frame - clip.start);
@@ -1277,14 +1353,15 @@ export class Compositor {
     frame: number,
     playing: boolean,
     view?: { zoom: number; panX: number; panY: number },
+    compareMode: CompareMode = 'off',
   ): Promise<void> {
-    // 只在画面真的会变化时重绘：视频解码时钟、帧号、播放状态、视图缩放或工程变更。
+    // 只在画面真的会变化时重绘：视频解码时钟、帧号、播放状态、视图缩放、工程变更或对比模式。
     let videoClock = 0;
     for (const entry of this.videos.values()) {
       const value = entry.element.currentTime;
       videoClock += Number.isFinite(value) ? value : 0;
     }
-    const drawKey = `${frame}|${playing ? 1 : 0}|${viewWidth}x${viewHeight}|${view?.zoom || 1}|${view?.panX || 0}|${view?.panY || 0}|${project.width}x${project.height}|${videoClock.toFixed(3)}`;
+    const drawKey = `${frame}|${playing ? 1 : 0}|${viewWidth}x${viewHeight}|${view?.zoom || 1}|${view?.panX || 0}|${view?.panY || 0}|${project.width}x${project.height}|${videoClock.toFixed(3)}|cmp:${compareMode}`;
     const projectChanged = project !== this.lastProjectRef;
     if (!projectChanged && drawKey === this.lastDrawKey && !this.previewDirty) {
       return;
@@ -1292,7 +1369,59 @@ export class Compositor {
     this.previewDirty = false;
     this.lastProjectRef = project;
     this.lastDrawKey = drawKey;
-    const full = await this.renderFull(project, frame, false, playing);
+    // T12：RV 式临时对比。只在此处（预览）生效：把 A=最上层可见画面、B=其余层合成分别交给
+    // renderFull 渲染到离屏缓冲，再按模式做 50% 叠画面或 |A−B|×增益 差值；原始工程、片段混合模式与
+    // 导出路径（renderFull / renderCropped / exportedCanvas）完全不变。
+    const plan = buildComparePlan(project, frame, compareMode);
+    let full: HTMLCanvasElement;
+    if (plan) {
+      const fullW = this.full.width;
+      const fullH = this.full.height;
+      const vs = Math.min(1, COMPARE_MAX_SIDE / Math.max(1, fullW, fullH));
+      const cw = Math.max(2, Math.round(fullW * vs));
+      const ch = Math.max(2, Math.round(fullH * vs));
+      if (!this.compareA) this.compareA = document.createElement('canvas');
+      if (!this.compareB) this.compareB = document.createElement('canvas');
+      if (!this.compareOut) this.compareOut = document.createElement('canvas');
+      for (const cv of [this.compareA, this.compareB, this.compareOut]) {
+        if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+      }
+      const aCtx = this.compareA.getContext('2d', { willReadFrequently: true });
+      const bCtx = this.compareB.getContext('2d', { willReadFrequently: true });
+      const outCtx = this.compareOut.getContext('2d');
+      const aSrc = await this.renderFull(plan.topProject, frame, false, playing, false, false);
+      aCtx?.drawImage(aSrc, 0, 0, cw, ch);
+      const bSrc = await this.renderFull(plan.bottomProject, frame, false, playing, false, false);
+      bCtx?.drawImage(bSrc, 0, 0, cw, ch);
+      if (aCtx && bCtx && outCtx) {
+        const aData = aCtx.getImageData(0, 0, cw, ch);
+        const bData = bCtx.getImageData(0, 0, cw, ch);
+        const outData = outCtx.createImageData(cw, ch);
+        const ad = aData.data;
+        const bd = bData.data;
+        const od = outData.data;
+        const alpha = COMPARE_OVERLAY_ALPHA;
+        for (let i = 0; i < ad.length; i += 4) {
+          if (plan.mode === 'overlay') {
+            od[i] = Math.round(ad[i] * alpha + bd[i] * (1 - alpha));
+            od[i + 1] = Math.round(ad[i + 1] * alpha + bd[i + 1] * (1 - alpha));
+            od[i + 2] = Math.round(ad[i + 2] * alpha + bd[i + 2] * (1 - alpha));
+          } else {
+            od[i] = Math.min(255, Math.abs(ad[i] - bd[i]) * COMPARE_DIFF_GAIN);
+            od[i + 1] = Math.min(255, Math.abs(ad[i + 1] - bd[i + 1]) * COMPARE_DIFF_GAIN);
+            od[i + 2] = Math.min(255, Math.abs(ad[i + 2] - bd[i + 2]) * COMPARE_DIFF_GAIN);
+          }
+          od[i + 3] = 255;
+        }
+        outCtx.putImageData(outData, 0, 0);
+        full = this.compareOut;
+      } else {
+        // 极端情况下取不到 2D 上下文：退回普通预览，不影响主流程。
+        full = await this.renderFull(project, frame, false, playing);
+      }
+    } else {
+      full = await this.renderFull(project, frame, false, playing);
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, viewWidth, viewHeight);
     ctx.fillStyle = '#0b0c0f';

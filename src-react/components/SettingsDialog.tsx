@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus } from '../types';
+import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, TimeDisplay } from '../types';
+import { normalizeTimeDisplay } from '../../shared/timecode.js';
 import { setLocale, translatePhrase, useT } from '../lib/i18n';
 import { useEditorStore } from '../store/editorStore';
 import { DEFAULT_SHORTCUTS, SHORTCUT_DEFINITIONS, SHORTCUT_SCOPES, comboLabel, findShortcutConflict, listShortcutConflicts, normalizeCombo, shortcutsByScope, type ShortcutAction } from '../lib/shortcuts';
 import { PRESET_OPTIONS, isPresetId } from '../lib/presets';
+import { applyTheme } from '../lib/theme';
 const tx = translatePhrase;
 
 
@@ -221,12 +223,13 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                   />
                   <span className="muted small">{tx("秒")}</span>
                 </Row>
-                <Row label={tx("时间码显示")} desc={tx("时间线刻度与顶部帧号的显示方式；帧数适合动画对帧。")}>
+                <Row label={tx("时间码显示")} desc={tx("时间线刻度与标注提示的显示方式：帧数适合对帧，秒+帧贴合律表，时间码按时:分:秒:帧。")}>
                   <select
-                    value={settings.ui.timeDisplay || 'frames'}
-                    onChange={(event) => patch('ui', { timeDisplay: event.target.value as 'frames' | 'timecode' })}
+                    value={normalizeTimeDisplay(settings.ui.timeDisplay)}
+                    onChange={(event) => patch('ui', { timeDisplay: event.target.value as TimeDisplay })}
                   >
                     <option value="frames">{tx("纯帧数（Frame）")}</option>
+                    <option value="secondsFrames">{tx("秒+帧（如 1s+12f，适合律表）")}</option>
                     <option value="timecode">{tx("时间码（时:分:秒:帧）")}</option>
                   </select>
                 </Row>
@@ -306,10 +309,11 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     onChange={(event) => patch('export', { background: event.target.value })}
                   />
                 </Row>
-                <Row label={tx("PNG 默认命名")} desc={tx("按时间线帧号，或保留原图名（hold>1 时追加帧号）。")}>
-                  <select value={settings.export.pngNaming} onChange={(event) => patch('export', { pngNaming: event.target.value })}>
-                    <option value="numbered">{tx("按时间线帧号")}</option>
-                    <option value="original">{tx("保留原图名")}</option>
+                <Row label={tx("序列帧默认命名（PNG / EXR / TIFF）")} desc={tx("Maya 只识别点号分隔的序列名：素材名.0001.png。旧版 frame_000001 与保留原图名仍可在导出面板逐次选择。")}>
+                  <select data-setting-seq-naming value={settings.export.pngNaming === 'legacy' || settings.export.pngNaming === 'original' ? settings.export.pngNaming : 'maya'} onChange={(event) => patch('export', { pngNaming: event.target.value })}>
+                    <option value="maya">{tx("素材名.0001（Maya 兼容，默认）")}</option>
+                    <option value="legacy">{tx("frame_000001（旧版默认）")}</option>
+                    <option value="original">{tx("保留原图名（旧，不连续）")}</option>
                   </select>
                 </Row>
               </section>
@@ -501,6 +505,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                 {SHORTCUT_SCOPES.map((scope) => (
                   <div key={scope.id} className="shortcut-group">
                     <p className="section-desc">{tx(scope.label)} · {tx(scope.desc)}</p>
+                    {scope.id === 'view' && <p className="section-desc muted shortcut-gap-note">{tx('当前只有 1 / 2 / 4 三种视口布局，3 键空置。')}</p>}
                 {shortcutsByScope()[scope.id].map((definition) => (
                   <Row key={definition.id} label={tx(definition.label)} desc={tx(definition.hint)}>
                     <button
@@ -634,7 +639,8 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     onChange={(event) => {
                       const theme = event.target.value as 'orbit' | 'dark' | 'maya' | 'light';
                       patch('ui', { theme });
-                      document.documentElement.dataset.theme = theme;
+                      // 统一走 applyTheme：dark 需要同时设置 Orbit 基调，不能只写 dataset.theme。
+                      applyTheme(theme);
                     }}
                   >
                     <option value="orbit">Glass Orbit</option>

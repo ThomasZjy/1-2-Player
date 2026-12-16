@@ -4,6 +4,7 @@ import { Compositor, type PngExportOptions } from './compositor';
 import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
 import { SequentialFrameProvider } from './seqProvider';
 import { buildReviewPlan, compositeProjectForSegment, segmentAtSequenceFrame, soloProjectForSegment, transitionProjectForSegments, type ReviewPlan } from './reviewSequence';
+import { normalizeSequenceNaming, safeSequenceBase } from '../../shared/sequenceNaming.js';
 
 interface ExportOptions {
   /** 导出加速：用顺序帧源替代逐帧 seek（默认开启，失败自动回退）。 */
@@ -19,6 +20,12 @@ interface ExportOptions {
   crf?: number;
   preset?: string;
   pngNaming?: string;
+  /** 序列帧输出布局：direct=直接写入选定目录（默认）；subfolder=新建 格式_工程名_时间戳 子文件夹。 */
+  sequenceLayout?: 'direct' | 'subfolder';
+  /** 序列帧导出时是否同时写出 frame_map.csv（默认关闭；旧行为为始终写出）。 */
+  sequenceCsv?: boolean;
+  /** 新建子文件夹时使用的时间戳（由导出面板生成，保证预检与真实导出指向同一目录）。 */
+  sequenceFolderStamp?: string;
   pngAlpha?: boolean;
   pngDepth?: 8 | 16;
   pngColorSpace?: 'srgb' | 'linear';
@@ -72,8 +79,8 @@ function safeFileBase(name: string): string {  const base = String(name || 'fram
   return cleaned.slice(0, 80) || 'frame';
 }
 
-/** 按时间线逐帧取最上层图像片段的原图名，供 PNG“保留原图名”导出使用。 */
-function pngFrameNames(project: Project, startFrame: number, endFrame: number): string[] {
+/** 按时间线逐帧取最上层图像片段的原图名，供“保留原图名”导出与导出前预览使用。 */
+export function pngFrameNames(project: Project, startFrame: number, endFrame: number): string[] {
   const names: string[] = [];
   const used = new Map<string, number>();
   for (let frame = startFrame; frame < endFrame; frame++) {
@@ -99,6 +106,42 @@ function pngFrameNames(project: Project, startFrame: number, endFrame: number): 
     names.push(seen ? `${candidate}_${String(seen + 1).padStart(3, '0')}` : candidate);
   }
   return names;
+}
+
+/** 取某一帧最上层可见画面片段的素材名；无画面时返回 null。仅供序列帧导出命名与预览复用。 */
+function visualClipBase(project: Project, frame: number): string | null {
+  const active = activeClips(project.tracks, frame);
+  for (let i = active.length - 1; i >= 0; i--) {
+    const clip = active[i].clip;
+    if (clip.type === 'images') {
+      const source = project.sources.find((item) => item.id === clip.sourceId);
+      if (!isImageSource(source)) continue;
+      // 序列素材的 name 是“目录 / 前缀”，逐帧文件名带尾号；base 用素材名并去掉尾号，避免把首帧号写进 base。
+      return safeSequenceBase(source.name, { stripFrameSuffix: source.assets.length <= 1 && !source.name.includes(' / ') });
+    }
+    if (clip.type === 'video' || clip.type === 'fbx') {
+      const source = project.sources.find((item) => item.id === clip.sourceId);
+      return safeSequenceBase(source?.name || clip.name || '', { fallback: 'frame' });
+    }
+    if (clip.type === 'sequence') {
+      const sequence = project.sequences?.find((item) => item.id === clip.sequenceId);
+      return safeSequenceBase(sequence?.name || clip.name || '', { fallback: 'frame' });
+    }
+  }
+  return null;
+}
+
+/** 时间线序列帧导出的文件名 base：取导出起点最上层可见画面的素材名（用户 2026-12-16 确认：base 用素材名，不用工程名）。 */
+export function sequenceExportBase(project: Project, startFrame: number): string {
+  return visualClipBase(project, startFrame) || safeSequenceBase(project.name);
+}
+
+/** 审片序列帧导出的文件名 base：多画面合成段没有单一素材，回退工程名；否则取首段起点最上层画面素材名。 */
+export function reviewSequenceExportBase(project: Project, plan?: ReviewPlan): string {
+  const resolved = plan || buildReviewPlan(project, true);
+  const first = resolved.segments[0];
+  if (!first || first.composite) return safeSequenceBase(project.name);
+  return visualClipBase(project, first.sourceStart) || safeSequenceBase(project.name);
 }
 
 export interface AudioExportItem {
@@ -247,7 +290,9 @@ function directVideoPlan(project: Project, startFrame: number, endFrame: number,
   if (clip.keyframes && clip.keyframes.length) return null;
   if (clip.opacity !== 1 || (clip.crop && (clip.crop.left || clip.crop.top || clip.crop.right || clip.crop.bottom))) return null;
   const transform = clip.transform;
-  if (transform && (transform.scale !== 1 || transform.x || transform.y || transform.rotation)) return null;
+  if (transform && (transform.scale !== 1 || transform.x || transform.y || transform.rotation || transform.flipX || transform.flipY)) return null;
+  // 超级键必须逐帧色键合成，不能走 FFmpeg 单视频直通（否则会丢抠像）。
+  if (clip.chromaKey && clip.chromaKey.enabled) return null;
   if (clip.reverse || clip.freezeFrame) return null;
   if ((clip.alignment || sourceAlignment(project, clip)) !== 'automatic') return null;
   if (track.muted || track.solo) return null;
@@ -367,9 +412,12 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
   const total = Math.max(1, endFrame - startFrame);
   const crop = cropSize(project);
   const sequenceFormat = format === 'png' || format === 'exr' || format === 'tiff';
-  const names = sequenceFormat && options.pngNaming === 'original'
+  const naming = normalizeSequenceNaming(options.pngNaming);
+  const sequenceLayout = options.sequenceLayout === 'subfolder' ? 'subfolder' : 'direct';
+  const names = sequenceFormat && naming === 'original'
     ? pngFrameNames(project, startFrame, endFrame)
     : undefined;
+  const base = sequenceFormat ? sequenceExportBase(project, startFrame) : undefined;
   const audioPlan = sequenceFormat || options.includeAudio === false ? [] : buildAudioPlan(project, startFrame, endFrame, options.masterVolume ?? 100, options.muted ?? false);
   const streaming = format === 'mov';
   const direct = streaming ? directVideoPlan(project, startFrame, endFrame, options) : null;
@@ -417,6 +465,12 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
         proresProfile: options.proresProfile,
         includeAudio: !sequenceFormat && options.includeAudio !== false,
         names,
+        base,
+        totalFrames: total,
+        sequenceNaming: sequenceFormat ? naming : undefined,
+        sequenceLayout: sequenceFormat ? sequenceLayout : undefined,
+        sequenceCsv: sequenceFormat ? options.sequenceCsv === true : undefined,
+        folderStamp: sequenceFormat ? options.sequenceFolderStamp : undefined,
         audioPlan,
       });
   const jobId = begin.jobId;
@@ -506,7 +560,12 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
   if (plan.invalid > 0) throw new Error(`审片序列有 ${plan.invalid} 段失效，请先打开审片序列面板重排或删除`);
   const total = plan.duration;
   const crop = cropSize(project);
-  const audioPlan = format === 'png' || options.includeAudio === false
+  const sequenceFormat = format === 'png' || format === 'exr' || format === 'tiff';
+  const naming = normalizeSequenceNaming(options.pngNaming);
+  const sequenceLayout = options.sequenceLayout === 'subfolder' ? 'subfolder' : 'direct';
+  // 审片序列的 base 取首段起点最上层画面素材名；多画面合成段回退工程名。
+  const base = sequenceFormat ? reviewSequenceExportBase(project, plan) : undefined;
+  const audioPlan = sequenceFormat || options.includeAudio === false
     ? []
     : reviewAudioPlan(project, plan, options.masterVolume ?? 100, options.muted ?? false);
   const streaming = format === 'mov';
@@ -537,8 +596,14 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
         preset: options.preset,
         codec: format === 'prores' ? 'prores' : 'h264',
         proresProfile: options.proresProfile,
-        includeAudio: format !== 'png' && options.includeAudio !== false,
+        includeAudio: !sequenceFormat && options.includeAudio !== false,
         names: undefined,
+        base,
+        totalFrames: total,
+        sequenceNaming: sequenceFormat ? naming : undefined,
+        sequenceLayout: sequenceFormat ? sequenceLayout : undefined,
+        sequenceCsv: sequenceFormat ? options.sequenceCsv === true : undefined,
+        folderStamp: sequenceFormat ? options.sequenceFolderStamp : undefined,
         audioPlan,
       });
   const jobId = begin.jobId;
@@ -560,7 +625,7 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
       }
       const frameOptions: PngExportOptions = streaming
         ? { format: 'jpeg', quality: 0.92 }
-        : { alpha: options.pngAlpha, depth: options.pngDepth, colorSpace: options.pngColorSpace };
+        : { alpha: options.pngAlpha, depth: (format === 'exr' || format === 'tiff') ? 16 : options.pngDepth, colorSpace: options.pngColorSpace };
       const blob = await compositor.exportedFrame(
         renderProject,
         renderFrame,

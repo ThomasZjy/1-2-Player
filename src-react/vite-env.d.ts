@@ -1,6 +1,14 @@
 /// <reference types="vite/client" />
 
 import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, ScanResult, TranscodePlan } from './types';
+import type {
+  RenameCheckPayload,
+  RenameExecutePayload,
+  RenameExecuteResult,
+  RenameFileEntry,
+  RenamePickFolderResult,
+  RenamePlan,
+} from '../shared/renameRules.js';
 
 interface P1Api {
   pickImageFolder(): Promise<string | null>;
@@ -31,6 +39,7 @@ interface P1Api {
   loadSession(): Promise<{ savedAt: number; project: unknown } | null>;
   clearSession(): Promise<boolean>;
   beginExport(payload: unknown): Promise<{ jobId: string }>;
+  previewSequenceExport(payload: unknown): Promise<{ outDir: string; layout: string; naming: string; count: number; first: string; last: string; conflictCount: number; conflicts: string[]; csv: boolean; csvName: string }>;
   beginStreamExport(payload: unknown): Promise<{ jobId: string; encoder: string }>;
   writeStreamFrame(jobId: string, index: number, buffer: ArrayBuffer): Promise<boolean>;
   writeStreamChunk(jobId: string, buffer: ArrayBuffer | Uint8Array): Promise<boolean>;
@@ -38,7 +47,7 @@ interface P1Api {
   cancelStreamExport(jobId: string): Promise<boolean>;
   directVideoExport(payload: unknown): Promise<{ outputPath: string; frames: number; seconds: number }>;
   writeFrame(jobId: string, index: number, buffer: ArrayBuffer): Promise<boolean>;
-  finishExport(jobId: string, count: number): Promise<{ outputPath: string; frames: number; expected: number }>;
+  finishExport(jobId: string, count: number): Promise<{ outputPath: string; frames: number; expected: number; naming?: string; layout?: string; csvWritten?: boolean }>;
   cancelExport(jobId: string): Promise<boolean>;
   openCropWindow(payload: import('./types').CropWindowPayload): Promise<{ ok: boolean; reused?: boolean }>;
   cropPreview(payload: { clipId: string; crop: import('./types').CropRect }): void;
@@ -63,6 +72,12 @@ interface P1Api {
   startTranscode(payload: unknown): Promise<{ jobId: string; output: string; total: number; plan?: TranscodePlan }>;
   transcodePlan(payload: unknown): Promise<TranscodePlan>;
   cancelTranscode(jobId: string): Promise<boolean>;
+  // T15 批量改名
+  renamePickFiles(): Promise<RenameFileEntry[]>;
+  renamePickFolder(): Promise<RenamePickFolderResult | null>;
+  renamePickOutputDir(payload?: { defaultPath?: string }): Promise<string | null>;
+  renameCheckTargets(payload: RenameCheckPayload): Promise<RenamePlan>;
+  renameExecute(payload: RenameExecutePayload): Promise<RenameExecuteResult>;
 }
 
 declare global {

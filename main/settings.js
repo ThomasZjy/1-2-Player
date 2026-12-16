@@ -45,6 +45,9 @@ const DEFAULTS = {
     keyframe: 'S',
     split: 'B',
     deleteClip: 'Delete',
+    viewport1: '1',
+    viewport2: '2',
+    viewport4: '4',
   },
   performance: {
     memoryCacheMB: 512,
@@ -60,7 +63,10 @@ const DEFAULTS = {
     movPreset: 'medium',
     pipeline: 'auto',
     background: '#000000',
-    pngNaming: 'numbered',
+    // 序列帧默认命名（PNG/EXR/TIFF）：maya=素材名.0001.ext（Maya 可识别）；legacy=frame_000001.ext；original=保留原图名。
+    pngNaming: 'maya',
+    sequenceLayout: 'direct',
+    sequenceCsv: false,
     codec: 'h264',
     proresProfile: 'hq',
     burnIn: 'none',
@@ -109,6 +115,17 @@ function mergeDefaults(target, defaults) {
   return out;
 }
 
+/** 旧版 pngNaming='numbered' 存的是 frame_000001（现 legacy）；新默认 maya 用点号给 Maya。保存/读取时统一归一，避免旧值落回未知分支。 */
+function normalizeExport(settings) {
+  if (!settings || !settings.export) return settings;
+  if (settings.export.pngNaming !== 'maya' && settings.export.pngNaming !== 'legacy' && settings.export.pngNaming !== 'original') {
+    settings.export.pngNaming = 'maya';
+  }
+  if (settings.export.sequenceLayout !== 'subfolder') settings.export.sequenceLayout = 'direct';
+  settings.export.sequenceCsv = settings.export.sequenceCsv === true;
+  return settings;
+}
+
 let cached = null;
 
 function settingsPath() {
@@ -119,15 +136,15 @@ function load() {
   if (cached) return cached;
   try {
     const raw = fs.readFileSync(settingsPath(), 'utf8');
-    cached = mergeDefaults(JSON.parse(raw), DEFAULTS);
+    cached = normalizeExport(mergeDefaults(JSON.parse(raw), DEFAULTS));
   } catch {
-    cached = clone(DEFAULTS);
+    cached = normalizeExport(clone(DEFAULTS));
   }
   return cached;
 }
 
 function save(next) {
-  cached = mergeDefaults(next, DEFAULTS);
+  cached = normalizeExport(mergeDefaults(next, DEFAULTS));
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
   const tmp = settingsPath() + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(cached, null, 2), 'utf8');

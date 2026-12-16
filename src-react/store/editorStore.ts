@@ -3,6 +3,7 @@ import type {
   PsdLayerInput,
   AlignmentMode,
   AudioClip,
+  ChromaKeySettings,
   Clip,
   ClipTransform,
   CropRect,
@@ -22,6 +23,7 @@ import type {
   SequenceClip,
   Source,
   Track,
+  TimeDisplay,
   VideoClip,
 } from '../types';
 import {
@@ -33,7 +35,13 @@ import {
   makeId,
   timelineDuration,
 } from '../lib/timeline';
-import { buildEffectPatch, resetEffectPatch } from '../lib/effects';
+import { buildEffectPatch, mirrorFlags, mirrorKey, resetEffectPatch, setMirror, type MirrorAxis } from '../lib/effects';
+import { canEditEffects, canEditStructure } from '../lib/modePermissions';
+import { isVisualSource, sortSourcesForSequence } from '../lib/importPlacement';
+import type { PlacementOptions, PlacementResult } from '../lib/importPlacement';
+import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
+import { normalizeTimeDisplay } from '../../shared/timecode.js';
+import { normalizeChromaKey } from '../../shared/chromaKey.js';
 
 interface HistoryEntry {
   project: Project;
@@ -140,6 +148,8 @@ interface EditorState {
   setPlayQueue: (clipIds: string[]) => void;
   /** 审片序列；null 清除并回退到串播/时间线。 */
   setReviewSequence: (segments: import('../types').ReviewSegment[] | null) => void;
+  /** T13：把刚导入的一批素材按用户选择的摆放方式入库/入轨；一次操作只记一步撤销。 */
+  placeImportedSources: (sources: Source[], options: PlacementOptions) => PlacementResult | null;
   toggleQueueEnabled: () => void;
   stepImage: (direction: number) => void;
   setFps: (fps: string) => void;
@@ -163,8 +173,8 @@ interface EditorState {
   applyTrackEffect: (trackId: string, preset: EffectPreset, strength: number) => void;
   applyTrackAudioFade: (trackId: string, fadeIn: number, fadeOut: number) => void;
   resetClipEffect: (clipId: string) => void;
-  timeDisplay: 'frames' | 'timecode';
-  setTimeDisplay: (mode: 'frames' | 'timecode') => void;
+  timeDisplay: TimeDisplay;
+  setTimeDisplay: (mode: TimeDisplay) => void;
   selectTrack: (trackId: string) => void;
   toggleMute: (trackId: string) => void;
   toggleSolo: (trackId: string) => void;
@@ -179,6 +189,14 @@ interface EditorState {
   setHoldsBulk: (clipId: string, entries: { assetId: string; hold: number }[]) => void;
   setClipOpacity: (clipId: string, opacity: number) => void;
   setClipTransform: (clipId: string, patch: Partial<ClipTransform>) => void;
+  /** 切换单个片段（非音频）的水平/垂直镜像；围绕画面中心。 */
+  toggleClipMirror: (clipId: string, axis: MirrorAxis) => void;
+  /** 切换整轨所有非音频片段的镜像：已全部开启则全关，否则全开。 */
+  toggleTrackMirror: (trackId: string, axis: MirrorAxis) => void;
+  /** 设置/清除单个画面片段的超级键（色键抠像）；null 表示清除。 */
+  setClipChromaKey: (clipId: string, key: ChromaKeySettings | null) => void;
+  /** 设置/清除整轨所有非音频片段的超级键；null 表示清除。 */
+  applyTrackChromaKey: (trackId: string, key: ChromaKeySettings | null) => void;
   keyframeClip: (clipId: string, frame: number, properties?: KeyframeProperty[]) => void;
   toggleKeyframe: (clipId: string, frame: number, properties?: KeyframeProperty[]) => void;
   pasteKeyframe: (clipId: string, frame: number, source: Keyframe) => void;
@@ -294,9 +312,11 @@ export function normalizeProject(project: Project): Project {
             x: Number(transform.x) || 0,
             y: Number(transform.y) || 0,
             rotation: Number(transform.rotation) || 0,
+            ...mirrorFlags(transform as ClipTransform),
           },
           disabled: !!clip.disabled,
           blendMode: clip.blendMode || 'normal',
+          chromaKey: normalizeChromaKey(clip.chromaKey) || undefined,
           reverse: !!clip.reverse,
           freezeFrame: !!clip.freezeFrame,
           freezeAt: clip.type === 'video' && clip.freezeAt != null ? Number(clip.freezeAt) : undefined,
@@ -666,7 +686,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   };
 
   const STRUCTURE_ACTIONS = ['添加片段','删除片段','添加轨道','删除轨道','移动片段','移动多个片段','裁剪片段','分割片段','合并为嵌套序列','编辑嵌套序列','导入 PSD 分层','批量设置持续帧','批量持续帧','链接片段','解除链接','多画面构图'];
-  const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧','切换关键帧','应用效果预设','重置片段效果','片段对齐'];
+const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧','切换关键帧','应用效果预设','重置片段效果','片段对齐','镜像画面','超级键'];
   const activeTracksFor = (state: EditorState) => {
     if (state.scopeSequenceId) {
       const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
@@ -676,9 +696,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   };
   const mutate = (label: string, updater: (project: Project) => Project, coalesceKey?: string) => {
     const state = get();
-    if (STRUCTURE_ACTIONS.some((item) => label.includes(item)) && state.editorMode !== 'edit') return;
-    if (EFFECT_ACTIONS.some((item) => label.includes(item)) && state.editorMode !== 'effects') return;
-    if (label === '片段淡入淡出' && state.editorMode !== 'effects' && state.editorMode !== 'edit') return;
+    if (STRUCTURE_ACTIONS.some((item) => label.includes(item)) && !canEditStructure(state.editorMode)) return;
+    // Orbit 剪辑模式同时拥有结构与效果参数写权限；审片只读。此前只认 effects 会把剪辑下的效果全部拦掉。
+    if (EFFECT_ACTIONS.some((item) => label.includes(item)) && !canEditEffects(state.editorMode)) return;
+    if (label === '片段淡入淡出' && !canEditEffects(state.editorMode)) return;
     if (state.scopeSequenceId) {
       const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
       if (!sequence) {
@@ -734,7 +755,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     scopeStack: [],
     selectedClipId: null,
     selectedClipIds: [],
-    timeDisplay: window.localStorage.getItem('p12.timeDisplay') === 'timecode' ? 'timecode' : 'frames',
+    timeDisplay: normalizeTimeDisplay(window.localStorage.getItem('p12.timeDisplay')),
     editorMode: 'edit',
     selectedTrackId: 'video-1',
     playing: false,
@@ -1296,23 +1317,32 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }), coalesceKey);
     },
     toggleLoop: () => set((state) => ({ loopPlayback: !state.loopPlayback })),
-    setReviewSequence: (segments) => set((state) => ({
-      project: {
-        ...state.project,
-        reviewSequence: segments
-          ? segments.map((segment, index) => ({
-              id: segment.id || makeId('review'),
-              clipId: segment.clipId,
-              trackId: segment.trackId,
-              in: Math.max(0, Math.round(segment.in)),
-              out: Math.max(0, Math.round(segment.out)),
-              name: segment.name,
-              transition: segment.transition,
-              composite: segment.composite,
-            }))
-          : undefined,
-      },
-    })),
+    setReviewSequence: (segments) => {
+      const state = get();
+      const next = segments
+        ? segments.map((segment) => ({
+            id: segment.id || makeId('review'),
+            clipId: segment.clipId,
+            trackId: segment.trackId,
+            in: Math.max(0, Math.round(segment.in)),
+            out: Math.max(0, Math.round(segment.out)),
+            name: segment.name,
+            transition: segment.transition,
+            composite: segment.composite,
+          }))
+        : undefined;
+      if (JSON.stringify(state.project.reviewSequence || null) === JSON.stringify(next || null)) return;
+      // T13：待播序列编辑纳入同一撤销栈。不走 mutate：嵌套作用域里 mutate 只回收 tracks，会漏掉 reviewSequence。
+      set({
+        project: { ...state.project, reviewSequence: next },
+        history: {
+          past: [...state.history.past, { project: state.project, label: '编辑待播序列', selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          future: [],
+          lastKey: null,
+          lastTime: Date.now(),
+        },
+      });
+    },
     setPlayQueue: (clipIds) => {
       const next = clipIds.filter((id) => typeof id === 'string');
       window.localStorage.setItem('p12.playQueue', JSON.stringify(next));
@@ -1379,6 +1409,124 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           },
         };
       }),
+    placeImportedSources: (sources, options) => {
+      const state = get();
+      if (!sources.length || !canEditStructure(state.editorMode)) return null;
+      const prev = state.project;
+      const ordered = sortSourcesForSequence(sources);
+      const target = options.target || 'auto';
+      const mode = options.mode === 'layer' ? 'layer' : 'sequence';
+      let fps = prev.fpsValue || 24;
+      const requestedStart = Number(options.start);
+      const start = Math.max(0, Math.round(Number.isFinite(requestedStart) ? requestedStart : prev.currentFrame || 0));
+      let base: Project = { ...prev, sources: [...prev.sources, ...ordered] };
+      // T13 自审：素材管理与画布管理分开——只有“仍是未命名空画布”的首次入轨才跟随首个素材的尺寸/帧率/名称；
+      // 仅存入素材库（library）、已有内容的工程、已命名工程一律保持原画布，尺寸/帧率只通过“画布/工程”显式修改。
+      const canvasUntouched = prev.sources.length === 0 && !prev.tracks.some((track) => track.clips.length > 0);
+      const canvasUnnamed = prev.name === '未命名序列' || !prev.name;
+      if (target !== 'library' && canvasUntouched && canvasUnnamed) {
+        const first = ordered.find((item) => (item.width || 0) > 0 && (item.height || 0) > 0);
+        if (first) {
+          const firstFps = first.type === 'images' ? first.fpsValue : first.fps;
+          const nextFps = firstFps > 0 ? firstFps : prev.fpsValue;
+          base = {
+            ...base,
+            name: first.name || prev.name,
+            fps: first.type === 'images' ? first.fps : String(first.fps),
+            fpsValue: nextFps,
+            width: Math.max(2, Math.floor(first.width / 2) * 2),
+            height: Math.max(2, Math.floor(first.height / 2) * 2),
+          };
+          if (nextFps > 0) fps = nextFps;
+        }
+      }
+      const sourceIds = ordered.map((item) => item.id);
+      const commit = (label: string, nextProject: Project, clipIds: string[], lastTrackId?: string) => {
+        set({
+          project: nextProject,
+          history: {
+            past: [...state.history.past, { project: prev, label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+            future: [],
+            lastKey: null,
+            lastTime: Date.now(),
+          },
+          ...(clipIds.length
+            ? { selectedClipId: clipIds[0], selectedClipIds: clipIds, selectedTrackId: lastTrackId || state.selectedTrackId }
+            : {}),
+        });
+      };
+      if (target === 'library') {
+        commit('导入到素材库', base, []);
+        return { sourceIds, clipIds: [] };
+      }
+      const tracks: Track[] = prev.tracks.map((track) => ({ ...track, clips: [...track.clips] }));
+      const newVideo: Track[] = [];
+      const newAudio: Track[] = [];
+      const allTracks = () => [...tracks, ...newVideo, ...newAudio];
+      const makeTrack = (type: 'video' | 'audio'): Track => {
+        const number = nextTrackNumber(allTracks(), type);
+        const track: Track = {
+          id: `${type}-${number}`,
+          type,
+          name: `${type === 'video' ? '视频' : '音频'} ${number}`,
+          muted: false,
+          volume: 100,
+          clips: [],
+        };
+        (type === 'video' ? newVideo : newAudio).push(track);
+        return track;
+      };
+      const clipIds: string[] = [];
+      let lastTrackId: string | undefined;
+      const pushClip = (track: Track, source: Source, at: number): number => {
+        const clip = createClip(source, at, fps);
+        if (!clip) return 0;
+        track.clips.push(clip);
+        clipIds.push(clip.id);
+        lastTrackId = track.id;
+        return clip.duration;
+      };
+      const trackEnd = (track: Track) => track.clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0);
+      const hasRoom = (track: Track, at: number, duration: number) => !track.clips.some((clip) => clip.start < at + duration && clip.start + clip.duration > at);
+      const visual = ordered.filter(isVisualSource);
+      const audio = ordered.filter((item) => item.type === 'audio');
+      if (mode === 'layer') {
+        // 作为层：每个画面素材各占一条新视频轨，同一帧叠放；新轨块按素材顺序排在现有轨之前（第一项在最上层）。
+        for (const source of visual) pushClip(makeTrack('video'), source, start);
+        for (const source of audio) pushClip(makeTrack('audio'), source, start);
+      } else {
+        // 作为序列：同类素材同轨首尾相接；新轨块前置/音频追加。
+        const placeSequence = (items: Source[], type: 'video' | 'audio') => {
+          if (!items.length) return;
+          let track: Track | undefined;
+          let cursor = start;
+          if (target === 'append') {
+            track = options.trackId
+              ? allTracks().find((item) => item.id === options.trackId && item.type === type)
+              : undefined;
+            if (track) cursor = trackEnd(track);
+            else track = makeTrack(type);
+          } else if (target === 'new') {
+            track = makeTrack(type);
+          } else {
+            const firstClip = createClip(items[0], start, fps);
+            track = allTracks().find((item) => item.type === type && hasRoom(item, start, firstClip ? firstClip.duration : 1));
+            if (!track) track = makeTrack(type);
+          }
+          for (const source of items) {
+            const at = cursor;
+            const duration = pushClip(track, source, at);
+            cursor = at + Math.max(1, duration);
+          }
+        };
+        placeSequence(visual, 'video');
+        placeSequence(audio, 'audio');
+      }
+      const merged = [...newVideo, ...tracks, ...newAudio];
+      const nextProject = clampFrameFor(syncReviewSequence(syncLinkedClips(prev, { ...base, tracks: merged })));
+      commit('导入并摆放素材', nextProject, clipIds, lastTrackId);
+      return { sourceIds, clipIds, trackId: lastTrackId };
+    },
     importPsdLayers: (layers, projectName) => {
       if (!layers.length) return;
       const base = get().project;
@@ -1532,8 +1680,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
     cleanupUnusedSources: () => {
       const project = get().project;
-      const used = new Set<string>();
-      for (const track of project.tracks) for (const clip of track.clips) used.add(clip.sourceId);
+      // 与检查器“未入轨”标签共用同一口径：只被嵌套序列引用的素材同样受保护。
+      const used = collectUsedSourceIds(project);
       const unused = project.sources.filter((source) => !used.has(source.id));
       if (!unused.length) return 0;
       mutate(`清理未使用素材（${unused.length}）`, (current) => ({ ...current, sources: current.sources.filter((source) => used.has(source.id)) }));
@@ -1541,7 +1689,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
     removeSource: (sourceId) => {
       const project = get().project;
-      const used = project.tracks.some((track) => track.clips.some((clip) => clip.sourceId === sourceId));
+      const used = collectUsedSourceIds(project).has(sourceId);
       if (used) return false;
       mutate('移除素材', (current) => ({ ...current, sources: current.sources.filter((source) => source.id !== sourceId) }));
       return true;
@@ -2031,12 +2179,75 @@ export const useEditorStore = create<EditorState>()((set, get) => {
                     x: Math.max(-200, Math.min(200, patch.x == null ? clip.transform.x : patch.x)),
                     y: Math.max(-200, Math.min(200, patch.y == null ? clip.transform.y : patch.y)),
                     rotation: Math.max(-3600, Math.min(3600, patch.rotation == null ? (clip.transform.rotation || 0) : patch.rotation)),
+                    ...mirrorFlags(clip.transform),
+                    ...(patch.flipX === undefined ? {} : { flipX: !!patch.flipX }),
+                    ...(patch.flipY === undefined ? {} : { flipY: !!patch.flipY }),
                   },
                 }
                 : clip,
             ),
           })),
         ), `transform:${clipId}`),
+    toggleClipMirror: (clipId, axis) => {
+      const key = mirrorKey(axis);
+      mutate(`镜像画面 · ${axis === 'x' ? '水平' : '垂直'}`, (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => {
+              if (clip.id !== clipId || clip.type === 'audio') return clip;
+              const nextOn = !clip.transform?.[key];
+              return { ...clip, transform: setMirror(clip.transform, axis, nextOn) } as Clip;
+            }),
+          })),
+        ),
+      );
+    },
+    toggleTrackMirror: (trackId, axis) => {
+      const key = mirrorKey(axis);
+      mutate(`镜像画面 · 整轨${axis === 'x' ? '水平' : '垂直'}`, (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => {
+            if (track.id !== trackId) return track;
+            const visual = track.clips.filter((clip) => clip.type !== 'audio');
+            if (!visual.length) return track;
+            const nextOn = !visual.every((clip) => !!clip.transform?.[key]);
+            return {
+              ...track,
+              clips: track.clips.map((clip) =>
+                clip.type === 'audio' ? clip : ({ ...clip, transform: setMirror(clip.transform, axis, nextOn) } as Clip),
+              ),
+            };
+          }),
+        ),
+      );
+    },
+    setClipChromaKey: (clipId, key) => {
+      const normalized = key ? normalizeChromaKey(key) : null;
+      mutate('超级键 · 片段', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId && clip.type !== 'audio'
+                ? ({ ...clip, chromaKey: normalized || undefined } as Clip)
+                : clip,
+            ),
+          })),
+        ), `chroma:${clipId}`);
+    },
+    applyTrackChromaKey: (trackId, key) => {
+      const normalized = key ? normalizeChromaKey(key) : null;
+      mutate('超级键 · 整轨', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => track.id !== trackId ? track : ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.type === 'audio' ? clip : ({ ...clip, chromaKey: normalized || undefined } as Clip),
+            ),
+          })),
+        ), `chroma-track:${trackId}`);
+    },
     keyframeClip: (clipId, frame, properties) => {
       const props: KeyframeProperty[] = properties && properties.length
         ? properties

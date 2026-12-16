@@ -1,0 +1,37 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+const root='D:/dsh-bin/playbacktool';
+const userData=path.join(root,'demo/tools/out/dnxhr-userdata');
+fs.rmSync(userData,{recursive:true,force:true});
+fs.mkdirSync(path.join(userData,'session-cache'),{recursive:true});
+const source={id:'src-v',type:'video',name:'sample',path:path.join(root,'testdata/sample.mp4'),url:'',proxyUrl:null,proxyPath:null,thumbUrl:null,thumbPath:null,duration:2,durationFrames:48,fps:24,width:640,height:360,alignment:'automatic'};
+const cb={opacity:1,crop:{left:0,top:0,right:0,bottom:0},transform:{scale:1,x:0,y:0,rotation:0},disabled:false,blendMode:'normal',reverse:false,freezeFrame:false,keyframes:[]};
+const project={version:1,name:'DNxHR 导出测试',fps:'24',fpsValue:24,width:640,height:360,crop:{left:0,top:0,right:0,bottom:0},currentFrame:0,exportRange:null,viewportLayout:1,viewports:[null,null,null,null],viewportTransforms:[{zoom:1,panX:0,panY:0}],sources:[source],tracks:[{id:'t1',type:'video',name:'视频 1',muted:false,volume:100,clips:[{...cb,id:'c1',name:'sample',type:'video',sourceId:'src-v',start:0,duration:48,inFrame:0,outFrame:47}]}],sequences:[],markers:[],annotations:[],playQueue:[],queueEnabled:false};
+fs.writeFileSync(path.join(userData,'session-cache/session.json'),JSON.stringify({version:1,savedAt:new Date().toISOString(),project},null,2));
+fs.writeFileSync(path.join(userData,'settings.json'),JSON.stringify({ui:{language:'zh-CN'}},null,2));
+const outPath=path.join(root,'demo/tools/out/dnxhr-test.mxf');
+fs.rmSync(outPath,{force:true});
+const env={...process.env,PT_USER_DATA:userData}; delete env.ELECTRON_RUN_AS_NODE;
+const app=spawn(path.join(root,'runtime/playbacktool.exe'),['--no-sandbox','--remote-debugging-port=9455',`--user-data-dir=${userData}`],{cwd:root,env,stdio:'ignore'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let page; for(let i=0;i<50;i++){try{const l=await fetch('http://127.0.0.1:9455/json/list').then(r=>r.json());page=l.find(t=>t.type==='page');if(page)break}catch{}await sleep(200)}
+if(!page) throw new Error('no page');
+const ws=new WebSocket(page.webSocketDebuggerUrl); await new Promise(r=>ws.addEventListener('open',r,{once:true}));
+let id=0;const pending=new Map();const problems=[];
+ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id)}if(m.method==='Runtime.exceptionThrown')problems.push(m.params.exceptionDetails?.text||'exception');if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')problems.push(m.params.args?.map(a=>a.value).join(' '))});
+const send=(method,params={})=>new Promise((res,rej)=>{const n=++id;pending.set(n,m=>m.error?rej(new Error(JSON.stringify(m.error))):res(m.result));ws.send(JSON.stringify({id:n,method,params}))});
+const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.text);return r.result?.value};
+const shot=async name=>{const {data}=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(root,`demo/tools/out/${name}.png`),Buffer.from(data,'base64'))};
+await send('Runtime.enable');await send('Page.enable');await send('Page.reload');await sleep(2000);
+await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='恢复')?.click()`);await sleep(1200);
+await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='导出');b?.click();return !!b;})()`);await sleep(800);
+const hasModal=await ev(`!!document.querySelector('.export-modal')`);
+const setFormat=await ev(`(()=>{const s=document.querySelector('.export-modal select');if(!s)return false; s.value='dnxhr'; s.dispatchEvent(new Event('change',{bubbles:true})); return true;})()`);await sleep(400);
+const setPath=await ev(`(()=>{const i=document.querySelector('.export-modal input.text-input');if(!i)return false;const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(i,${JSON.stringify(outPath)});i.dispatchEvent(new Event('input',{bubbles:true}));return i.value;})()`);await sleep(400);
+const start=await ev(`(()=>{const b=[...document.querySelectorAll('.export-modal button')].find(x=>/^(开始导出|导出|Start export)$/.test(x.textContent.trim()));if(!b)return false;b.click();return true})()`);
+let done='',error='';
+for(let i=0;i<180;i++){done=await ev(`document.querySelector('.success-line')?.innerText||''`);error=await ev(`document.querySelector('.export-modal .error-line')?.innerText||''`);if(done||error)break;await sleep(500)}
+await shot('dnxhr-export');
+console.log(JSON.stringify({hasModal,setFormat,setPath,start,done,error:error.slice(0,600),exists:fs.existsSync(outPath),size:fs.existsSync(outPath)?fs.statSync(outPath).size:0,problems},null,2));
+ws.close();app.kill();await sleep(300);

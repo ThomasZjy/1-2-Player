@@ -709,6 +709,12 @@ function registerIpc() {
   });
   ipcMain.handle('p1:transcodePlan', async (_event, payload) => transcoder.planTranscode(payload));
   ipcMain.handle('p1:cancelTranscode', async (_event, jobId) => transcoder.cancelTranscode(jobId));
+  // T15 批量改名：仅 IPC 注册转发，实现位于 main/transcoder.js
+  ipcMain.handle('p1:renamePickFiles', async (event) => transcoder.renamePickFiles(BrowserWindow.fromWebContents(event.sender)));
+  ipcMain.handle('p1:renamePickFolder', async (event) => transcoder.renamePickFolder(BrowserWindow.fromWebContents(event.sender)));
+  ipcMain.handle('p1:renamePickOutputDir', async (event, payload) => transcoder.renamePickOutputDir(payload, BrowserWindow.fromWebContents(event.sender)));
+  ipcMain.handle('p1:renameCheckTargets', async (_event, payload) => transcoder.planRename(payload));
+  ipcMain.handle('p1:renameExecute', async (_event, payload) => transcoder.executeRename(payload));
   ipcMain.handle('p1:openCropWindow', async (_event, payload) => {
     if (cropWindow && !cropWindow.isDestroyed()) {
       cropWindow.webContents.send('p1:crop-payload', payload);
@@ -1051,6 +1057,14 @@ function registerIpc() {
       return await p1.beginFrameExport(payload);
     } catch (err) {
       const info = logger.error('export.begin', err, { payload });
+      throw new Error(formatDiagnostic(info));
+    }
+  });
+  ipcMain.handle('p1:previewSequenceExport', async (_event, payload) => {
+    try {
+      return p1.previewSequenceExport(payload);
+    } catch (err) {
+      const info = logger.error('export.preview', err, { payload });
       throw new Error(formatDiagnostic(info));
     }
   });
@@ -1423,7 +1437,7 @@ app.whenReady().then(async () => {
     registerIpc();
 
     const settings = settingsStore.get();
-    cache.cleanup(settings.performance.diskCacheMB * 1024 * 1024);
+    // T10：磁盘缓存清理会同步遍历并可能删除缓存目录，移到首屏显示后再做（见 did-finish-load）。
     if (SAFE_MODE) logger.info('app.safeMode', { enabled: true });
     const mayaSettings = SAFE_MODE ? { ...settings.maya, enabled: false, bidirectional: false } : settings.maya;
     maya = new MayaClient((status) => {
@@ -1480,6 +1494,16 @@ app.whenReady().then(async () => {
     mainWindow.webContents.once('did-finish-load', () => {
       send('app:ready', { settings, safeMode: SAFE_MODE });
       send('p1:safe-mode', { enabled: SAFE_MODE });
+      // T10：首屏就绪 1.5s 后再清理磁盘缓存，不占用打开窗口的关键路径；失败只记日志。
+      setTimeout(() => {
+        try {
+          const started = Date.now();
+          const remaining = cache.cleanup(settings.performance.diskCacheMB * 1024 * 1024);
+          logger.info('main.cacheCleanup', { ms: Date.now() - started, budgetMB: settings.performance.diskCacheMB, remainingBytes: remaining });
+        } catch (error) {
+          try { logger.warn('main.cacheCleanup', { failed: true, message: error && error.message ? String(error.message) : String(error) }); } catch {}
+        }
+      }, 1500);
     });
 
     app.on('activate', () => {

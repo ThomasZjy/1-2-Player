@@ -14,12 +14,16 @@ export type ShortcutAction =
   | 'split'
   | 'deleteClip'
   | 'segmentPrev'
-  | 'segmentNext';
+  | 'segmentNext'
+  | 'viewport1'
+  | 'viewport2'
+  | 'viewport4';
 
-export type ShortcutScope = 'playback' | 'edit' | 'segment';
+export type ShortcutScope = 'playback' | 'view' | 'edit' | 'segment';
 
 export const SHORTCUT_SCOPES: { id: ShortcutScope; label: string; desc: string }[] = [
   { id: 'playback', label: '播放控制', desc: '任何时候可用，输入框里不触发。' },
+  { id: 'view', label: '视图切换', desc: '编辑 / 审片 / 沉浸下可用；输入框、输入法组合中不触发。' },
   { id: 'edit', label: '剪辑操作', desc: '需要时间线有选中片段时生效。' },
   { id: 'segment', label: '串播跳段', desc: '仅在「串播」开启时生效。' },
 ];
@@ -49,6 +53,10 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'deleteClip', label: '删除片段', defaultKey: 'Delete', hint: '', scope: 'edit' },
   { id: 'segmentPrev', label: '上一段（串播）', defaultKey: 'Alt+ArrowLeft', hint: '跳到上一段的起点', scope: 'segment' },
   { id: 'segmentNext', label: '下一段（串播）', defaultKey: 'Alt+ArrowRight', hint: '跳到下一段的起点', scope: 'segment' },
+  // 视口快捷键放在定义末尾：旧用户若把 1/2/4 绑给已有动作，按键解析仍优先保留旧绑定（设置页会提示冲突）。
+  { id: 'viewport1', label: '单视口', defaultKey: '1', hint: '一个画面（编辑 / 审片 / 沉浸可用）', scope: 'view' },
+  { id: 'viewport2', label: '双视口', defaultKey: '2', hint: '左右两个画面', scope: 'view' },
+  { id: 'viewport4', label: '四视口', defaultKey: '4', hint: '2×2 四个画面', scope: 'view' },
 ];
 
 export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = SHORTCUT_DEFINITIONS.reduce(
@@ -125,7 +133,7 @@ export function listShortcutConflicts(shortcuts: Partial<Record<ShortcutAction, 
 
 /** 按作用域分组，供设置页归类展示。 */
 export function shortcutsByScope(): Record<ShortcutScope, ShortcutDefinition[]> {
-  const grouped: Record<ShortcutScope, ShortcutDefinition[]> = { playback: [], edit: [], segment: [] };
+  const grouped: Record<ShortcutScope, ShortcutDefinition[]> = { playback: [], view: [], edit: [], segment: [] };
   for (const definition of SHORTCUT_DEFINITIONS) grouped[definition.scope].push(definition);
   return grouped;
 }

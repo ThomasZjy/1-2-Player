@@ -4,6 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>1-2-Player</title>
+    <script>
+      // 首帧着色：在 React/CSS 加载前应用最近一次主题，避免启动时先闪一下旧暗色。
+      (function () {
+        try {
+          var q = window.location.search || '';
+          if (/[?&](transcode|montage|brush|paint|crop)=1/.test(q)) return;
+          var saved = window.localStorage.getItem('p12.appliedTheme') || 'orbit';
+          var root = document.documentElement;
+          if (saved === 'dark') {
+            root.dataset.theme = 'orbit';
+            root.dataset.tone = 'dark';
+          } else if (saved === 'light' || saved === 'maya') {
+            root.dataset.theme = saved;
+          } else {
+            root.dataset.theme = 'orbit';
+          }
+        } catch (error) { /* 无法访问 localStorage 时保持默认 Orbit 浅色 */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

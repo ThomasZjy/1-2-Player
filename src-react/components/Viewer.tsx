@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Compositor } from '../lib/compositor';
 import { AudioEngine } from '../lib/audioEngine';
 import { setAudioMeterLevel } from '../lib/audioMeter';
-import FbxLayer from './FbxLayer';
+// T10：three/FBX 体积大且默认工程没有 FBX 片段；按需加载，避免每次启动都解析并创建 WebGL 渲染器。
+const FbxLayer = lazy(() => import('./FbxLayer'));
 import PerfOverlay from './PerfOverlay';
 import PaintOverlay from './PaintOverlay';
 import BrushToolbox from './BrushToolbox';
@@ -16,6 +18,7 @@ import { useEditorStore } from '../store/editorStore';
 import type { AnnotationLayer, AnnotationTool } from '../types';
 import { useT } from '../lib/i18n';
 import { translatePhrase } from '../lib/i18n';
+import { compareModeLabel, type CompareMode } from '../lib/viewerCompare';
 const tx = translatePhrase;
 
 function loadBrushState(): Record<string, unknown> {
@@ -32,6 +35,8 @@ interface Props {
   onHideStats?: () => void;
   annotationDuration?: number;
   immersive?: boolean;
+  /** T11：审片模式隐藏编辑专用控件（性能/画笔/FBX/工具箱），HUD 段信息交给画外 dock，避免重复。 */
+  reviewMode?: boolean;
   timelineVisible?: boolean;
   inspectorVisible?: boolean;
   onToggleTimeline?: () => void;
@@ -125,7 +130,7 @@ function constrainCornerCrop(
   };
 }
 
-export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false, timelineVisible = true, inspectorVisible = true, onToggleTimeline, onToggleInspector, fbxVisible = true, onToggleFbx, onOpenMultiview }: Props) {
+export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false, reviewMode = false, timelineVisible = true, inspectorVisible = true, onToggleTimeline, onToggleInspector, fbxVisible = true, onToggleFbx, onOpenMultiview }: Props) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -171,6 +176,55 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [viewZoom, setViewZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [viewMode, setViewMode] = useState(() => window.localStorage.getItem('p12.viewMode') === '1');
+  // T12：RV 式临时对比只属于查看器预览：不进工程、不写历史、不参与导出；默认关闭且不持久化。
+  const [compareMode, setCompareMode] = useState<CompareMode>('off');
+  const [compareOpen, setCompareOpen] = useState(false);
+  const compareModeRef = useRef<CompareMode>('off');
+  compareModeRef.current = compareMode;
+  const compareControlRef = useRef<HTMLDivElement | null>(null);
+  const comparePopoverRef = useRef<HTMLDivElement | null>(null);
+  const [comparePos, setComparePos] = useState<{ top: number; left: number; width: number } | null>(null);
+  // T12 自审：浮层改为按视口 fixed 定位，避免 1000×640 小窗下被 .viewer-wrap 的 overflow:hidden 裁掉下半截。
+  useEffect(() => {
+    if (!compareOpen) { setComparePos(null); return; }
+    const place = () => {
+      const anchor = compareControlRef.current ? compareControlRef.current.querySelector('[data-compare-toggle]') : null;
+      const pop = comparePopoverRef.current;
+      if (!anchor || !pop) return;
+      const a = anchor.getBoundingClientRect();
+      const rect = pop.getBoundingClientRect();
+      const width = Math.round(rect.width || 252);
+      const height = Math.round(pop.offsetHeight || rect.height || 220);
+      let left = a.right - width;
+      left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+      let top = a.bottom + 6;
+      if (top + height > window.innerHeight - 8) {
+        const above = a.top - height - 6;
+        top = above >= 8 ? above : Math.max(8, window.innerHeight - height - 8);
+      }
+      setComparePos({ top: Math.round(top), left: Math.round(left), width });
+    };
+    place();
+    const raf = requestAnimationFrame(place);
+    window.addEventListener('resize', place);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', place); };
+  }, [compareOpen, compareMode]);
+  useEffect(() => {
+    if (!compareOpen) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      const inControl = !!(compareControlRef.current && compareControlRef.current.contains(target));
+      const inPopover = !!(comparePopoverRef.current && comparePopoverRef.current.contains(target));
+      if (!inControl && !inPopover) setCompareOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setCompareOpen(false); };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [compareOpen]);
   const brushDefaults = useRef(loadBrushState()).current;
   const [paintActive, setPaintActive] = useState(false);
   const [paintTool, setPaintTool] = useState<AnnotationTool>((brushDefaults.tool as AnnotationTool) || 'pen');
@@ -273,6 +327,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const rows = layout === 4 ? 2 : 1;
   const viewports = project.viewports || [null, null, null, null];
   const viewportTransforms = project.viewportTransforms || [0, 1, 2, 3].map(() => ({ zoom: 1, panX: 0, panY: 0 }));
+  const hasFbxClips = project.tracks.some((track) => track.clips.some((clip) => clip.type === 'fbx'));
   const videoTracksTop = project.tracks.filter((track) => track.type === 'video');
   const mainClip = layout > 1
     ? videoTracksTop[0]?.clips.find((clip) => clip.start <= project.currentFrame && project.currentFrame < clip.start + clip.duration) || null
@@ -428,6 +483,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               previewFrame,
               state.playing && state.playDirection === 'forward',
               viewRef.current,
+              compareModeRef.current,
             );
           } else if (mainTrack && soloClip) {
             const tempProject = {
@@ -442,6 +498,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               state.project.currentFrame,
               state.playing && state.playDirection === 'forward',
               viewRef.current,
+              compareModeRef.current,
             );
           } else {
             await compositor.drawPreview(
@@ -452,6 +509,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               state.project.currentFrame,
               state.playing && state.playDirection === 'forward',
               viewRef.current,
+              compareModeRef.current,
             );
           }
           const slots = slotsNow;
@@ -787,10 +845,14 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         >
           <div className="viewport-cell main">
             <canvas ref={canvasRef} />
-            <FbxLayer slot={0} clipId={viewports[0] || null} visible={fbxVisible} />
+            {hasFbxClips && (
+              <Suspense fallback={null}>
+                <FbxLayer slot={0} clipId={viewports[0] || null} visible={fbxVisible} />
+              </Suspense>
+            )}
             <PaintOverlay
               project={project}
-              active={paintActive && !cropEditing && !clipCropEditing}
+              active={!reviewMode && paintActive && !cropEditing && !clipCropEditing}
               tool={paintTool}
               color={paintColor}
               width={paintWidth}
@@ -807,7 +869,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
                 points,
               })}
             />
-            {showStats && <PerfOverlay compositor={compositor} onClose={onHideStats} />}
+            {showStats && !reviewMode && <PerfOverlay compositor={compositor} onClose={onHideStats} />}
             <span className="viewport-label">
               {layout > 1 || manualMainChoice ? `主 · ${mainLabelSuffix}` : tr('viewer.main')}
             </span>
@@ -820,6 +882,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               <span>{layout > 1 ? tx(`主 · ${mainLabelSuffix}`) : tx('主合成（全部轨道）')}</span>
               <span className="viewport-main-chevron">⌄</span>
             </button>
+            {compareMode !== 'off' && (
+              <span className="compare-badge" data-compare-badge>{tx('对比')} · {tx(compareModeLabel(compareMode))} · {tx('上层 vs 其余层')}</span>
+            )}
             {project.sources.length === 0 && (
               <div className="viewer-empty">
                 <div className="viewer-icon">◫</div>
@@ -864,7 +929,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
                   onPointerUp={onExtraPointerUp}
                   onPointerCancel={onExtraPointerUp}
                 />
-                <FbxLayer slot={slot} clipId={viewports[slot] || null} visible={fbxVisible} />
+                {hasFbxClips && (
+                  <Suspense fallback={null}>
+                    <FbxLayer slot={slot} clipId={viewports[slot] || null} visible={fbxVisible} />
+                  </Suspense>
+                )}
                 {!videoTracksTop[slot] && (
                   <div className="viewport-empty">
                     {tx('无对应轨道')}<br />{tx('在检查器选择片段')}
@@ -912,20 +981,67 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           <span className="view-zoom">{Math.round(viewZoom * 100)}%</span>
           <button className="mini-btn" onClick={resetView} title={tx("恢复 100% 并居中")}>{tr('viewer.fit')}</button>
           <span className="tool-sep" />
-          <button
-            className={`mini-btn${showStats ? ' active' : ''}`}
-            onClick={onToggleStats}
-            title={tx("显示/隐藏性能信息")}
-          >{tx('性能')}</button>
-          <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
-            {tx('画笔')}
-          </button>
-          <button className={`mini-btn${fbxVisible ? ' active' : ''}`} onClick={onToggleFbx} title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}>
-            FBX
-          </button>
+          <div
+            className="compare-control"
+            ref={compareControlRef}
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className={`mini-btn compare-toggle${compareMode !== 'off' ? ' active' : ''}`}
+              data-compare-toggle
+              aria-haspopup="dialog"
+              aria-expanded={compareOpen}
+              aria-pressed={compareMode !== 'off'}
+              title={tx('查看器临时对比：叠画面 / 差值；只影响预览，不改工程、不导出')}
+              onClick={() => setCompareOpen((value) => !value)}
+            >{tx('对比')}</button>
+            {compareOpen && createPortal((
+              <div
+                className="compare-popover"
+                role="dialog"
+                aria-label={tx('查看器临时对比')}
+                ref={comparePopoverRef}
+                style={comparePos ? { position: 'fixed', top: comparePos.top, left: comparePos.left, right: 'auto', width: comparePos.width } : { visibility: 'hidden' }}
+              >
+                <div className="compare-popover-title"><b>{tx('临时对比')}</b><span>{tx('仅查看器 · 不写入工程 · 不导出')}</span></div>
+                {(['off', 'overlay', 'difference'] as CompareMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-compare-mode={mode}
+                    className={`compare-option${compareMode === mode ? ' active' : ''}`}
+                    aria-pressed={compareMode === mode}
+                    onClick={() => { setCompareMode(mode); setCompareOpen(false); }}
+                  >
+                    <b>{tx(compareModeLabel(mode))}</b>
+                    <em>{mode === 'off' ? tx('恢复普通预览') : mode === 'overlay' ? tx('上层 50% + 下层 50% 叠在一起看') : tx('|上层 − 下层| × 4，相同处为纯黑')}</em>
+                  </button>
+                ))}
+                <p className="compare-popover-hint">{tx('上层 = 当前帧最上层可见画面，下层 = 其余可见层的合成（同源或不同源均可）。至少需要两层可见画面；FBX 与多画面拼接暂不参与。对比时暂不叠加标注，也不会改动工程或导出。')}</p>
+              </div>
+            ), document.body)}
+          </div>
+          {!reviewMode && (
+            <>
+              <span className="tool-sep" />
+              <button
+                className={`mini-btn${showStats ? ' active' : ''}`}
+                onClick={onToggleStats}
+                title={tx("显示/隐藏性能信息")}
+              >{tx('性能')}</button>
+              <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
+                {tx('画笔')}
+              </button>
+              <button className={`mini-btn${fbxVisible ? ' active' : ''}`} onClick={onToggleFbx} title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}>
+                FBX
+              </button>
+            </>
+          )}
         </div>
 
-        {!brushDetached && <BrushToolbox
+        {!reviewMode && !brushDetached && <BrushToolbox
           active={paintActive}
           tool={paintTool}
           color={paintColor}
@@ -955,7 +1071,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         {clipCropEditing && <div className="crop-hint clip">{tr('viewer.clipCropHint')}</div>}
 
         <div className="viewer-hud">
-          {reviewInfo && (
+          {reviewInfo && !reviewMode && (
             <span className="queue-hud" data-review-segment={`${reviewInfo.index}/${reviewInfo.total}`}>
               {tx(reviewInfo.kind)} {reviewInfo.index}/{reviewInfo.total}
               {reviewInfo.name ? ` · ${reviewInfo.name}` : ''}
@@ -1049,8 +1165,12 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           <span className="muted">/ {total}</span>
         </div>
         <button
-          className={`mini-btn${loopPlayback ? ' active' : ''}`}
-          title={tx(project.exportRange ? '循环播放当前导出范围' : '循环播放整个时间线')}
+          className={`mini-btn loop-toggle${loopPlayback ? ' active' : ''}`}
+          aria-label={tx('循环播放')}
+          aria-pressed={loopPlayback}
+          title={tx(loopPlayback
+            ? `循环播放：开${project.exportRange ? `（导出范围 ${project.exportRange.start + 1}–${project.exportRange.end} 帧）` : '（整条时间线）'} · 点击关闭`
+            : `循环播放：关${project.exportRange ? ` · 点击循环导出范围 ${project.exportRange.start + 1}–${project.exportRange.end} 帧` : ' · 点击循环整条时间线'}`)}
           onClick={toggleLoop}
         >🔁</button>
         <div className="speed-group" onWheel={(event) => {

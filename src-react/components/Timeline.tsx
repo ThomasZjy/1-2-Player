@@ -7,6 +7,7 @@ import { replaceClipMedia, separateClipAudio } from '../lib/clipActions';
 import { useT } from '../lib/i18n';
 import WaveformCanvas from './WaveformCanvas';
 import { translatePhrase } from '../lib/i18n';
+import { formatRulerLabel, pickRulerSteps } from '../../shared/timecode.js';
 const tx = translatePhrase;
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
@@ -100,6 +101,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const setCurrentFrame = useEditorStore((state) => state.setCurrentFrame);
   const setPlaying = useEditorStore((state) => state.setPlaying);
   const setZoom = useEditorStore((state) => state.setZoom);
+  const addClip = useEditorStore((state) => state.addClip);
   const selectClip = useEditorStore((state) => state.selectClip);
   const selectTrack = useEditorStore((state) => state.selectTrack);
   const moveClip = useEditorStore((state) => state.moveClip);
@@ -718,11 +720,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   };
 
   const secondFrames = Math.max(1, Math.round(project.fpsValue || 24));
-  const RULER_STEPS = [1, 2, 5, 10, 12, 24, 48, 96, 240, 480, 960];
   const minorPx = 10;
   const labelPx = 56;
-  const minorStep = RULER_STEPS.find((step) => step * zoom >= minorPx) || RULER_STEPS[RULER_STEPS.length - 1];
-  const tickStep = RULER_STEPS.find((step) => step * zoom >= labelPx && step % minorStep === 0) || RULER_STEPS[RULER_STEPS.length - 1];
+  // 刻度步长抽到共享纯函数：标签间距 ≥ labelPx、次刻度间距 ≥ minorPx，次刻度整除标签步长（长序列/半屏适配不再只剩 0 标签）。
+  const { minorStep, tickStep } = pickRulerSteps(zoom, minorPx, labelPx);
   const minorTicks: number[] = [];
   for (let frame = Math.max(0, Math.floor(viewStart / minorStep) * minorStep); frame <= viewEnd; frame += minorStep) {
     if (frame % tickStep !== 0) minorTicks.push(frame);
@@ -838,8 +839,32 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
 
   return (
     <section className={`timeline-pane mode-${editorMode}${scopeSequenceId ? ' scope-open' : ''}`} style={paneStyle}
-      onDragOver={(event) => { if (event.dataTransfer.types.some((type) => type.includes('p12-effect'))) event.preventDefault(); }}
+      onDragOver={(event) => { if (Array.from(event.dataTransfer.types || []).some((type) => type.includes('p12-effect') || type === 'text/x-p12-source')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={(event) => {
+        // T13：素材库/待播面板里的素材可直接拖到视频轨或音频轨，落点即起始帧；拖动时不会触发文件投递遮罩。
+        const sourceId = event.dataTransfer.getData('text/x-p12-source');
+        if (sourceId) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (scopeSequenceId) { onNotify?.(tx('嵌套集合内暂不支持直接拖入素材，请先回到主时间线'), 'error'); return; }
+          const source = project.sources.find((item) => item.id === sourceId);
+          if (!source) { onNotify?.(tx('找不到该素材，可能已被移除'), 'error'); return; }
+          const dropTarget = event.target as HTMLElement;
+          const dropTrackId = dropTarget.closest('[data-track-id]')?.getAttribute('data-track-id');
+          const dropTrack = dropTrackId ? project.tracks.find((track) => track.id === dropTrackId) : null;
+          if (dropTrack) {
+            const isAudioSource = source.type === 'audio';
+            if (isAudioSource !== (dropTrack.type === 'audio')) {
+              onNotify?.(tx(isAudioSource ? '音频素材只能放到音频轨' : '画面素材只能放到视频轨'), 'error');
+              return;
+            }
+          }
+          const frame = dropTrack && contentRef.current ? frameFromClientX(event.clientX, contentRef.current) : project.currentFrame;
+          const clipId = addClip(sourceId, dropTrack ? dropTrack.id : undefined, frame);
+          if (clipId) onNotify?.(tx('已加入轨道：' + source.name), 'ok');
+          else onNotify?.(tx('未能加入轨道：目标轨道类型不匹配或当前模式不可编辑'), 'error');
+          return;
+        }
         const visual = event.dataTransfer.getData('text/x-p12-effect');
         const audio = event.dataTransfer.getData('text/x-p12-audio-effect');
         if (!visual && !audio) return;
@@ -1003,9 +1028,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                 ))}
                 {ticks.map((frame) => (
                   <span key={frame} style={{ left: frame * zoom }}>
-                    {timeDisplay === 'timecode'
-                      ? `${String(Math.floor(frame / project.fpsValue / 3600)).padStart(2, '0')}:${String(Math.floor(frame / project.fpsValue / 60) % 60).padStart(2, '0')}:${String(Math.floor(frame / project.fpsValue) % 60).padStart(2, '0')}:${String(Math.round(frame % project.fpsValue)).padStart(2, '0')}`
-                      : `${frame}f`}
+                    {formatRulerLabel(frame, project.fpsValue, timeDisplay)}
                   </span>
                 ))}
                 {(project.markers || []).map((marker) => (
@@ -1014,7 +1037,7 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                     type="button"
                     className="ruler-marker"
                     style={{ left: marker.frame * zoom, borderColor: marker.color, color: marker.color }}
-                    title={`${marker.frame}f${marker.note ? ' · ' + marker.note : ''}`}
+                    title={`${formatRulerLabel(marker.frame, project.fpsValue, timeDisplay)}${marker.note ? ' · ' + marker.note : ''}`}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -1324,12 +1347,24 @@ function TrackHeader({ track, rowHeight, active, onSelect, onMute, onSolo, onRes
     <div className={`track-header ${track.type}${active ? ' active' : ''}`} data-track-id={track.id} style={{ height: rowHeight }} onClick={onSelect} onContextMenu={onMenu}>
       <span className="track-kind">{track.type === 'video' ? 'V' : 'A'}</span>
       <span className="track-name">{tx(track.name)}</span>
-      <button className={`solo-btn${track.solo ? ' active' : ''}`} title={tx('独奏：其他轨道静音')} onClick={(event) => { event.stopPropagation(); onSolo(); }}>
-        S
-      </button>
-      <button className={`mute-btn${track.muted ? ' muted' : ''}`} onClick={(event) => { event.stopPropagation(); onMute(); }}>
-        {track.muted ? '静音' : 'M'}
-      </button>
+      {track.type === 'audio' && (
+        <button
+          className={`solo-btn${track.solo ? ' active' : ''}`}
+          title={tx(track.solo ? '取消独奏：恢复其它音频轨' : '独奏：其他轨道静音')}
+          aria-label={tx('独奏')}
+          aria-pressed={!!track.solo}
+          onClick={(event) => { event.stopPropagation(); onSolo(); }}
+        >S</button>
+      )}
+      <button
+        className={`mute-btn${track.muted ? ' muted' : ''}`}
+        title={tx(track.type === 'audio'
+          ? (track.muted ? '取消静音：恢复这条音频轨' : '静音：这条音频轨不出声，导出同样生效')
+          : (track.muted ? '恢复该轨画面与内嵌声音' : '静音：隐藏该轨画面并静音内嵌音频，导出同样生效'))}
+        aria-label={tx('静音')}
+        aria-pressed={!!track.muted}
+        onClick={(event) => { event.stopPropagation(); onMute(); }}
+      >M</button>
       <span className="track-resize" title={tx("拖动调整这条轨道的高度")} onPointerDown={onResize} />
     </div>
   );

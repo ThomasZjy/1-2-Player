@@ -70,6 +70,12 @@ export async function importAudioFromPath(filePath: string): Promise<AudioSource
   return audio;
 }
 
+/** T13：只读取音频素材，不直接入轨（由导入摆放面板决定落位或仅入库）。 */
+export async function loadAudioFromPath(filePath: string): Promise<AudioSource> {
+  const state = useEditorStore.getState();
+  return await window.api!.p1.importAudio({ path: filePath, fps: state.project.fpsValue }) as AudioSource;
+}
+
 export async function pickAndImportAudio(): Promise<AudioSource | null> {
   const file = await window.api?.p1.pickAudio();
   if (!file) return null;
