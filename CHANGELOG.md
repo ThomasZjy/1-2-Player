@@ -1,6 +1,6 @@
 # 1.3.3（2026-12-17，画笔工具箱拖动跟手、独立窗可拖出主窗口修复）
 
-> 修复版，基于 v1.3.2（commit `d599c2e`）；源码 tag `v1.3.3`（发布提交见 `release/README.md` 与 `docs/更新公告/1.3.3-release-notes.md`）。本补丁只修 1.3.2 实机复验的 DEF-003（P2，L1，用户 m00754 反馈），不改数据模型、能力矩阵、公共 API/IPC、导出格式、工程格式、主进程窗口参数或发布脚本；不动已发 `v1.3.1`/`v1.3.2` tag。
+> 修复版，基于 v1.3.2（commit `d599c2e`）；源码 tag `v1.3.3` → `5fe2e0f`（见 `release/README.md` 与 `docs/更新公告/1.3.3-release-notes.md`）。本补丁只修 1.3.2 实机复验的 DEF-003（P2，L1，用户 m00754 反馈），不改数据模型、能力矩阵、公共 API/IPC、导出格式、工程格式、主进程窗口参数或发布脚本；不动已发 `v1.3.1`/`v1.3.2` tag。
 
 ## 修复与变更
 
@@ -15,7 +15,7 @@
 - T18 E2E（`demo/tools/t18-verify.mjs`，最终 1.3.3 构建）：**9/9 checks、failed 0、problems []、6 张 `t18-*.png`**：① 应用内 12 步拖动每步 left/top 等于起点+指针位移，最大误差 0；松手保持指针位置（left 72/top 140, dock float）；再拖到指针超出窗口仍可抓住（left 1228=1280−52），松手吸附右缘；从右缘拖回左缘吸附；② 独立窗按可见标题区用 CDP 指针拖动：20 步屏幕 x 640→1400、误差 0；拖动前 outer x600、320×600，拖动后 x1400，主窗口 outer [10,10] 1296×808（右缘 1306），整窗在主窗外；随后点工具“直线”生效且窗口不再移动，点关闭回到应用内工具箱。修复前基线：4 项失败（应用内跟手/落点/边缘/独立标题拖动）。
 - T11 E2E：**46/46 checks、problems []、14 张 `t11-*.png`**；T17 E2E：**27/27 checks、problems []、10 张 `t17-*.png`**（审片画笔/撤销/F8、窄窗 Maya 可见/左右键、浅色/夜间等 1.3.2 修复回归保持）。
 - 全量 Electron 回归（最终 1.3.3 构建，`demo/tools/out/regression-133-summary.log`）：15 个脚本依次全部 exit 0（`demo/tools/out/regression-133-summary.log`；t11/t12/t16 首轮因 harness 窗口句柄漂移失败，改为按标题 FindWindow 后 `regression-133-rerun2-summary.log` 复跑全过，产品代码未因此改）：t6/t6b/t6c/t7 exit 0；t8 46/46、t9 23/23、t10 12/12、t11 46/46、t12 39/39、t13 76/76、t14 59/59、t15 43/43、t16 49/49、t17 27/27、t18 9/9，failed 0、problems 全 []
-- 打包：候选 docs 提交干跑临时目录→解压冒烟，随后打 annotated tag `v1.3.3` 正式 pack/zip/sha256→解压终包冒烟→preflight；实际 BUILD_INFO、zip 大小/SHA、冒烟计数于发布后回填
+- 打包：候选 docs 提交 `5fe2e0f` 干跑临时目录→解压冒烟 13/13（failed 0、problems []、4 张截图）→annotated tag `v1.3.3`（tag 对象 `ee3d735…`）→正式 pack/zip/sha256→解压终包冒烟 13/13（failed 0、problems []、4 张截图）→preflight 全过。干跑 BUILD_INFO built_at 2026-12-17 22:08:25、source_commit `5fe2e0f`、renderer_bundle `index-CfZNq0wJ.js`，干跑 zip `demo/tools/out/dryrun-1.3.3.zip` 204,639,073 B（120 entries）；正式 `dist/1-2-Player` built_at 22:12:40，zip `release/1-2-Player-1.3.3-win64.zip` 204,638,938 B（195.16 MB，120 entries，badTop 0，forbidden 0），SHA256 `14289d8034661999b72641d1a742af9c155d66d5113c522e55d991e90f78ccc9`。
 - 验收状态：DEF-003 已由实现者开发自测（D）与自动化回归验证，**待用户实机复验**（U：应用内拖动画笔工具箱跟手、松手在原位；点「独立」后按住可见标题区拖动可移出主窗口）；实现者不自判关闭缺陷。DEF-002 已由用户 m00754 验收关闭；DEF-001 仍待最终复验。
 
 ## 已知限制 / 未改
@@ -27,8 +27,8 @@
 
 ### 1.3.3 发布产物
 
-- 源码：tag `v1.3.3`（annotated）与发布提交：发布后回填；修复提交 `3826d90`；基于 `v1.3.2`（`d599c2e`）；不动已发 `v1.3.1`/`v1.3.2` tag。
-- 发布产物：`release/1-2-Player-1.3.3-win64.zip`、同名 `.sha256`、GitHub Release id 与资产 id/digest/大小：发布后回填（打 tag 后正式打包并经解压终包冒烟）。
+- 源码：tag `v1.3.3`（annotated，tag 对象 `ee3d735d6de7745edd37b8290257b21e6a548fe4`）指向发布提交 `5fe2e0f6c91abede0515bab064137813fff24ad4`；修复提交 `3826d90`；基于 `v1.3.2`（`d599c2e`）；不动已发 `v1.3.1`/`v1.3.2` tag。
+- 发布产物：`release/1-2-Player-1.3.3-win64.zip`（204,638,938 B / 195.16 MB；SHA256 `14289d8034661999b72641d1a742af9c155d66d5113c522e55d991e90f78ccc9`；120 entries，badTop 0，forbidden 0）与同名 `.sha256`（92 B，文件 SHA256 `c366e706c624d0aecda8448b5f70392af5454a2c45febd32f3df481db664b20d`）。GitHub Release id `486483966`（https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.3）：zip asset id `896153756`（state uploaded，digest `sha256:14289d80…8ccc9`）、`.sha256` asset id `896156521`（state uploaded，digest `sha256:c366e706…4b20d`），均与本地一致。
 - 手册：`docs/知识库/1-2-Player-使用手册-1.3.3.pdf`（21 章/65 页）。发布说明：`docs/更新公告/1.3.3-release-notes.md`。
 - 验收状态：DEF-003 已修复·开发自测通过·**待用户实机复验**（不关闭）；DEF-001 待最终复验；DEF-002 已由用户 m00754 验收关闭。执行卡见 `docs/产品改造台账.md`《1.3.3 修复记录》。
 
