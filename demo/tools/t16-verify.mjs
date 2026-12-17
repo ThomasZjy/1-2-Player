@@ -88,7 +88,7 @@ const HELPERS = `(() => {
 })()`;
 const esc = (x) => JSON.stringify(x);
 
-const EXTRA = "(() => {\n  const q = (s, r) => (r || document).querySelector(s);\n  const qa = (s, r) => [...(r || document).querySelectorAll(s)];\n  window.__t16 = {\n    placement: () => {\n      const m = q('.placement-modal'); if (!m) return { open: false };\n      const targetInputs = qa('input[name=p12-place-target]', m);\n      const modeInputs = qa('input[name=p12-place-mode]', m);\n      const sw = q('[data-placement-switch-edit]', m);\n      const note = q('[data-placement-review-note]', m);\n      return { open: true, locked: m.getAttribute('data-placement-locked'), title: ((q('.modal-header > div', m) || {}).textContent || '').trim(), modes: modeInputs.map((i) => ({ value: i.value, checked: i.checked, disabled: i.disabled })), targets: targetInputs.map((i) => ({ value: i.value, checked: i.checked, disabled: i.disabled })), confirm: ((q('[data-placement-confirm]', m) || {}).textContent || '').trim(), switchBtn: sw ? sw.textContent.trim() : null, note: note ? note.textContent.trim() : null, summary: ((q('[data-placement-summary]', m) || {}).textContent || '').trim(), track: !!q('select[data-placement-track]', m), start: !!q('input[data-placement-start]', m) };\n    },\n    toast: () => { const t = q('.toast'); return t ? t.textContent.trim() : ''; },\n    clickSwitch: () => { const b = q('[data-placement-switch-edit]'); if (!b) return false; b.click(); return true; },\n    clickCancel: () => { const b = qa('.placement-modal .modal-footer button').find((x) => x.textContent.trim() === '取消'); if (!b) return false; b.click(); return true; },\n    workspace: (text) => { const b = qa('.workspace-switch button').find((x) => x.textContent.trim() === text); if (!b) return false; b.click(); return true; },\n    cards: () => qa('.queue-modal .source-card').map((c) => { const plus = q('.source-buttons .mini-btn', c); const sep = q('.source-actions .mini-btn', c); return { id: c.getAttribute('data-source-id'), draggable: c.draggable, title: c.getAttribute('title') || '', plusDisabled: plus ? plus.disabled : null, separateDisabled: sep ? sep.disabled : null }; }),\n    libNote: () => { const n = q('[data-library-review-note]'); return n ? n.textContent.trim() : null; },\n    stubPlace: (on) => { const st = window.__p1Test.store; if (on) { if (!window.__origPlace) window.__origPlace = st.getState().placeImportedSources; st.setState({ placeImportedSources: () => ({ ok: false, reason: 'forbidden-media-stage', message: '注入失败测试：素材仍保留在待摆队列' }) }); } else if (window.__origPlace) { st.setState({ placeImportedSources: window.__origPlace }); window.__origPlace = null; } return true; }\n  };\n  return true;\n})()";
+const EXTRA = "(() => {\n  const q = (s, r) => (r || document).querySelector(s);\n  const qa = (s, r) => [...(r || document).querySelectorAll(s)];\n  window.__t16 = {\n    placement: () => {\n      const m = q('.placement-modal'); if (!m) return { open: false };\n      const targetInputs = qa('input[name=p12-place-target]', m);\n      const modeInputs = qa('input[name=p12-place-mode]', m);\n      const note = q('[data-placement-review-note]', m);\n      return { open: true, review: m.getAttribute('data-placement-review'), title: ((q('.modal-header > div', m) || {}).textContent || '').trim(), modes: modeInputs.map((i) => ({ value: i.value, checked: i.checked, disabled: i.disabled })), targets: targetInputs.map((i) => ({ value: i.value, checked: i.checked, disabled: i.disabled })), confirm: ((q('[data-placement-confirm]', m) || {}).textContent || '').trim(), note: note ? note.textContent.trim() : null, summary: ((q('[data-placement-summary]', m) || {}).textContent || '').trim(), track: !!q('select[data-placement-track]', m), start: !!q('input[data-placement-start]', m) };\n    },\n    toast: () => { const t = q('.toast'); return t ? t.textContent.trim() : ''; },\n    clickTarget: (value) => { const i = q('input[name=p12-place-target][value=\"' + value + '\"]'); if (!i) return false; i.click(); return true; },\n    clickCancel: () => { const b = qa('.placement-modal .modal-footer button').find((x) => x.textContent.trim() === '取消'); if (!b) return false; b.click(); return true; },\n    workspace: (text) => { const b = qa('.workspace-switch button').find((x) => x.textContent.trim() === text); if (!b) return false; b.click(); return true; },\n    cards: () => qa('.queue-modal .source-card').map((c) => { const plus = q('.source-buttons .mini-btn', c); const sep = q('.source-actions .mini-btn', c); return { id: c.getAttribute('data-source-id'), draggable: c.draggable, title: c.getAttribute('title') || '', plusDisabled: plus ? plus.disabled : null, plusText: plus ? plus.textContent.trim() : '', separateDisabled: sep ? sep.disabled : null }; }),\n    importBtn: () => { const b = q('.queue-modal .library-add-btn'); return b ? b.textContent.trim() : ''; },\n    libNote: () => { const n = q('[data-library-review-note]'); return n ? n.textContent.trim() : null; },\n    stubPlace: (on) => { const st = window.__p1Test.store; if (on) { if (!window.__origPlace) window.__origPlace = st.getState().placeImportedSources; st.setState({ placeImportedSources: () => ({ ok: false, reason: 'forbidden-media-stage', message: '注入失败测试：素材仍保留在待摆队列' }) }); } else if (window.__origPlace) { st.setState({ placeImportedSources: window.__origPlace }); window.__origPlace = null; } return true; },\n    key: (k, code) => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: code, bubbles: true, cancelable: true })); return true; },\n    canvasInfo: () => { const st = window.__p1Test.store.getState(); const cv = q('.viewport-cell.main canvas'); if (!cv) return { layout: st.project.viewportLayout, mode: st.editorMode, cw: 0, ch: 0, px: [0, 0, 0, 0] }; let px = [0, 0, 0, 0]; try { px = [...cv.getContext('2d').getImageData(Math.floor(cv.width / 2), Math.floor(cv.height / 2), 1, 1).data]; } catch (e) {} const r = cv.getBoundingClientRect(); return { layout: st.project.viewportLayout, mode: st.editorMode, frame: st.project.currentFrame, cw: cv.width, ch: cv.height, cssW: Math.round(r.width), cssH: Math.round(r.height), cells: qa('.viewport-cell').length, px: px }; },\n    menuInfo: () => { const m = q('.import-menu'); if (!m) return { open: false }; const mr = m.getBoundingClientRect(); const items = qa('button', m).map((b) => { const r = b.getBoundingClientRect(); const el = document.elementFromPoint(Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)); return { text: b.textContent.trim(), topIsMenu: !!(el && el.closest('.import-menu')) }; }); return { open: true, x: Math.round(mr.x), y: Math.round(mr.y), w: Math.round(mr.width), h: Math.round(mr.height), bottom: Math.round(mr.bottom), vw: innerWidth, vh: innerHeight, items: items }; },\n    clickPlus: () => { const b = q('.top-plus'); if (!b) return false; b.click(); return true; }\n  };\n  return true;\n})()";
 async function run() {
   log('launch'); launch(); const c = await connect();
   await waitFor(c.ev, '(() => !!(document.querySelector(".p1-shell") && window.__p1Test && window.__p1Test.store))()', 'app ready', 30000);
@@ -113,13 +113,13 @@ async function run() {
   // U1：审片拖入 2 张图 → 导入素材弹窗锁定仅入库 → 确认 → 入库不改时间线/画布，一步撤销
   await ev('window.__t13.queue([' + esc(srcs.A) + ',' + esc(srcs.B) + '], "single", "timeline")'); await waitPlace(true); await sleep(550);
   let p = await place(); steps.u1Placement = p;
-  check('u1-dialog-review-locked', p.open && p.locked === '1' && p.title === '导入素材' && p.confirm === '存入素材库' && (p.note || '').includes('审片模式'), p);
+  check('u1-dialog-review-default-library', p.open && p.review === '1' && p.title === '导入摆放' && p.confirm === '存入素材库' && (p.note || '').includes('审片模式'), p);
   const libTarget = p.targets.find((x) => x.value === 'library'); const otherTargets = p.targets.filter((x) => x.value !== 'library');
-  check('u1-only-library-enabled', !!libTarget && libTarget.checked === true && libTarget.disabled === false && otherTargets.every((x) => x.disabled === true && x.checked === false), p.targets);
-  check('u1-placement-controls-locked', p.modes.every((x) => x.disabled === true && x.checked === false) && p.switchBtn === '切到剪辑并摆放' && p.summary.includes('仅存入素材库') && !p.track && !p.start, { modes: p.modes, switchBtn: p.switchBtn, summary: p.summary, track: p.track, start: p.start });
-  await shot('t16-review-placement-locked');
+  check('u1-default-library-all-options-available', !!libTarget && libTarget.checked === true && libTarget.disabled === false && otherTargets.every((x) => x.disabled === false && x.checked === false) && p.modes.every((x) => x.disabled === false) && !!(p.modes.find((x) => x.value === 'sequence') || {}).checked, { targets: p.targets, modes: p.modes });
+  check('u1-library-summary', p.summary.includes('仅存入素材库') && !p.track && !p.start, { summary: p.summary, track: p.track, start: p.start });
+  await shot('t16-review-placement-default-library');
   const geo1 = await ev("(() => { const m=document.querySelector('.placement-modal'); const mr=m.getBoundingClientRect(); const bs=[...m.querySelectorAll('.modal-footer button')].map(b=>{const r=b.getBoundingClientRect(); return {text:b.textContent.trim(), x:Math.round(r.x), r:Math.round(r.right), y:Math.round(r.y), b:Math.round(r.bottom)};}); return { vw:innerWidth, vh:innerHeight, x:Math.round(mr.x), y:Math.round(mr.y), r:Math.round(mr.right), b:Math.round(mr.bottom), buttons:bs, overlaps: bs.some((b,i)=>bs.some((c,j)=>i<j && b.x<c.r && b.r>c.x && b.y<c.b && b.b>c.y)) }; })()"); steps.u1Geometry = geo1;
-  check('u1-dialog-fits-viewport', geo1.x >= 0 && geo1.y >= 0 && geo1.r <= geo1.vw && geo1.b <= geo1.vh && geo1.buttons.length === 3 && geo1.buttons.every((b) => b.x >= geo1.x && b.r <= geo1.r && b.y >= geo1.y && b.b <= geo1.b) && !geo1.overlaps, geo1);
+  check('u1-dialog-fits-viewport', geo1.x >= 0 && geo1.y >= 0 && geo1.r <= geo1.vw && geo1.b <= geo1.vh && geo1.buttons.length === 2 && geo1.buttons.every((b) => b.x >= geo1.x && b.r <= geo1.r && b.y >= geo1.y && b.b <= geo1.b) && !geo1.overlaps, geo1);
   let before = await st();
   await ev('window.__t13.confirm()'); await waitPlace(false); await sleep(700); s = await st(); steps.u1After = { sources: s.sources.length, clips: s.clips, tracks: s.tracks.length, past: s.past, lastLabel: s.lastLabel, width: s.width, height: s.height, fpsValue: s.fpsValue, projectName: s.projectName };
   check('u1-library-only-added', s.sources.length === 2 && s.clips === before.clips && s.tracks.length === before.tracks.length && s.past === before.past + 1 && s.lastLabel === '导入到素材库', steps.u1After);
@@ -128,23 +128,21 @@ async function run() {
   await shot('t16-review-library-saved');
   await ev('window.__t13.undo()'); await sleep(550); s = await st(); check('u1-undo', s.sources.length === 0 && s.clips === 0 && s.tracks.length === 2, { sources: s.sources.length, clips: s.clips, tracks: s.tracks.length });
   await ev('window.__t13.redo()'); await sleep(550); s = await st(); check('u1-redo', s.sources.length === 2 && s.clips === 0 && s.sources.some((x) => x.id === srcs.A.id) && s.sources.some((x) => x.id === srcs.B.id), { sources: s.sources.length, clips: s.clips });
-  // U2：切到剪辑并摆放——保留队列/弹窗/选项，确认后正常落轨
+  // U2：审片弹窗中直接选落轨方式 → 主按钮变“切到剪辑并摆放” → 确认后切到剪辑并落轨；素材/队列不丢
   await ev('window.__t13.queue([' + esc(srcs.C) + '], "single", "timeline")'); await waitPlace(true); await sleep(500); p = await place();
-  check('u2-starts-locked', p.locked === '1' && p.confirm === '存入素材库', p);
-  const switched = await ev('window.__t16.clickSwitch()'); await waitFor(ev, "window.__p1Test.store.getState().editorMode === 'edit'", 'edit after switch', 8000); await sleep(750);
-  p = await place(); steps.u2AfterSwitch = p;
-  check('u2-switch-keeps-dialog', switched && p.open && p.locked === '0' && p.switchBtn === null, p);
-  check('u2-options-restored', p.targets.every((x) => x.disabled === false) && p.modes.every((x) => x.disabled === false), { targets: p.targets, modes: p.modes });
-  check('u2-auto-target-default', p.targets.find((x) => x.value === 'auto') ? p.targets.find((x) => x.value === 'auto').checked === true : false, p.targets);
-  await shot('t16-switch-edit-placement');
-  before = await st(); await ev('window.__t13.confirm()'); await waitPlace(false); await sleep(800); s = await st(); steps.u2AfterPlace = { mode: s.mode, sources: s.sources.length, clips: s.clips, tracks: s.tracks.map((t) => ({ id: t.id, clips: t.clips.length })) };
-  check('u2-placed-in-edit', s.mode === 'edit' && s.clips === before.clips + 1 && s.sources.some((x) => x.id === srcs.C.id) && s.tracks.some((t) => t.clips.some((cl) => cl.sourceId === srcs.C.id)), steps.u2AfterPlace);
+  check('u2-starts-in-review', p.open && p.review === '1' && p.confirm === '存入素材库', p);
+  const choseAuto = await ev('window.__t16.clickTarget("auto")'); await sleep(400); p = await place(); steps.u2ChooseAuto = p;
+  check('u2-choose-target-changes-cta', choseAuto === true && p.confirm === '切到剪辑并摆放' && !!(p.targets.find((x) => x.value === 'auto') || {}).checked && (p.note || '').includes('审片模式'), p);
+  check('u2-auto-shows-start-field', p.start === true && p.track === false, { start: p.start, track: p.track });
+  await shot('t16-review-choose-auto');
+  before = await st(); await ev('window.__t13.confirm()'); await waitPlace(false); await sleep(900); s = await st(); steps.u2AfterPlace = { mode: s.mode, sources: s.sources.length, clips: s.clips, tracks: s.tracks.map((t) => ({ id: t.id, clips: t.clips.length })) };
+  check('u2-placed-and-switched-to-edit', s.mode === 'edit' && s.clips === before.clips + 1 && s.sources.some((x) => x.id === srcs.C.id) && s.tracks.some((t) => t.clips.some((cl) => cl.sourceId === srcs.C.id)), steps.u2AfterPlace);
   check('u2-no-source-lost', ['A', 'B', 'C'].every((k) => s.sources.some((x) => x.id === srcs[k].id)), s.sources);
   await shot('t16-after-switch-place');
   // U3：审片 → 素材库入口导入（library intent）→ 弹窗锁库 → 成功入库不落轨
   check('switch-review-again', await ev('window.__t16.workspace("审片")')); await waitFor(ev, "window.__p1Test.store.getState().editorMode === 'review'", 'review mode 2', 8000); await sleep(700);
   await ev('window.__t13.queue([' + esc(srcs.D) + '], "single", "library")'); await waitPlace(true); await sleep(500); p = await place(); steps.u3Placement = p;
-  check('u3-library-intent-locked', p.locked === '1' && p.confirm === '存入素材库' && !!(p.targets.find((x) => x.value === 'library') || {}).checked, p);
+  check('u3-library-intent-default', p.review === '1' && p.confirm === '存入素材库' && !!(p.targets.find((x) => x.value === 'library') || {}).checked, p);
   before = await st(); await ev('window.__t13.confirm()'); await waitPlace(false); await sleep(700); s = await st(); steps.u3After = { sources: s.sources.length, clips: s.clips, tracks: s.tracks.length, past: s.past, lastLabel: s.lastLabel };
   check('u3-stage-only', s.sources.length === before.sources.length + 1 && s.clips === before.clips && s.sources.some((x) => x.id === srcs.D.id), steps.u3After);
   // U4：审片打开素材库——卡片不可拖/加号禁用/双击与拖轨不出片段 + 提示；无时间线可落
@@ -152,7 +150,7 @@ async function run() {
   const note = await ev('window.__t16.libNote()'); const cards = await ev('window.__t16.cards()'); steps.u4 = { note, cards };
   check('u4-review-library-note', typeof note === 'string' && note.includes('审片模式'), note);
   const aCard = cards.find((x) => x.id === srcs.A.id); const dCard = cards.find((x) => x.id === srcs.D.id);
-  check('u4-review-card-blocked', !!aCard && aCard.draggable === false && aCard.plusDisabled === true && (aCard.title || '').includes('审片模式'), { a: aCard, d: dCard });
+  check('u4-review-card-blocked', !!aCard && aCard.draggable === false && aCard.plusDisabled === true && (aCard.title || '').includes('审片模式') && aCard.plusText === '入轨', { a: aCard, d: dCard });
   before = await st(); const dbl = await ev('window.__t13.dblclick(' + esc(srcs.A.id) + ')'); await sleep(600); s = await st(); const tDbl = await toast(); steps.u4Dbl = { dbl, toast: tDbl, clips: s.clips, past: s.past };
   check('u4-dblclick-blocked', dbl === true && s.clips === before.clips && s.past === before.past && tDbl.includes('审片模式'), steps.u4Dbl);
   const dropTry = await ev('window.__t13.drop(' + esc(srcs.A.id) + ', "tv1")'); await sleep(400); s = await st(); steps.u4Drop = { dropTry, clips: s.clips };
@@ -171,7 +169,7 @@ async function run() {
   check('d2-store-library-allowed', !!rLib && rLib.ok === true && Array.isArray(rLib.clipIds) && rLib.clipIds.length === 0 && afterD.sources.length === midD.sources.length + 1 && afterD.clips === midD.clips && afterD.tracks.length === midD.tracks.length && afterD.sources.some((x) => x.id === srcs.F.id), steps.d2Library);
   await ev('window.__t13.undo()'); await sleep(550); s = await st(); check('d2-undo-direct-library', s.sources.length === beforeD.sources.length && s.clips === beforeD.clips, { sources: s.sources.length, clips: s.clips });
   // D3：失败注入——待摆队列/弹窗不清空，素材不丢；恢复后重试成功
-  await ev('window.__t13.queue([' + esc(srcs.E) + '], "single", "timeline")'); await waitPlace(true); await sleep(450); p = await place(); check('d3-starts-locked', p.locked === '1', p);
+  await ev('window.__t13.queue([' + esc(srcs.E) + '], "single", "timeline")'); await waitPlace(true); await sleep(450); p = await place(); check('d3-starts-in-review-context', p.review === '1' && p.confirm === '存入素材库', p);
   await ev('window.__t16.stubPlace(true)'); await sleep(200); before = await st();
   await ev('window.__t13.confirm()'); await sleep(700); const stillOpen = await ev('!!document.querySelector(".placement-modal")'); const tErr = await toast(); const sFail = await st(); steps.d3Fail = { stillOpen, toast: tErr, sources: sFail.sources.length, clips: sFail.clips, past: sFail.past };
   check('d3-failure-keeps-dialog-and-queue', stillOpen === true && sFail.sources.length === before.sources.length && sFail.clips === before.clips && sFail.past === before.past && tErr.includes('注入失败测试'), steps.d3Fail);
@@ -190,17 +188,33 @@ async function run() {
   await ev('window.__t13.openLibrary()'); await waitFor(ev, "!!document.querySelector('.queue-modal')", 'library open edit', 8000); await sleep(650);
   const editNote = await ev('window.__t16.libNote()'); const editCards = await ev('window.__t16.cards()'); const aCard2 = editCards.find((x) => x.id === srcs.A.id); steps.u6Cards = { editNote, aCard2 };
   check('u6-edit-library-normal', editNote === null && !!aCard2 && aCard2.draggable === true && aCard2.plusDisabled === false, steps.u6Cards);
+  const impLabel = await ev('window.__t16.importBtn()');
+  check('u6-label-distinct', aCard2.plusText === '入轨' && typeof impLabel === 'string' && impLabel.includes('导入素材') && !impLabel.includes('入轨'), { cardAdd: aCard2.plusText, importBtn: impLabel });
   before = await st(); const dbl2 = await ev('window.__t13.dblclick(' + esc(srcs.A.id) + ')'); await sleep(700); s = await st(); const tOk = await toast(); steps.u6Dbl = { dbl2, toast: tOk, clips: s.clips, past: s.past };
   check('u6-edit-dblclick-adds', dbl2 === true && s.clips === before.clips + 1 && s.tracks.some((t) => t.clips.some((cl) => cl.sourceId === srcs.A.id)) && s.past === before.past + 1, steps.u6Dbl);
   await ev('window.__t13.undo()'); await sleep(550); s = await st(); check('u6-edit-undo', s.clips === before.clips, { clips: s.clips });
   await shot('t16-edit-library-normal');
   await ev('window.__t13.closeModal()'); await sleep(450);
+  // U7（U 复核反馈）：2/4→1 单视口无需拖进度条立即可见；顶部 + 导入菜单不被视口遮挡；入轨/导入按钮文案不同
+  await ev('window.__t16.key("Home", "Home")'); await sleep(700);
+  const vc0 = await ev('window.__t16.canvasInfo()');
+  await ev('window.__t16.key("2", "Digit2")'); await sleep(700); const vc2 = await ev('window.__t16.canvasInfo()');
+  await ev('window.__t16.key("4", "Digit4")'); await sleep(700); const vc4 = await ev('window.__t16.canvasInfo()');
+  await ev('window.__t16.key("1", "Digit1")'); await sleep(1000); const vc1 = await ev('window.__t16.canvasInfo()');
+  steps.viewportRestore = { before: vc0, two: vc2, four: vc4, after: vc1 };
+  check('u-viewport-layouts-changed', vc2.layout === 2 && vc2.cells === 2 && vc4.layout === 4 && vc4.cells === 4 && vc1.layout === 1 && vc1.cells === 1, { two: vc2, four: vc4, one: vc1 });
+  check('u-viewport-single-restores-without-scrub', vc0.px[3] === 255 && vc1.px[3] === 255 && vc1.px.join(',') === vc0.px.join(',') && vc1.cw > vc4.cw * 1.5, { before: vc0.px, after: vc1.px, cw: [vc0.cw, vc4.cw, vc1.cw] });
+  await shot('t16-viewport-single-restored');
+  await ev('window.__t16.clickPlus()'); await sleep(500); const menu = await ev('window.__t16.menuInfo()'); steps.importMenu = menu;
+  check('u-import-menu-all-items-reachable', menu.open && menu.items.length === 8 && menu.items.every((x) => x.topIsMenu) && menu.x >= 0 && menu.y >= 0 && menu.x + menu.w <= menu.vw && menu.bottom <= menu.vh, menu);
+  await shot('t16-import-menu-above-viewer');
+  await ev('window.__t16.clickPlus()'); await sleep(250);
   // 小窗 1000×640：审片导入弹窗不得裁切/溢出
   psWin(1000, 640); await sleep(1000);
   check('switch-review-small', await ev('window.__t16.workspace("审片")')); await waitFor(ev, "window.__p1Test.store.getState().editorMode === 'review'", 'review mode small', 8000); await sleep(800);
   await ev('window.__t13.queue([' + esc(srcs.F) + '], "single", "timeline")'); await waitPlace(true); await sleep(650);
   const geo2 = await ev("(() => { const m=document.querySelector('.placement-modal'); const mr=m.getBoundingClientRect(); const bs=[...m.querySelectorAll('.modal-footer button')].map(b=>{const r=b.getBoundingClientRect(); return {text:b.textContent.trim(), x:Math.round(r.x), r:Math.round(r.right), y:Math.round(r.y), b:Math.round(r.bottom)};}); return { vw:innerWidth, vh:innerHeight, x:Math.round(mr.x), y:Math.round(mr.y), r:Math.round(mr.right), b:Math.round(mr.bottom), buttons:bs, overlaps: bs.some((b,i)=>bs.some((c,j)=>i<j && b.x<c.r && b.r>c.x && b.y<c.b && b.b>c.y)) }; })()"); steps.smallGeometry = geo2;
-  check('u-small-dialog-fits-1000x640', geo2.vw === 1000 && geo2.vh === 640 && geo2.x >= 0 && geo2.y >= 0 && geo2.r <= geo2.vw && geo2.b <= geo2.vh && geo2.buttons.length === 3 && geo2.buttons.every((b) => b.x >= geo2.x && b.r <= geo2.r && b.y >= geo2.y && b.b <= geo2.b) && !geo2.overlaps, geo2);
+  check('u-small-dialog-fits-1000x640', geo2.vw === 1000 && geo2.vh === 640 && geo2.x >= 0 && geo2.y >= 0 && geo2.r <= geo2.vw && geo2.b <= geo2.vh && geo2.buttons.length === 2 && geo2.buttons.every((b) => b.x >= geo2.x && b.r <= geo2.r && b.y >= geo2.y && b.b <= geo2.b) && !geo2.overlaps, geo2);
   await shot('t16-review-placement-1000x640');
   await ev('window.__t16.clickCancel()'); await waitPlace(false); await sleep(350);
   // 结束

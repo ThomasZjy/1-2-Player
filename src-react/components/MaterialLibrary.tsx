@@ -324,7 +324,7 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                   )}
                 </div>
                 <div className="source-buttons">
-                  <button className="mini-btn" disabled={!canPlaceTimeline} title={canPlaceTimeline ? tx('加入时间线：自动找空轨，必要时新建轨道') : tx('审片模式不改时间线；请切到「剪辑」后再加入轨道')} onClick={() => addToTimeline(item)}>+</button>
+                  <button className="mini-btn source-add-track" disabled={!canPlaceTimeline} title={canPlaceTimeline ? tx('加入时间线：自动找空轨，必要时新建轨道') : tx('审片模式不改时间线；请切到「剪辑」后再加入轨道')} onClick={() => addToTimeline(item)}>{tx('入轨')}</button>
                   <button
                     className="mini-btn"
                     disabled={!unused}

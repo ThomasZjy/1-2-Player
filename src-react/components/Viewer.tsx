@@ -392,25 +392,33 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     const resize = () => {
       const width = Math.max(1, wrap.clientWidth);
       const height = Math.max(1, wrap.clientHeight);
-      const cw = Math.max(1, width / columns);
-      const ch = Math.max(1, height / rows);
+      const cw = Math.max(1, Math.floor(width / columns));
+      const ch = Math.max(1, Math.floor(height / rows));
       const canvas = canvasRef.current;
-      if (canvas) {
+      let cleared = false;
+      // T16（U 复核）：只有尺寸真正变化才重设 canvas；重设会清空画布，必须同时让预览缓存失效，
+      // 否则 2/4 视口切回 1 时 drawKey 与旧尺寸相同会跳过重绘，画面要拖进度条才出现。
+      if (canvas && (canvas.width !== cw || canvas.height !== ch)) {
         canvas.width = cw;
         canvas.height = ch;
+        cleared = true;
       }
       for (const extra of extraCanvasRefs.current) {
         if (!extra) continue;
-        extra.width = cw;
-        extra.height = ch;
+        if (extra.width !== cw || extra.height !== ch) {
+          extra.width = cw;
+          extra.height = ch;
+          cleared = true;
+        }
       }
-      setViewSize({ width, height });
+      if (cleared) compositor.invalidatePreview();
+      setViewSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
     return () => observer.disconnect();
-  }, [columns, rows]);
+  }, [columns, rows, compositor]);
 
   useEffect(() => {
     audioRef.current = new AudioEngine();

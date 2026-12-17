@@ -1455,11 +1455,17 @@ export default function App() {
   const confirmPlacement = (options: PlacementOptions) => {
     const pending = pendingQueue[0];
     if (!pending) return;
+    // T16 修订（U 复核）：审片弹窗允许直接选落轨方式；确认时先同步切到剪辑（时间线打开），
+    // 再执行摆放。仅入库则留在审片。这样弹窗不再只有一个选项；要播放新素材也只需这一步。
+    if (workspace === 'review' && options.target !== 'library') {
+      workspaceTouched.current = true;
+      restoreEditLayout('timeline');
+    }
     const result = placeImportedSources(pending.sources, options);
     if (!result.ok) {
       // T16：失败必须保留待摆队列与素材；只有成功或用户主动取消才出队。
       if (result.reason === 'need-timeline-edit') {
-        notify('审片模式不改时间线；请点「切到剪辑并摆放」后再确认', 'error');
+        notify('当前不能落轨；请切到「剪辑」后再摆放（素材仍在待摆队列）', 'error');
       } else {
         notify(result.message || '摆放失败；素材仍保留在待摆队列，请重试', 'error');
       }
@@ -1816,7 +1822,6 @@ export default function App() {
               defaultStart: useEditorStore.getState().project.currentFrame,
             }}
             reviewOnly={workspace === 'review'}
-            onSwitchToEdit={() => { workspaceTouched.current = true; restoreEditLayout('timeline'); }}
             onClose={cancelPlacement}
             onPlace={confirmPlacement}
           />

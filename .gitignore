@@ -25,3 +25,5 @@ tmp/
 NVIDIA Corporation/
 # 1.3.1 干跑打包目录（本地验证用，不入库）
 dist-dryrun/
+# 调试脚本在 out 下重复生成 demo/demo 的残留（不入库）
+demo/demo/

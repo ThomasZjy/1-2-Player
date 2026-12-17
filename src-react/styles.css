@@ -298,6 +298,8 @@ input:focus, select:focus { border-color: var(--accent); }
 
 .topbar {
 
+  position: relative; z-index: 60; /* T16：顶栏形成独立层叠上下文，导入下拉菜单不被查看器悬浮控件遮挡 */
+
   height: 46px; flex: 0 0 46px; display: flex; align-items: center; gap: var(--sp-4);
 
   padding: 0 0 0 var(--sp-4); border-bottom: 1px solid var(--line); background: var(--panel);
@@ -2737,3 +2739,6 @@ body:has(.p1-shell.immersive) .compare-popover { display: none !important; }
 .ck-clear { flex: 0 0 auto; height: 26px; font-size: 10px; }
 .ck-clear:disabled { opacity: .42; cursor: default; }
 .ck-note { font-size: 9.3px; line-height: 1.55; margin: 0; color: var(--muted); }
+
+/* T16（U 复核）：素材卡入轨按钮用“入轨”文字，避免与外层“+ 导入素材”混淆 */
+.library-card .source-buttons .source-add-track { width: auto; min-width: 40px; height: 24px; padding: 0 8px; border-radius: 7px; font-size: 10px; font-weight: 600; }
