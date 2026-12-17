@@ -30,8 +30,7 @@ export interface PlacementResult {
 /** T16：摆放结果带原因，UI 不再用 null 猜失败类型；失败绝不丢待摆队列。 */
 export type PlacementFailureReason = 'empty' | 'forbidden-media-stage' | 'need-timeline-edit';
 export type PlacementOutcome =
-  | ({ ok: true } & PlacementResult)
-  | { ok: false; reason: PlacementFailureReason; message: string };
+  ({ ok: true } & PlacementResult) | { ok: false; reason: PlacementFailureReason; message: string };
 
 export function isVisualSource(source: Source): boolean {
   return source.type === 'video' || source.type === 'images' || source.type === 'fbx';
@@ -44,19 +43,32 @@ export function sortSourcesForSequence(sources: Source[]): Source[] {
 
 export function pendingKindLabel(kind: PendingKind): string {
   switch (kind) {
-    case 'video': return '视频';
-    case 'audio': return '音频';
-    case 'fbx': return 'FBX';
-    case 'single': return '单张图片';
-    default: return '序列帧';
+    case 'video':
+      return '视频';
+    case 'audio':
+      return '音频';
+    case 'fbx':
+      return 'FBX';
+    case 'single':
+      return '单张图片';
+    default:
+      return '序列帧';
   }
 }
 
-export function placementSummary(count: number, visualCount: number, options: { mode: PlacementMode; target: PlacementTarget }): string {
+export function placementSummary(
+  count: number,
+  visualCount: number,
+  options: { mode: PlacementMode; target: PlacementTarget },
+): string {
   if (options.target === 'library') return `仅存入素材库：${count} 个素材，暂不加入任何轨道`;
-  if (!visualCount) return `音频：按文件名排序${options.target === 'append' ? '接续到所选音频轨末尾' : options.target === 'new' ? '依次放入一条新音频轨' : '依次接续到可用音频轨'}`;
-  if (options.mode === 'layer') return `${visualCount} 个画面素材 → 各自一条新视频轨，同一帧叠放（第一项在最上层）；音频单独落位`;
-  if (options.target === 'append') return `按文件名排序 → 同一视频轨首尾相接，从所选轨末尾开始${count > visualCount ? '；音频同理接续' : ''}`;
-  if (options.target === 'new') return `按文件名排序 → 新建一条视频轨，从起始帧依次首尾相接${count > visualCount ? '；音频另建音频轨' : ''}`;
+  if (!visualCount)
+    return `音频：按文件名排序${options.target === 'append' ? '接续到所选音频轨末尾' : options.target === 'new' ? '依次放入一条新音频轨' : '依次接续到可用音频轨'}`;
+  if (options.mode === 'layer')
+    return `${visualCount} 个画面素材 → 各自一条新视频轨，同一帧叠放（第一项在最上层）；音频单独落位`;
+  if (options.target === 'append')
+    return `按文件名排序 → 同一视频轨首尾相接，从所选轨末尾开始${count > visualCount ? '；音频同理接续' : ''}`;
+  if (options.target === 'new')
+    return `按文件名排序 → 新建一条视频轨，从起始帧依次首尾相接${count > visualCount ? '；音频另建音频轨' : ''}`;
   return `按文件名排序 → 依次接续到起始帧不冲突的视频轨（没有就新建）${count > visualCount ? '；音频同理' : ''}`;
 }

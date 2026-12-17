@@ -24,10 +24,14 @@
     return integer ? Math.max(1, Math.round(n)) : n;
   }
 
-  function pad2(value) { return value < 10 ? '0' + value : String(value); }
+  function pad2(value) {
+    return value < 10 ? '0' + value : String(value);
+  }
 
   /** 纯帧数：0f、24f。 */
-  function formatFrames(frame) { return frameOf(frame) + 'f'; }
+  function formatFrames(frame) {
+    return frameOf(frame) + 'f';
+  }
 
   /** 秒+帧（律表）：每秒按四舍五入后的整数帧率切分；如 24fps 下 36 → 1s+12f。 */
   function formatSecondsFrames(frame, fps) {
@@ -61,7 +65,10 @@
 
   // T9 走查：旧步长表缺 3/4/6/8/15/20/30/40/60…，半屏适配 120 帧（zoom≈4.87）时 tickStep 会跳到 240，整条刻度只剩 0。
   // 改为“标签步长取达到最小标签间距的最小候选；次刻度取能整除它的最大候选且达到最小次刻度间距”。
-  var RULER_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 24, 30, 32, 40, 48, 60, 80, 96, 120, 160, 240, 320, 480, 640, 960, 1280, 1920, 3840, 7680, 15360, 30000];
+  var RULER_STEPS = [
+    1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 24, 30, 32, 40, 48, 60, 80, 96, 120, 160, 240, 320, 480, 640, 960, 1280,
+    1920, 3840, 7680, 15360, 30000,
+  ];
   function pickRulerSteps(zoom, minorPx, labelPx) {
     var z = Number(zoom);
     if (!isFinite(z) || z <= 0) z = 1;
@@ -69,7 +76,10 @@
     var lp = Number(labelPx) > 0 ? Number(labelPx) : 56;
     var tickStep = RULER_STEPS[RULER_STEPS.length - 1];
     for (var i = 0; i < RULER_STEPS.length; i += 1) {
-      if (RULER_STEPS[i] * z >= lp) { tickStep = RULER_STEPS[i]; break; }
+      if (RULER_STEPS[i] * z >= lp) {
+        tickStep = RULER_STEPS[i];
+        break;
+      }
     }
     var minorStep = tickStep;
     for (var j = 0; j < RULER_STEPS.length; j += 1) {
@@ -80,5 +90,12 @@
     return { minorStep: minorStep, tickStep: tickStep };
   }
 
-  return { normalizeTimeDisplay: normalizeTimeDisplay, formatFrames: formatFrames, formatSecondsFrames: formatSecondsFrames, formatSmpte: formatSmpte, formatRulerLabel: formatRulerLabel, pickRulerSteps: pickRulerSteps };
+  return {
+    normalizeTimeDisplay: normalizeTimeDisplay,
+    formatFrames: formatFrames,
+    formatSecondsFrames: formatSecondsFrames,
+    formatSmpte: formatSmpte,
+    formatRulerLabel: formatRulerLabel,
+    pickRulerSteps: pickRulerSteps,
+  };
 });

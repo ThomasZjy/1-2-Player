@@ -12,7 +12,11 @@ interface PaintPayload {
 }
 
 const TOOLS: [AnnotationTool, string][] = [
-  ['pen', '画笔'], ['line', '直线'], ['arrow', '箭头'], ['rect', '矩形'], ['ellipse', '椭圆'],
+  ['pen', '画笔'],
+  ['line', '直线'],
+  ['arrow', '箭头'],
+  ['rect', '矩形'],
+  ['ellipse', '椭圆'],
 ];
 
 export default function PaintWindow() {
@@ -77,7 +81,9 @@ export default function PaintWindow() {
       ctx.fillStyle = '#0d1015';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-    const list: AnnotationPoint[][] = (drawing ? [points, draftRef.current] : [points]).filter((stroke) => stroke.length > 0);
+    const list: AnnotationPoint[][] = (drawing ? [points, draftRef.current] : [points]).filter(
+      (stroke) => stroke.length > 0,
+    );
     for (const stroke of list) drawStroke(ctx, stroke);
   };
 
@@ -129,7 +135,9 @@ export default function PaintWindow() {
 
   const down = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!payload) return;
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {}
     draftRef.current = [normalized(event)];
     setDrawing(true);
     render();
@@ -179,25 +187,50 @@ export default function PaintWindow() {
       <header className="paint-window-head">
         <div>
           <b>画笔标注</b>
-          <span>第 {payload.frame + 1} 帧 · {payload.width}×{payload.height} · {payload.fps} fps</span>
+          <span>
+            第 {payload.frame + 1} 帧 · {payload.width}×{payload.height} · {payload.fps} fps
+          </span>
         </div>
         <div className="paint-window-actions">
-          <button className="mini-btn" onClick={undo} disabled={!points.length}>撤销</button>
-          <button className="mini-btn" onClick={() => setPoints([])} disabled={!points.length}>清空</button>
-          <button className="mini-btn" onClick={() => window.api?.p1.cancelPaintWindow()}>取消</button>
-          <button className="mini-btn primary" onClick={apply}>应用标注</button>
+          <button className="mini-btn" onClick={undo} disabled={!points.length}>
+            撤销
+          </button>
+          <button className="mini-btn" onClick={() => setPoints([])} disabled={!points.length}>
+            清空
+          </button>
+          <button className="mini-btn" onClick={() => window.api?.p1.cancelPaintWindow()}>
+            取消
+          </button>
+          <button className="mini-btn primary" onClick={apply}>
+            应用标注
+          </button>
         </div>
       </header>
       <div className="paint-window-tools">
         {TOOLS.map(([value, label]) => (
-          <button key={value} className={`mini-btn${tool === value ? ' active' : ''}`} onClick={() => setTool(value)}>{label}</button>
+          <button key={value} className={`mini-btn${tool === value ? ' active' : ''}`} onClick={() => setTool(value)}>
+            {label}
+          </button>
         ))}
         <input type="color" value={color} onChange={(event) => setColor(event.target.value)} title="颜色" />
-        <input type="range" min={1} max={24} value={width} onChange={(event) => setWidth(Number(event.target.value))} title="粗细" />
+        <input
+          type="range"
+          min={1}
+          max={24}
+          value={width}
+          onChange={(event) => setWidth(Number(event.target.value))}
+          title="粗细"
+        />
         <span className="muted small">{width}px</span>
         <label className="paint-window-duration">
           持续
-          <input type="number" min={1} max={9999} value={duration} onChange={(event) => setDuration(Math.max(1, Number(event.target.value) || 1))} />
+          <input
+            type="number"
+            min={1}
+            max={9999}
+            value={duration}
+            onChange={(event) => setDuration(Math.max(1, Number(event.target.value) || 1))}
+          />
           帧
         </label>
       </div>
@@ -213,7 +246,9 @@ export default function PaintWindow() {
         />
       </div>
       <footer className="paint-window-foot">
-        <span>在画面上拖动绘制；标注会从第 {payload.frame + 1} 帧开始，持续 {duration} 帧。</span>
+        <span>
+          在画面上拖动绘制；标注会从第 {payload.frame + 1} 帧开始，持续 {duration} 帧。
+        </span>
       </footer>
     </div>
   );

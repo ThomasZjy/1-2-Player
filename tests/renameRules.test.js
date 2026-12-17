@@ -4,7 +4,13 @@ const assert = require('node:assert');
 const R = require('../shared/renameRules');
 
 function test(name, fn) {
-  try { fn(); console.log('ok - ' + name); } catch (err) { console.error('FAIL - ' + name); throw err; }
+  try {
+    fn();
+    console.log('ok - ' + name);
+  } catch (err) {
+    console.error('FAIL - ' + name);
+    throw err;
+  }
 }
 
 function apply(fileName, rules, index) {
@@ -22,7 +28,15 @@ test('默认规则：不启用任何变换，文件名原样返回', () => {
 });
 
 test('normalizeRenameRules：夹紧数值、回落非法枚举、不修改入参', () => {
-  const raw = { numberStart: 'x', numberStep: 0, numberPadding: 99, numberPosition: 'middle', caseMode: 'camel', extMode: 'bogus', find: null };
+  const raw = {
+    numberStart: 'x',
+    numberStep: 0,
+    numberPadding: 99,
+    numberPosition: 'middle',
+    caseMode: 'camel',
+    extMode: 'bogus',
+    find: null,
+  };
   const n = R.normalizeRenameRules(raw);
   assert.equal(n.numberStart, 1);
   assert.equal(n.numberStep, 1);
@@ -56,7 +70,11 @@ test('扩展名规范化：保持 / 小写 / 大写，不影响 base', () => {
   assert.equal(apply('SHOT_0001.EXR', { extMode: 'lower', caseMode: 'keep' }), 'SHOT_0001.exr');
   assert.equal(apply('README', { extMode: 'upper' }), 'README');
   assert.equal(apply('.gitignore', { extMode: 'upper' }), '.gitignore');
-  assert.equal(apply('shot.0100.EXR', { find: '0100', replace: '0001', extMode: 'lower' }), 'shot.0001.exr', '查找替换不触及扩展名');
+  assert.equal(
+    apply('shot.0100.EXR', { find: '0100', replace: '0001', extMode: 'lower' }),
+    'shot.0001.exr',
+    '查找替换不触及扩展名',
+  );
 });
 
 // ---------- 查找替换 ----------
@@ -64,15 +82,26 @@ test('查找替换（普通文本）：默认不区分大小写，可开关区�
   assert.equal(apply('Shot_Shot_shot.mov', { find: 'shot', replace: 'take' }), 'take_take_take.mov');
   assert.equal(apply('Shot_shot.mov', { find: 'shot', replace: 'take', caseSensitive: true }), 'Shot_take.mov');
   assert.equal(apply('Shot.mov', { find: 'Shot', replace: 'take', caseSensitive: true }), 'take.mov');
-  assert.equal(apply('a.b.a.mov', { find: 'a', replace: '$&' }), '$&.b.$&.mov', '普通文本模式替换串按字面处理（$ 无特殊含义）');
+  assert.equal(
+    apply('a.b.a.mov', { find: 'a', replace: '$&' }),
+    '$&.b.$&.mov',
+    '普通文本模式替换串按字面处理（$ 无特殊含义）',
+  );
   assert.equal(apply('a_b.mov', { find: '_', replace: '-' }), 'a-b.mov');
 });
 
 test('查找替换（正则）：支持捕获组 $1，区分大小写开关控制 gi/g', () => {
-  assert.equal(apply('shot_0010_v002.exr', { regex: true, find: '_v(\\d+)$', replace: '_ver$1' }), 'shot_0010_ver002.exr');
+  assert.equal(
+    apply('shot_0010_v002.exr', { regex: true, find: '_v(\\d+)$', replace: '_ver$1' }),
+    'shot_0010_ver002.exr',
+  );
   assert.equal(apply('AB ab', { regex: true, find: '[a-z]+', replace: 'x' }), 'x x');
   assert.equal(apply('AB ab', { regex: true, find: '[a-z]+', replace: 'x', caseSensitive: true }), 'AB x');
-  assert.equal(apply('shot_a_shot_b.mov', { regex: true, find: '^shot_', replace: 'S_' }), 'S_a_shot_b.mov', '正则默认无 ^ 多行，只匹配开头');
+  assert.equal(
+    apply('shot_a_shot_b.mov', { regex: true, find: '^shot_', replace: 'S_' }),
+    'S_a_shot_b.mov',
+    '正则默认无 ^ 多行，只匹配开头',
+  );
   assert.equal(apply('a1b2.mov', { regex: true, find: '(\\d)', replace: '[$1]' }), 'a[1]b[2].mov');
 });
 
@@ -115,7 +144,11 @@ test('序号编号：起始值、步长、位数补零，按列表位置连续�
   assert.equal(apply('shot.exr', r2, 0), 'shot010.exr');
   assert.equal(apply('shot.exr', r2, 1), 'shot015.exr');
   assert.equal(apply('shot.exr', r2, 4), 'shot030.exr');
-  assert.equal(apply('shot.exr', { numberEnabled: true, numberStart: 1, numberStep: 1, numberPadding: 1 }, 10000), 'shot10001.exr', '超出位数不截断');
+  assert.equal(
+    apply('shot.exr', { numberEnabled: true, numberStart: 1, numberStep: 1, numberPadding: 1 }, 10000),
+    'shot10001.exr',
+    '超出位数不截断',
+  );
 });
 
 test('序号编号：插入位置 prefix / suffix', () => {
@@ -125,14 +158,24 @@ test('序号编号：插入位置 prefix / suffix', () => {
   assert.equal(apply('shot.exr', Object.assign({}, base, { numberPosition: 'suffix' }), 2), 'shot0003.exr');
   assert.equal(apply('shot.exr', { numberEnabled: true, numberPosition: 'suffix', prefix: '_' }, 0), '_shot0001.exr');
   assert.equal(apply('shot.exr', { numberEnabled: true, numberPosition: 'prefix', suffix: '_' }, 0), '0001shot_.exr');
-  assert.equal(apply('shot.exr', Object.assign({}, base, { numberPosition: 'prefix', prefix: 'EP_' }), 0), '0001EP_shot.exr', '前缀在原 base 前，编号插在最前');
+  assert.equal(
+    apply('shot.exr', Object.assign({}, base, { numberPosition: 'prefix', prefix: 'EP_' }), 0),
+    '0001EP_shot.exr',
+    '前缀在原 base 前，编号插在最前',
+  );
   assert.equal(apply('shot.exr', base, 0), 'shot0001.exr', 'numberEnabled=false 时不编号');
   assert.equal(apply('shot.exr', Object.assign({}, base, { numberEnabled: false }), 0), 'shot.exr');
 });
 
 test('序号编号：负数起始保留负号，index 非法按 0 处理', () => {
-  assert.equal(apply('a.txt', { numberEnabled: true, numberStart: -2, numberStep: 1, numberPadding: 3 }, 0), 'a-002.txt');
-  assert.equal(apply('a.txt', { numberEnabled: true, numberStart: 1, numberStep: 1, numberPadding: 3 }, -5), 'a001.txt');
+  assert.equal(
+    apply('a.txt', { numberEnabled: true, numberStart: -2, numberStep: 1, numberPadding: 3 }, 0),
+    'a-002.txt',
+  );
+  assert.equal(
+    apply('a.txt', { numberEnabled: true, numberStart: 1, numberStep: 1, numberPadding: 3 }, -5),
+    'a001.txt',
+  );
   assert.equal(R.formatSequenceNumber(-1, 3), '-001');
   assert.equal(R.formatSequenceNumber(12345, 4), '12345');
   assert.equal(R.formatSequenceNumber(7, 4), '0007');
@@ -146,7 +189,10 @@ test('Maya 序列：已有数字的文件名重新编号为 base.0001.ext', () =
   assert.equal(apply('shot_0100.exr', rules, 0), 'shot.0001.exr');
   assert.equal(apply('shot0100.exr', rules, 0), 'shot.0001.exr');
   assert.equal(apply('shot_v2_0010.exr', rules, 3), 'shot_v2.0004.exr');
-  assert.equal(apply('shot.0100.exr', { maya: true, numberStart: 100, numberStep: 10, numberPadding: 4 }, 2), 'shot.0120.exr');
+  assert.equal(
+    apply('shot.0100.exr', { maya: true, numberStart: 100, numberStep: 10, numberPadding: 4 }, 2),
+    'shot.0120.exr',
+  );
   assert.equal(apply('shot.exr', { maya: true }, 0), 'shot.0001.exr', '无数字时 base 原样');
   assert.equal(apply('0100.exr', { maya: true }, 0), 'file.0001.exr', '纯数字文件名回退 base=file');
   assert.equal(apply('A.B.0100.exr', { maya: true }, 0), 'A.B.0001.exr', '只去尾部数字');
@@ -154,16 +200,55 @@ test('Maya 序列：已有数字的文件名重新编号为 base.0001.ext', () =
 });
 
 test('Maya 序列：开关关闭时不启用点号重编号；开启时忽略插入位置始终为 base.NNNN', () => {
-  assert.equal(apply('shot.0100.exr', { maya: false, numberPosition: 'prefix', numberStart: 1, numberPadding: 4 }, 0), 'shot.0100.exr');
-  assert.equal(apply('shot.0100.exr', { maya: true, numberEnabled: false, numberPosition: 'prefix', numberStart: 5, numberPadding: 3 }, 0), 'shot.005.exr');
+  assert.equal(
+    apply('shot.0100.exr', { maya: false, numberPosition: 'prefix', numberStart: 1, numberPadding: 4 }, 0),
+    'shot.0100.exr',
+  );
+  assert.equal(
+    apply(
+      'shot.0100.exr',
+      { maya: true, numberEnabled: false, numberPosition: 'prefix', numberStart: 5, numberPadding: 3 },
+      0,
+    ),
+    'shot.005.exr',
+  );
   assert.equal(apply('shot_0100.exr', { maya: true, numberPosition: 'prefix', numberPadding: 4 }, 1), 'shot.0002.exr');
 });
 
 test('Maya 序列：自定义 base 覆盖推导，可同时叠加查找替换/大小写/前后缀/扩展名', () => {
-  assert.equal(apply('whatever.0100.exr', { maya: true, mayaBase: 'BG_Rock', numberPadding: 4 }, 0), 'BG_Rock.0001.exr');
-  assert.equal(apply('shot_0100.exr', { maya: true, mayaBase: '   ', numberPadding: 4 }, 0), 'shot.0001.exr', '空白自定义 base 视为未填');
-  assert.equal(apply('shot_0100.EXR', { maya: true, mayaBase: 'Hero', find: 'hero', replace: 'Lead', prefix: 'P_', suffix: '_v2', caseMode: 'upper', extMode: 'lower', numberStart: 3, numberStep: 2, numberPadding: 4 }, 1), 'P_LEAD_v2.0005.exr');
-  assert.equal(apply('shot_0100.exr', { maya: true, mayaBase: 'base.name', numberPadding: 4 }, 0), 'base.name.0001.exr');
+  assert.equal(
+    apply('whatever.0100.exr', { maya: true, mayaBase: 'BG_Rock', numberPadding: 4 }, 0),
+    'BG_Rock.0001.exr',
+  );
+  assert.equal(
+    apply('shot_0100.exr', { maya: true, mayaBase: '   ', numberPadding: 4 }, 0),
+    'shot.0001.exr',
+    '空白自定义 base 视为未填',
+  );
+  assert.equal(
+    apply(
+      'shot_0100.EXR',
+      {
+        maya: true,
+        mayaBase: 'Hero',
+        find: 'hero',
+        replace: 'Lead',
+        prefix: 'P_',
+        suffix: '_v2',
+        caseMode: 'upper',
+        extMode: 'lower',
+        numberStart: 3,
+        numberStep: 2,
+        numberPadding: 4,
+      },
+      1,
+    ),
+    'P_LEAD_v2.0005.exr',
+  );
+  assert.equal(
+    apply('shot_0100.exr', { maya: true, mayaBase: 'base.name', numberPadding: 4 }, 0),
+    'base.name.0001.exr',
+  );
 });
 
 test('deriveMayaBase：去掉尾部数字与分隔符', () => {
@@ -182,25 +267,49 @@ test('deriveMayaBase：去掉尾部数字与分隔符', () => {
 test('规则组合顺序：Maya 取 base → 查找替换 → 大小写 → 前缀 → 后缀 → 编号 → 扩展名', () => {
   // 大小写在前缀之前：前缀不被转小写；查找替换在大小写之前；编号在最后、扩展名之前。
   const rules = {
-    find: 'shot', replace: 'take', regex: false, caseSensitive: false,
-    caseMode: 'lower', prefix: 'PRE_', suffix: '_S',
-    numberEnabled: true, numberStart: 7, numberStep: 3, numberPadding: 4, numberPosition: 'suffix',
+    find: 'shot',
+    replace: 'take',
+    regex: false,
+    caseSensitive: false,
+    caseMode: 'lower',
+    prefix: 'PRE_',
+    suffix: '_S',
+    numberEnabled: true,
+    numberStart: 7,
+    numberStep: 3,
+    numberPadding: 4,
+    numberPosition: 'suffix',
     extMode: 'upper',
   };
   assert.equal(apply('Shot.Mov', rules, 1), 'PRE_take_S0010.MOV');
   // 若顺序相反（先前缀再大小写）会得到 pre_take_s0010.mov；这里验证前缀/后缀不受 caseMode 影响。
-  assert.equal(apply('Shot.Mov', Object.assign({}, rules, { caseMode: 'upper', prefix: 'pre_', suffix: '_s' }), 0), 'pre_TAKE_s0007.MOV');
+  assert.equal(
+    apply('Shot.Mov', Object.assign({}, rules, { caseMode: 'upper', prefix: 'pre_', suffix: '_s' }), 0),
+    'pre_TAKE_s0007.MOV',
+  );
   // 前缀里的数字不参与 Maya 推导（Maya 取 base 在最前）。
   assert.equal(apply('shot.0100.exr', { maya: true, prefix: 'v2_', numberPadding: 4 }, 0), 'v2_shot.0001.exr');
   // 查找替换作用在 Maya 取 base 之后、大小写之前。
-  assert.equal(apply('SHOT_0100.exr', { maya: true, find: 'shot', replace: 'hero', caseMode: 'upper', extMode: 'lower' }, 0), 'HERO.0001.exr');
+  assert.equal(
+    apply('SHOT_0100.exr', { maya: true, find: 'shot', replace: 'hero', caseMode: 'upper', extMode: 'lower' }, 0),
+    'HERO.0001.exr',
+  );
   // 前后缀在编号之前：编号永远紧贴 base 或位于最前，不会插到前后缀中间。
-  assert.equal(apply('x.exr', { numberEnabled: true, prefix: 'P_', suffix: '_S', numberPosition: 'suffix', numberPadding: 2 }, 0), 'P_x_S01.exr');
-  assert.equal(apply('x.exr', { numberEnabled: true, prefix: 'P_', suffix: '_S', numberPosition: 'prefix', numberPadding: 2 }, 0), '01P_x_S.exr');
+  assert.equal(
+    apply('x.exr', { numberEnabled: true, prefix: 'P_', suffix: '_S', numberPosition: 'suffix', numberPadding: 2 }, 0),
+    'P_x_S01.exr',
+  );
+  assert.equal(
+    apply('x.exr', { numberEnabled: true, prefix: 'P_', suffix: '_S', numberPosition: 'prefix', numberPadding: 2 }, 0),
+    '01P_x_S.exr',
+  );
 });
 
 test('规则组合：未启用序号时编号字段不生效；关闭的查找替换不生效', () => {
-  assert.equal(apply('shot.0100.exr', { numberStart: 5, numberStep: 10, numberPadding: 2, prefix: 'A_' }, 3), 'A_shot.0100.exr');
+  assert.equal(
+    apply('shot.0100.exr', { numberStart: 5, numberStep: 10, numberPadding: 2, prefix: 'A_' }, 3),
+    'A_shot.0100.exr',
+  );
   assert.equal(apply('shot.0100.exr', { find: '', replace: 'x', numberEnabled: false }, 3), 'shot.0100.exr');
 });
 
@@ -230,7 +339,18 @@ test('validateFileName：Windows 保留设备名无效，普通文件名有效',
     assert.equal(v.ok, false, name + ' 应无效');
     assert.match(v.reason, /保留设备名/);
   });
-  ['shot.0001.exr', 'a b.txt', 'v1.2.mov', '.gitignore', 'CONSOLE.txt', 'COM10.txt', 'lpt0.txt', '中文 名称.png', 'a..b.txt', 'a.b.c.exr'].forEach((name) => {
+  [
+    'shot.0001.exr',
+    'a b.txt',
+    'v1.2.mov',
+    '.gitignore',
+    'CONSOLE.txt',
+    'COM10.txt',
+    'lpt0.txt',
+    '中文 名称.png',
+    'a..b.txt',
+    'a.b.c.exr',
+  ].forEach((name) => {
     const v = R.validateFileName(name);
     assert.equal(v.ok, true, name + ' 应有效：' + v.reason);
   });
@@ -247,9 +367,15 @@ test('冲突检测：同一批内目标重名（Windows 不区分大小写），
   const res = R.detectTargetConflicts(entries, { mode: 'copy', exists: () => false });
   assert.equal(res.length, 4);
   assert.equal(res[0].length, 0);
-  assert.deepEqual(res[1].map((c) => c.code), ['duplicate']);
+  assert.deepEqual(
+    res[1].map((c) => c.code),
+    ['duplicate'],
+  );
   assert.match(res[1][0].message, /第 1 项/);
-  assert.deepEqual(res[2].map((c) => c.code), ['duplicate']);
+  assert.deepEqual(
+    res[2].map((c) => c.code),
+    ['duplicate'],
+  );
   assert.match(res[2][0].message, /第 1 项/);
   assert.equal(res[3].length, 0);
 });
@@ -262,9 +388,21 @@ test('冲突检测：无效文件名（保留字符/空名/结尾点）标 inval
     { source: 'C:\\src\\c.txt', target: 'C:\\src\\dot.', newName: 'dot.' },
     { source: 'C:\\src\\d.txt', target: 'C:\\src\\ok.txt', newName: 'ok.txt' },
   ];
-  const res = R.detectTargetConflicts(entries, { mode: 'copy', exists: () => { existsCalls++; return false; } });
-  assert.deepEqual(res[0].map((c) => c.code), ['invalid']);
-  assert.deepEqual(res[1].map((c) => c.code), ['invalid']);
+  const res = R.detectTargetConflicts(entries, {
+    mode: 'copy',
+    exists: () => {
+      existsCalls++;
+      return false;
+    },
+  });
+  assert.deepEqual(
+    res[0].map((c) => c.code),
+    ['invalid'],
+  );
+  assert.deepEqual(
+    res[1].map((c) => c.code),
+    ['invalid'],
+  );
   assert.equal(res[2][0].code, 'invalid');
   assert.equal(res[3].length, 0);
   assert.equal(existsCalls, 1, '只对通过校验的目标查询 exists');
@@ -278,16 +416,25 @@ test('冲突检测：复制模式目标已存在 → exists；目标与源相同
   ];
   const exists = (target) => /taken\.txt$/i.test(target) || /a\.txt$/i.test(target);
   const res = R.detectTargetConflicts(entries, { mode: 'copy', exists });
-  assert.deepEqual(res[0].map((c) => c.code), ['exists']);
+  assert.deepEqual(
+    res[0].map((c) => c.code),
+    ['exists'],
+  );
   assert.match(res[0][0].message, /不会覆盖/);
-  assert.deepEqual(res[1].map((c) => c.code), ['same-source']);
+  assert.deepEqual(
+    res[1].map((c) => c.code),
+    ['same-source'],
+  );
   assert.equal(res[2].length, 0);
 });
 
 test('冲突检测：复制模式目标与源仅大小写不同也视为同文件（same-source）', () => {
   const entries = [{ source: 'C:\\src\\A.txt', target: 'c:/SRC/a.TXT', newName: 'a.TXT' }];
   const res = R.detectTargetConflicts(entries, { mode: 'copy', exists: () => true });
-  assert.deepEqual(res[0].map((c) => c.code), ['same-source']);
+  assert.deepEqual(
+    res[0].map((c) => c.code),
+    ['same-source'],
+  );
 });
 
 test('冲突检测：直接重命名 unchanged（新名与原文件名相同）/ exists（目标被占用）/ 仅大小写不同允许', () => {
@@ -299,8 +446,14 @@ test('冲突检测：直接重命名 unchanged（新名与原文件名相同）/
   ];
   const exists = (target) => /taken\.txt$/i.test(target) || /c\.txt$/i.test(target);
   const res = R.detectTargetConflicts(entries, { mode: 'rename', exists });
-  assert.deepEqual(res[0].map((c) => c.code), ['unchanged']);
-  assert.deepEqual(res[1].map((c) => c.code), ['exists']);
+  assert.deepEqual(
+    res[0].map((c) => c.code),
+    ['unchanged'],
+  );
+  assert.deepEqual(
+    res[1].map((c) => c.code),
+    ['exists'],
+  );
   assert.equal(res[2].length, 0, '仅大小写变化是同一个文件，允许重命名');
   assert.equal(res[3].length, 0);
 });
@@ -313,9 +466,18 @@ test('冲突检测：目标路径叶子与新文件名不一致 → invalid', ()
 
 // ---------- 自然排序 ----------
 test('自然排序：数字段按数值比较，不区分大小写且大写优先', () => {
-  assert.deepEqual(R.naturalSort(['shot_10.exr', 'shot_2.exr', 'shot_1.exr', 'shot_02.exr']), ['shot_1.exr', 'shot_2.exr', 'shot_02.exr', 'shot_10.exr']);
+  assert.deepEqual(R.naturalSort(['shot_10.exr', 'shot_2.exr', 'shot_1.exr', 'shot_02.exr']), [
+    'shot_1.exr',
+    'shot_2.exr',
+    'shot_02.exr',
+    'shot_10.exr',
+  ]);
   assert.deepEqual(R.naturalSort(['a10b', 'a2b', 'a1b']), ['a1b', 'a2b', 'a10b']);
-  assert.deepEqual(R.naturalSort(['frame_100.png', 'frame_20.png', 'frame_3.png']), ['frame_3.png', 'frame_20.png', 'frame_100.png']);
+  assert.deepEqual(R.naturalSort(['frame_100.png', 'frame_20.png', 'frame_3.png']), [
+    'frame_3.png',
+    'frame_20.png',
+    'frame_100.png',
+  ]);
   assert.ok(R.naturalCompare('file2', 'file10') < 0);
   assert.ok(R.naturalCompare('file2', 'file2') === 0);
   assert.ok(R.naturalCompare('alpha', 'beta') < 0);

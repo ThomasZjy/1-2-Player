@@ -8,11 +8,18 @@
   "main": "main/main.js",
   "scripts": {
     "start": "cmd /c \"1-2-Player.cmd\"",
-    "test": "node tests/model.test.js && node tests/detectNaming.test.js && node tests/markerCsv.test.js && node tests/exposureCsv.test.js && node tests/outputPath.test.js && node tests/imageMeta.test.js && node tests/sourceUsage.test.js && node tests/sequenceNaming.test.js && node tests/timecode.test.js && node tests/renameRules.test.js && node tests/chromaKey.test.js && node tests/capabilities.test.js && node tests/brushBounds.test.js",
+    "test": "node scripts/run-unit.mjs",
     "dev:react": "vite",
     "build:react": "vite build",
     "typecheck": "tsc --noEmit",
-    "pack": "powershell -NoProfile -ExecutionPolicy Bypass -File pack-1-2-Player.ps1"
+    "pack": "powershell -NoProfile -ExecutionPolicy Bypass -File pack-1-2-Player.ps1",
+    "test:coverage": "c8 node scripts/run-unit.mjs",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "e2e:smoke": "node scripts/run-e2e-smoke.mjs",
+    "e2e:full": "node scripts/run-e2e-full.mjs",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm test:coverage && pnpm build:react"
   },
   "dependencies": {
     "ag-psd": "^34.2.2",
@@ -23,13 +30,21 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "c8": "12.0.0",
+    "electron": "44.7.0",
     "rcedit": "^5.0.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=11.28.5"
   }
 }

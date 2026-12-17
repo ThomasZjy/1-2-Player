@@ -26,12 +26,23 @@ function parseJpeg(buf) {
   if (buf[0] !== 0xff || buf[1] !== 0xd8) return null;
   let i = 2;
   while (i + 9 < buf.length) {
-    if (buf[i] !== 0xff) { i++; continue; }
+    if (buf[i] !== 0xff) {
+      i++;
+      continue;
+    }
     const marker = buf[i + 1];
-    if (marker === 0xd8 || marker === 0xd9) { i += 2; continue; }
+    if (marker === 0xd8 || marker === 0xd9) {
+      i += 2;
+      continue;
+    }
     const length = buf.readUInt16BE(i + 2);
     if (length < 2) return null;
-    if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
+    if (
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf)
+    ) {
       return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5), hasAlpha: false };
     }
     i += 2 + length;
@@ -72,7 +83,6 @@ function parseTiff(buf) {
   if (!width || !height) return null;
   return { width, height, hasAlpha: true };
 }
-
 
 function parseExr(buf) {
   if (!buf || buf.length < 32 || buf.readUInt32LE(0) !== 20000630) return null;

@@ -157,7 +157,12 @@ interface EditorState {
   importPsdLayers: (layers: PsdLayerInput[], projectName: string) => void;
   updateSource: (sourceId: string, patch: Partial<Source>) => void;
   setSourceAlignment: (sourceId: string, alignment: AlignmentMode) => void;
-  addClip: (sourceId: string, trackId?: string, start?: number, range?: { duration: number; inFrame: number }) => string | null;
+  addClip: (
+    sourceId: string,
+    trackId?: string,
+    start?: number,
+    range?: { duration: number; inFrame: number },
+  ) => string | null;
   removeSource: (sourceId: string) => boolean;
   cleanupUnusedSources: () => number;
   removeClip: (clipId: string) => void;
@@ -253,8 +258,14 @@ function splitReviewSequence(project: Project, clipId: string, rightClipId: stri
   if (!project.reviewSequence?.length) return project;
   const next: ReviewSegment[] = [];
   for (const segment of project.reviewSequence) {
-    if (segment.clipId !== clipId) { next.push(segment); continue; }
-    if (segment.out <= local) { next.push(segment); continue; }
+    if (segment.clipId !== clipId) {
+      next.push(segment);
+      continue;
+    }
+    if (segment.out <= local) {
+      next.push(segment);
+      continue;
+    }
     if (segment.in >= local) {
       next.push({ ...segment, clipId: rightClipId, in: segment.in - local, out: segment.out - local });
       continue;
@@ -332,9 +343,9 @@ export function normalizeProject(project: Project): Project {
     height: Math.max(64, Math.round(project.height || 1080)),
     crop,
     tracks,
-    sources: (project.sources || []).map((source) => (
-      source.type === 'audio' ? source : { ...source, alignment: source.alignment || 'automatic' }
-    )),
+    sources: (project.sources || []).map((source) =>
+      source.type === 'audio' ? source : { ...source, alignment: source.alignment || 'automatic' },
+    ),
     sequences: (project.sequences || []).map((sequence) => ({
       ...sequence,
       tracks: (sequence.tracks || []).map((track) => ({ ...track, clips: track.clips || [] })),
@@ -360,12 +371,48 @@ export function normalizeProject(project: Project): Project {
             in: Math.max(0, Math.round(Number(segment.in) || 0)),
             out: Math.max(0, Math.round(Number(segment.out) || 0)),
             name: segment.name ? String(segment.name) : undefined,
-            transition: segment.transition && ['dissolve','black','slideLeft','slideRight','wipeLeft','white'].includes(segment.transition.type)
-              ? { type: segment.transition.type, duration: Math.max(1, Math.round(Number(segment.transition.duration) || 12)) }
-              : undefined,
-            composite: segment.composite && (segment.composite.layout === 'h2' || segment.composite.layout === 'v2' || segment.composite.layout === 'grid2x2' || segment.composite.layout === 'grid3x3') && Array.isArray(segment.composite.cells) && segment.composite.cells.length >= (segment.composite.layout === 'grid3x3' ? 9 : segment.composite.layout === 'grid2x2' ? 4 : 2)
-              ? { layout: segment.composite.layout, cells: segment.composite.cells.filter((cell) => cell && typeof cell.clipId === 'string').map((cell, cellIndex) => ({ id: String(cell.id || `cell-${cellIndex}`), clipId: cell.clipId, in: Math.max(0, Math.round(Number(cell.in) || 0)), out: Math.max(1, Math.round(Number(cell.out) || 1)), name: cell.name ? String(cell.name) : undefined, scale: Number(cell.scale) || undefined, x: Number(cell.x) || undefined, y: Number(cell.y) || undefined, volume: Number.isFinite(Number(cell.volume)) ? Math.max(0, Math.min(200, Math.round(Number(cell.volume)))) : undefined, fadeIn: Number.isFinite(Number(cell.fadeIn)) ? Math.max(0, Math.round(Number(cell.fadeIn))) : undefined, fadeOut: Number.isFinite(Number(cell.fadeOut)) ? Math.max(0, Math.round(Number(cell.fadeOut))) : undefined })) }
-              : undefined,
+            transition:
+              segment.transition &&
+              ['dissolve', 'black', 'slideLeft', 'slideRight', 'wipeLeft', 'white'].includes(segment.transition.type)
+                ? {
+                    type: segment.transition.type,
+                    duration: Math.max(1, Math.round(Number(segment.transition.duration) || 12)),
+                  }
+                : undefined,
+            composite:
+              segment.composite &&
+              (segment.composite.layout === 'h2' ||
+                segment.composite.layout === 'v2' ||
+                segment.composite.layout === 'grid2x2' ||
+                segment.composite.layout === 'grid3x3') &&
+              Array.isArray(segment.composite.cells) &&
+              segment.composite.cells.length >=
+                (segment.composite.layout === 'grid3x3' ? 9 : segment.composite.layout === 'grid2x2' ? 4 : 2)
+                ? {
+                    layout: segment.composite.layout,
+                    cells: segment.composite.cells
+                      .filter((cell) => cell && typeof cell.clipId === 'string')
+                      .map((cell, cellIndex) => ({
+                        id: String(cell.id || `cell-${cellIndex}`),
+                        clipId: cell.clipId,
+                        in: Math.max(0, Math.round(Number(cell.in) || 0)),
+                        out: Math.max(1, Math.round(Number(cell.out) || 1)),
+                        name: cell.name ? String(cell.name) : undefined,
+                        scale: Number(cell.scale) || undefined,
+                        x: Number(cell.x) || undefined,
+                        y: Number(cell.y) || undefined,
+                        volume: Number.isFinite(Number(cell.volume))
+                          ? Math.max(0, Math.min(200, Math.round(Number(cell.volume))))
+                          : undefined,
+                        fadeIn: Number.isFinite(Number(cell.fadeIn))
+                          ? Math.max(0, Math.round(Number(cell.fadeIn)))
+                          : undefined,
+                        fadeOut: Number.isFinite(Number(cell.fadeOut))
+                          ? Math.max(0, Math.round(Number(cell.fadeOut)))
+                          : undefined,
+                      })),
+                  }
+                : undefined,
           }))
       : undefined,
     annotationView: {
@@ -376,7 +423,9 @@ export function normalizeProject(project: Project): Project {
       .filter((item) => item && Array.isArray(item.points) && item.points.length > 0)
       .map((item) => ({
         id: String(item.id || makeId('anno')),
-        tool: (['pen', 'line', 'arrow', 'rect', 'ellipse'].includes(item.tool) ? item.tool : 'pen') as import('../types').AnnotationTool,
+        tool: (['pen', 'line', 'arrow', 'rect', 'ellipse'].includes(item.tool)
+          ? item.tool
+          : 'pen') as import('../types').AnnotationTool,
         color: /^#[0-9a-fA-F]{6}$/.test(item.color || '') ? item.color : '#ff4d4f',
         width: Math.max(1, Math.min(40, Number(item.width) || 4)),
         frame: Math.max(0, Math.round(item.frame || 0)),
@@ -423,18 +472,18 @@ export function normalizeProject(project: Project): Project {
               : undefined,
           }
         : {
-          ...project.montage,
-          boxes: project.montage.boxes?.map((box) => (
-            box
-              ? {
-                  x: Math.max(0, Math.min(1, Number(box.x) || 0)),
-                  y: Math.max(0, Math.min(1, Number(box.y) || 0)),
-                  w: Math.max(0.04, Math.min(1, Number(box.w) || 1)),
-                  h: Math.max(0.04, Math.min(1, Number(box.h) || 1)),
-                }
-              : null
-          )),
-        }
+            ...project.montage,
+            boxes: project.montage.boxes?.map((box) =>
+              box
+                ? {
+                    x: Math.max(0, Math.min(1, Number(box.x) || 0)),
+                    y: Math.max(0, Math.min(1, Number(box.y) || 0)),
+                    w: Math.max(0.04, Math.min(1, Number(box.w) || 1)),
+                    h: Math.max(0.04, Math.min(1, Number(box.h) || 1)),
+                  }
+                : null,
+            ),
+          }
       : undefined,
     viewportLayout: project.viewportLayout === 2 || project.viewportLayout === 4 ? project.viewportLayout : 1,
     viewports: [0, 1, 2, 3].map((index) => project.viewports?.[index] || null),
@@ -479,19 +528,25 @@ function syncLinkedClips(previous: Project, next: Project): Project {
   const prevById = new Map<string, Clip>();
   for (const track of previous.tracks) for (const clip of track.clips) prevById.set(clip.id, clip);
   const groups = new Map<string, Clip[]>();
-  for (const track of next.tracks) for (const clip of track.clips) {
-    if (!clip.linkGroupId) continue;
-    const list = groups.get(clip.linkGroupId) || [];
-    list.push(clip);
-    groups.set(clip.linkGroupId, list);
-  }
+  for (const track of next.tracks)
+    for (const clip of track.clips) {
+      if (!clip.linkGroupId) continue;
+      const list = groups.get(clip.linkGroupId) || [];
+      list.push(clip);
+      groups.set(clip.linkGroupId, list);
+    }
   let updated = next;
   for (const members of groups.values()) {
     if (members.length < 2) continue;
     const changed = members.find((member) => {
       const before = prevById.get(member.id);
       if (!before) return true;
-      return before.start !== member.start || before.duration !== member.duration || before.inFrame !== member.inFrame || before.outFrame !== member.outFrame;
+      return (
+        before.start !== member.start ||
+        before.duration !== member.duration ||
+        before.inFrame !== member.inFrame ||
+        before.outFrame !== member.outFrame
+      );
     });
     if (!changed || !('inFrame' in changed)) continue;
     const source = changed;
@@ -518,7 +573,9 @@ function syncLinkedClips(previous: Project, next: Project): Project {
 function cleanupOrphans(project: Project): Project {
   const clipIds = new Set<string>();
   for (const track of project.tracks) {
-    for (const clip of track.clips) { clipIds.add(clip.id); }
+    for (const clip of track.clips) {
+      clipIds.add(clip.id);
+    }
   }
   return {
     ...project,
@@ -530,19 +587,28 @@ function cleanupOrphans(project: Project): Project {
       ? project.montage.mode
         ? {
             ...project.montage,
-            baseClipId: project.montage.baseClipId && clipIds.has(project.montage.baseClipId) ? project.montage.baseClipId : null,
+            baseClipId:
+              project.montage.baseClipId && clipIds.has(project.montage.baseClipId) ? project.montage.baseClipId : null,
             regions: (project.montage.regions || []).map((region) => ({
               ...region,
               clipId: region.clipId && clipIds.has(region.clipId) ? region.clipId : null,
             })),
             pip: project.montage.pip
-              ? { ...project.montage.pip, clipId: project.montage.pip.clipId && clipIds.has(project.montage.pip.clipId) ? project.montage.pip.clipId : null }
+              ? {
+                  ...project.montage.pip,
+                  clipId:
+                    project.montage.pip.clipId && clipIds.has(project.montage.pip.clipId)
+                      ? project.montage.pip.clipId
+                      : null,
+                }
               : undefined,
           }
         : { ...project.montage, slots: (project.montage.slots || []).map((id) => (id && clipIds.has(id) ? id : null)) }
       : undefined,
     sequences: (project.sequences || []).filter((sequence) =>
-      project.tracks.some((track) => track.clips.some((clip) => clip.type === 'sequence' && clip.sequenceId === sequence.id)),
+      project.tracks.some((track) =>
+        track.clips.some((clip) => clip.type === 'sequence' && clip.sequenceId === sequence.id),
+      ),
     ),
   };
 }
@@ -685,8 +751,35 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     return { ...project, currentFrame: Math.max(0, Math.min(max - 1, project.currentFrame || 0)) };
   };
 
-  const STRUCTURE_ACTIONS = ['添加片段','删除片段','添加轨道','删除轨道','移动片段','移动多个片段','裁剪片段','分割片段','合并为嵌套序列','编辑嵌套序列','导入 PSD 分层','批量设置持续帧','批量持续帧','链接片段','解除链接','多画面构图'];
-const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧','切换关键帧','应用效果预设','重置片段效果','片段对齐','镜像画面','超级键'];
+  const STRUCTURE_ACTIONS = [
+    '添加片段',
+    '删除片段',
+    '添加轨道',
+    '删除轨道',
+    '移动片段',
+    '移动多个片段',
+    '裁剪片段',
+    '分割片段',
+    '合并为嵌套序列',
+    '编辑嵌套序列',
+    '导入 PSD 分层',
+    '批量设置持续帧',
+    '批量持续帧',
+    '链接片段',
+    '解除链接',
+    '多画面构图',
+  ];
+  const EFFECT_ACTIONS = [
+    '修改不透明度',
+    '修改画面变换',
+    '打关键帧',
+    '切换关键帧',
+    '应用效果预设',
+    '重置片段效果',
+    '片段对齐',
+    '镜像画面',
+    '超级键',
+  ];
   const activeTracksFor = (state: EditorState) => {
     if (state.scopeSequenceId) {
       const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
@@ -703,7 +796,14 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     if (state.scopeSequenceId) {
       const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
       if (!sequence) {
-        set({ scopeClipId: null, scopeSequenceId: null, scopeSequenceStart: 0, scopeInFrame: 0, scopeFrame: 0, scopeStack: [] });
+        set({
+          scopeClipId: null,
+          scopeSequenceId: null,
+          scopeSequenceStart: 0,
+          scopeInFrame: 0,
+          scopeFrame: 0,
+          scopeStack: [],
+        });
         return;
       }
       const scoped = { ...state.project, tracks: sequence.tracks, currentFrame: state.scopeFrame };
@@ -711,14 +811,18 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       if (nextScoped === scoped) return;
       const project = {
         ...state.project,
-        sequences: (state.project.sequences || []).map((item) => item.id === sequence.id ? { ...item, tracks: nextScoped.tracks } : item),
+        sequences: (state.project.sequences || []).map((item) =>
+          item.id === sequence.id ? { ...item, tracks: nextScoped.tracks } : item,
+        ),
         currentFrame: Math.max(0, state.scopeSequenceStart + (state.scopeFrame - state.scopeInFrame)),
       };
       const now = Date.now();
       const same = !!coalesceKey && state.history.lastKey === coalesceKey && now - state.history.lastTime < COALESCE_MS;
       const past = same
         ? state.history.past
-        : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT);
+        : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(
+            -HISTORY_LIMIT,
+          );
       set({ project, history: { past, future: [], lastKey: coalesceKey || null, lastTime: now } });
       return;
     }
@@ -729,7 +833,9 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     const same = !!coalesceKey && state.history.lastKey === coalesceKey && now - state.history.lastTime < COALESCE_MS;
     const past = same
       ? state.history.past
-      : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT);
+      : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(
+          -HISTORY_LIMIT,
+        );
     set({
       project: next,
       history: { past, future: [], lastKey: coalesceKey || null, lastTime: now },
@@ -738,7 +844,9 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
 
   const restore = (target: Project, selectedId: string | null) => {
     const current = get();
-    const project = clampFrameFor(normalizeProject({ ...target, playQueue: current.playQueue, queueEnabled: current.queueEnabled }));
+    const project = clampFrameFor(
+      normalizeProject({ ...target, playQueue: current.playQueue, queueEnabled: current.queueEnabled }),
+    );
     const exists = !!selectedId && project.tracks.some((track) => track.clips.some((clip) => clip.id === selectedId));
     const nextSelected = exists ? selectedId : null;
     set({ project, selectedClipId: nextSelected, selectedClipIds: nextSelected ? [nextSelected] : [], playing: false });
@@ -785,7 +893,9 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     setProject: (project) => {
       const normalized = clampFrameFor(normalizeProject(project));
       const liveClipIds = new Set(normalized.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
-      const queue = (Array.isArray(normalized.playQueue) ? normalized.playQueue : storedQueue()).filter((id) => liveClipIds.has(id));
+      const queue = (Array.isArray(normalized.playQueue) ? normalized.playQueue : storedQueue()).filter((id) =>
+        liveClipIds.has(id),
+      );
       set({
         project: normalized,
         playQueue: queue,
@@ -830,7 +940,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
             const nextFrame = Math.max(0, Math.min(max - 1, local));
             return {
               scopeFrame: nextFrame,
-              project: { ...state.project, currentFrame: Math.max(0, state.scopeSequenceStart + (nextFrame - state.scopeInFrame)) },
+              project: {
+                ...state.project,
+                currentFrame: Math.max(0, state.scopeSequenceStart + (nextFrame - state.scopeInFrame)),
+              },
             };
           }
         }
@@ -840,9 +953,11 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     enterSequence: (clipId) => {
       const state = get();
       const tracks = state.scopeSequenceId
-        ? ((state.project.sequences || []).find((item) => item.id === state.scopeSequenceId)?.tracks || [])
+        ? (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId)?.tracks || []
         : state.project.tracks;
-      const clip = tracks.flatMap((track) => track.clips).find((item) => item.id === clipId && item.type === 'sequence') as SequenceClip | undefined;
+      const clip = tracks
+        .flatMap((track) => track.clips)
+        .find((item) => item.id === clipId && item.type === 'sequence') as SequenceClip | undefined;
       if (!clip) return;
       const sequence = (state.project.sequences || []).find((item) => item.id === clip.sequenceId);
       if (!sequence) return;
@@ -860,7 +975,8 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         project: { ...state.project, currentFrame: rootStart },
         selectedClipId: null,
         selectedClipIds: [],
-        selectedTrackId: sequence.tracks.find((track) => track.type === 'video')?.id || sequence.tracks[0]?.id || 'video-1',
+        selectedTrackId:
+          sequence.tracks.find((track) => track.type === 'video')?.id || sequence.tracks[0]?.id || 'video-1',
         clipCropEditing: false,
         cropEditing: false,
       });
@@ -938,8 +1054,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         return { ...project, trackHeights };
       });
     },
-    setCropEditing: (editing) => set((state) => ({ cropEditing: !!editing, clipCropEditing: editing ? false : state.clipCropEditing })),
-    setClipCropEditing: (editing) => set((state) => ({ clipCropEditing: !!editing, cropEditing: editing ? false : state.cropEditing })),
+    setCropEditing: (editing) =>
+      set((state) => ({ cropEditing: !!editing, clipCropEditing: editing ? false : state.clipCropEditing })),
+    setClipCropEditing: (editing) =>
+      set((state) => ({ clipCropEditing: !!editing, cropEditing: editing ? false : state.cropEditing })),
     setCropRatio: (ratio) => set({ cropRatio: ratio && ratio > 0 ? ratio : null }),
     setClipCropRatio: (ratio) => set({ clipCropRatio: ratio && ratio > 0 ? ratio : null }),
     copyClip: (clipId) => {
@@ -963,9 +1081,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         ? state.project.tracks.find((track) => track.id === trackId && track.type === type)
         : undefined;
       if (trackId && !explicit) return;
-      const target = explicit
-        || state.project.tracks.find((track) => track.id === state.selectedTrackId && track.type === type)
-        || state.project.tracks.find((track) => track.type === type);
+      const target =
+        explicit ||
+        state.project.tracks.find((track) => track.id === state.selectedTrackId && track.type === type) ||
+        state.project.tracks.find((track) => track.type === type);
       if (!target) return;
       const clip = JSON.parse(JSON.stringify(sourceClip)) as Clip;
       clip.id = makeId('clip');
@@ -979,7 +1098,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         selectedClipId: clip.id,
         selectedTrackId: target.id,
         history: {
-          past: [...state.history.past, { project: state.project, label: '粘贴片段', selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          past: [
+            ...state.history.past,
+            { project: state.project, label: '粘贴片段', selectedClipId: state.selectedClipId },
+          ].slice(-HISTORY_LIMIT),
           future: [],
           lastKey: null,
           lastTime: Date.now(),
@@ -989,44 +1111,62 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     },
     toggleClipDisabled: (clipId) =>
       mutate('停用/启用片段', (project) =>
-        updateTracks(project, (tracks) => tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, disabled: !clip.disabled } : clip)),
-        }))),
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, disabled: !clip.disabled } : clip)),
+          })),
+        ),
       ),
     setClipBlend: (clipId, mode) =>
       mutate('修改混合模式', (project) =>
-        updateTracks(project, (tracks) => tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, blendMode: mode } : clip)),
-        }))),
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, blendMode: mode } : clip)),
+          })),
+        ),
       ),
     setClipReverse: (clipId, reverse) =>
       mutate(reverse ? '片段倒放' : '取消倒放', (project) =>
-        updateTracks(project, (tracks) => tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((clip) => (clip.id === clipId && clip.type === 'video' ? { ...clip, reverse } : clip)),
-        }))),
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId && clip.type === 'video' ? { ...clip, reverse } : clip,
+            ),
+          })),
+        ),
       ),
     setClipFreeze: (clipId, freeze, atFrame) =>
       mutate(freeze ? '片段定格' : '取消定格', (project) =>
-        updateTracks(project, (tracks) => tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((clip) => {
-            if (clip.id !== clipId || clip.type !== 'video') return clip;
-            const freezeAt = atFrame == null
-              ? clip.freezeAt
-              : Math.max(clip.inFrame, Math.min(clip.outFrame - 1, Math.round(atFrame - clip.start + clip.inFrame)));
-            return { ...clip, freezeFrame: freeze, freezeAt: freeze ? freezeAt : undefined };
-          }),
-        }))),
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => {
+              if (clip.id !== clipId || clip.type !== 'video') return clip;
+              const freezeAt =
+                atFrame == null
+                  ? clip.freezeAt
+                  : Math.max(
+                      clip.inFrame,
+                      Math.min(clip.outFrame - 1, Math.round(atFrame - clip.start + clip.inFrame)),
+                    );
+              return { ...clip, freezeFrame: freeze, freezeAt: freeze ? freezeAt : undefined };
+            }),
+          })),
+        ),
       ),
     setClipFbx: (clipId, patch) =>
       mutate('调整 FBX 片段', (project) =>
-        updateTracks(project, (tracks) => tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((clip) => (clip.id === clipId && clip.type === 'fbx' ? { ...clip, ...patch } : clip)),
-        }))),
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) =>
+              clip.id === clipId && clip.type === 'fbx' ? { ...clip, ...patch } : clip,
+            ),
+          })),
+        ),
       ),
     replaceClipSource: (clipId, sourceId) =>
       mutate('替换片段素材', (project) => {
@@ -1037,9 +1177,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         if ((clip.type === 'audio') !== (source.type === 'audio')) return project;
         const next: Clip = { ...clip, sourceId, name: source.name };
         if (next.type === 'video' || next.type === 'audio') {
-          const maxDuration = source.type === 'video' || source.type === 'audio'
-            ? Math.max(1, Math.round(source.duration * project.fpsValue))
-            : next.duration;
+          const maxDuration =
+            source.type === 'video' || source.type === 'audio'
+              ? Math.max(1, Math.round(source.duration * project.fpsValue))
+              : next.duration;
           next.duration = Math.max(1, Math.min(next.duration, maxDuration));
           next.inFrame = 0;
           next.outFrame = next.duration;
@@ -1050,80 +1191,90 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
           next.holds = {};
           next.duration = imageDuration(source, next);
         }
-        return updateTracks(project, (tracks) => tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((item) => (item.id === clipId ? next : item)),
-        })));
+        return updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((item) => (item.id === clipId ? next : item)),
+          })),
+        );
       }),
-    setViewportLayout: (layout) => set((state) => ({
-      project: {
-        ...state.project,
-        viewportLayout: layout === 2 || layout === 4 ? layout : 1,
-        viewports: [0, 1, 2, 3].map((index) => state.project.viewports?.[index] || null),
-      },
-    })),
-    setViewportClip: (index, clipId) => set((state) => {
-      const viewports = [0, 1, 2, 3].map((slot) => state.project.viewports?.[slot] || null);
-      viewports[Math.max(0, Math.min(3, index))] = clipId;
-      return { project: { ...state.project, viewports } };
-    }),
-    setViewportTransform: (index, patch) => set((state) => {
-      const transforms = [0, 1, 2, 3].map((slot) => {
-        const current = state.project.viewportTransforms?.[slot] || { zoom: 1, panX: 0, panY: 0 };
-        return slot === index
+    setViewportLayout: (layout) =>
+      set((state) => ({
+        project: {
+          ...state.project,
+          viewportLayout: layout === 2 || layout === 4 ? layout : 1,
+          viewports: [0, 1, 2, 3].map((index) => state.project.viewports?.[index] || null),
+        },
+      })),
+    setViewportClip: (index, clipId) =>
+      set((state) => {
+        const viewports = [0, 1, 2, 3].map((slot) => state.project.viewports?.[slot] || null);
+        viewports[Math.max(0, Math.min(3, index))] = clipId;
+        return { project: { ...state.project, viewports } };
+      }),
+    setViewportTransform: (index, patch) =>
+      set((state) => {
+        const transforms = [0, 1, 2, 3].map((slot) => {
+          const current = state.project.viewportTransforms?.[slot] || { zoom: 1, panX: 0, panY: 0 };
+          return slot === index
+            ? {
+                zoom: Math.max(0.25, Math.min(8, patch.zoom == null ? current.zoom : patch.zoom)),
+                panX: patch.panX == null ? current.panX : patch.panX,
+                panY: patch.panY == null ? current.panY : patch.panY,
+              }
+            : { ...current };
+        });
+        return { project: { ...state.project, viewportTransforms: transforms } };
+      }),
+    swapViewportClips: (a, b) =>
+      set((state) => {
+        if (a === b) return {};
+        const viewports = [0, 1, 2, 3].map((slot) => state.project.viewports?.[slot] || null);
+        const left = Math.max(0, Math.min(3, a));
+        const right = Math.max(0, Math.min(3, b));
+        [viewports[left], viewports[right]] = [viewports[right], viewports[left]];
+        return { project: { ...state.project, viewports } };
+      }),
+    setMontage: (preset) =>
+      set((state) => {
+        if (!preset) return { project: { ...state.project, montage: undefined } };
+        const count = MONTAGE_SLOT_COUNT[preset] ?? 4;
+        const existing = state.project.montage?.slots ?? [];
+        const ordered = state.project.tracks
+          .filter((track) => track.type === 'video')
+          .flatMap((track) => track.clips)
+          .sort((a, b) => a.start - b.start);
+        const slots = Array.from({ length: count }, (_, index) => existing[index] ?? ordered[index]?.id ?? null);
+        const boxes = state.project.montage?.preset === preset ? state.project.montage?.boxes : undefined;
+        return { project: { ...state.project, montage: { preset, slots, boxes } } };
+      }),
+    setMontageSlot: (index, clipId) =>
+      set((state) => {
+        if (!state.project.montage) return {};
+        const slots = (state.project.montage.slots || []).slice();
+        slots[Math.max(0, Math.min(slots.length - 1, index))] = clipId;
+        return { project: { ...state.project, montage: { ...state.project.montage, slots } } };
+      }),
+    setMontageBox: (index, box) =>
+      set((state) => {
+        if (!state.project.montage) return {};
+        const boxes = (state.project.montage.boxes || []).slice();
+        while (boxes.length < (state.project.montage.slots || []).length) boxes.push(null);
+        boxes[Math.max(0, Math.min(boxes.length - 1, index))] = box
           ? {
-            zoom: Math.max(0.25, Math.min(8, patch.zoom == null ? current.zoom : patch.zoom)),
-            panX: patch.panX == null ? current.panX : patch.panX,
-            panY: patch.panY == null ? current.panY : patch.panY,
-          }
-          : { ...current };
-      });
-      return { project: { ...state.project, viewportTransforms: transforms } };
-    }),
-    swapViewportClips: (a, b) => set((state) => {
-      if (a === b) return {};
-      const viewports = [0, 1, 2, 3].map((slot) => state.project.viewports?.[slot] || null);
-      const left = Math.max(0, Math.min(3, a));
-      const right = Math.max(0, Math.min(3, b));
-      [viewports[left], viewports[right]] = [viewports[right], viewports[left]];
-      return { project: { ...state.project, viewports } };
-    }),
-    setMontage: (preset) => set((state) => {
-      if (!preset) return { project: { ...state.project, montage: undefined } };
-      const count = MONTAGE_SLOT_COUNT[preset] ?? 4;
-      const existing = state.project.montage?.slots ?? [];
-      const ordered = state.project.tracks
-        .filter((track) => track.type === 'video')
-        .flatMap((track) => track.clips)
-        .sort((a, b) => a.start - b.start);
-      const slots = Array.from({ length: count }, (_, index) => existing[index] ?? ordered[index]?.id ?? null);
-      const boxes = state.project.montage?.preset === preset ? state.project.montage?.boxes : undefined;
-      return { project: { ...state.project, montage: { preset, slots, boxes } } };
-    }),
-    setMontageSlot: (index, clipId) => set((state) => {
-      if (!state.project.montage) return {};
-      const slots = (state.project.montage.slots || []).slice();
-      slots[Math.max(0, Math.min(slots.length - 1, index))] = clipId;
-      return { project: { ...state.project, montage: { ...state.project.montage, slots } } };
-    }),
-    setMontageBox: (index, box) => set((state) => {
-      if (!state.project.montage) return {};
-      const boxes = (state.project.montage.boxes || []).slice();
-      while (boxes.length < (state.project.montage.slots || []).length) boxes.push(null);
-      boxes[Math.max(0, Math.min(boxes.length - 1, index))] = box
-        ? {
-            x: Math.max(0, Math.min(1, box.x)),
-            y: Math.max(0, Math.min(1, box.y)),
-            w: Math.max(0.04, Math.min(1 - Math.max(0, box.x), box.w)),
-            h: Math.max(0.04, Math.min(1 - Math.max(0, box.y), box.h)),
-          }
-        : null;
-      return { project: { ...state.project, montage: { ...state.project.montage, boxes } } };
-    }),
-    setMontageConfig: (montage) => set((state) => {
-      if (!montage) return { project: { ...state.project, montage: undefined } };
-      return { project: { ...state.project, montage } };
-    }),
+              x: Math.max(0, Math.min(1, box.x)),
+              y: Math.max(0, Math.min(1, box.y)),
+              w: Math.max(0.04, Math.min(1 - Math.max(0, box.x), box.w)),
+              h: Math.max(0.04, Math.min(1 - Math.max(0, box.y), box.h)),
+            }
+          : null;
+        return { project: { ...state.project, montage: { ...state.project.montage, boxes } } };
+      }),
+    setMontageConfig: (montage) =>
+      set((state) => {
+        if (!montage) return { project: { ...state.project, montage: undefined } };
+        return { project: { ...state.project, montage } };
+      }),
     addAnnotation: (annotation) => {
       const id = makeId('anno');
       mutate('添加画笔标注', (project) => ({
@@ -1145,31 +1296,38 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       }));
       return id;
     },
-    updateAnnotation: (id, patch) => mutate('修改画笔标注', (project) => ({
-      ...project,
-      annotations: (project.annotations || []).map((item) => (item.id === id ? { ...item, ...patch } : item)),
-    })),
-    removeAnnotation: (id) => mutate('删除画笔标注', (project) => ({
-      ...project,
-      annotations: (project.annotations || []).filter((item) => item.id !== id),
-    })),
+    updateAnnotation: (id, patch) =>
+      mutate('修改画笔标注', (project) => ({
+        ...project,
+        annotations: (project.annotations || []).map((item) => (item.id === id ? { ...item, ...patch } : item)),
+      })),
+    removeAnnotation: (id) =>
+      mutate('删除画笔标注', (project) => ({
+        ...project,
+        annotations: (project.annotations || []).filter((item) => item.id !== id),
+      })),
     clearAnnotations: () => mutate('清空画笔标注', (project) => ({ ...project, annotations: [] })),
-    setAnnotationView: (patch) => mutate('调整标注显示', (project) => ({
-      ...project,
-      annotationView: { ...(project.annotationView || {}), ...patch },
-    })),
-    undoAnnotationAtFrame: (frame, layer) => mutate('撤销当前帧标注', (project) => {
-      const annotations = project.annotations || [];
-      let index = -1;
-      for (let i = annotations.length - 1; i >= 0; i -= 1) {
-        const item = annotations[i];
-        const itemLayer = item.layer || 'foreground';
-        if (layer && itemLayer !== layer) continue;
-        if (itemLayer === 'background' || item.frame === frame) { index = i; break; }
-      }
-      if (index < 0) return project;
-      return { ...project, annotations: annotations.filter((_, i) => i !== index) };
-    }),
+    setAnnotationView: (patch) =>
+      mutate('调整标注显示', (project) => ({
+        ...project,
+        annotationView: { ...(project.annotationView || {}), ...patch },
+      })),
+    undoAnnotationAtFrame: (frame, layer) =>
+      mutate('撤销当前帧标注', (project) => {
+        const annotations = project.annotations || [];
+        let index = -1;
+        for (let i = annotations.length - 1; i >= 0; i -= 1) {
+          const item = annotations[i];
+          const itemLayer = item.layer || 'foreground';
+          if (layer && itemLayer !== layer) continue;
+          if (itemLayer === 'background' || item.frame === frame) {
+            index = i;
+            break;
+          }
+        }
+        if (index < 0) return project;
+        return { ...project, annotations: annotations.filter((_, i) => i !== index) };
+      }),
     nestClips: (clipIds, name) => {
       const wanted = new Set(clipIds);
       const picked: { id: string; trackId: string; start: number; duration: number }[] = [];
@@ -1242,43 +1400,93 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       const maxDuration = Math.max(...picked.map((item) => item.clip.duration));
       const sequenceId = makeId('seq');
       const sequenceClipId = makeId('clip');
-      const lines = picked.length === 2
-        ? [{ id: makeId('line'), x1: 0.5, y1: 0, x2: 0.5, y2: 1 }]
-        : picked.length === 3
-          ? [{ id: makeId('line'), x1: 1 / 3, y1: 0, x2: 1 / 3, y2: 1 }, { id: makeId('line'), x1: 2 / 3, y1: 0, x2: 2 / 3, y2: 1 }]
-          : [{ id: makeId('line'), x1: 0.5, y1: 0, x2: 0.5, y2: 1 }, { id: makeId('line'), x1: 0, y1: 0.5, x2: 1, y2: 0.5 }];
-      const anchors = picked.length === 2
-        ? [{ x: 0.25, y: 0.5 }, { x: 0.75, y: 0.5 }]
-        : picked.length === 3
-          ? [{ x: 1 / 6, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 5 / 6, y: 0.5 }]
-          : [{ x: 0.25, y: 0.25 }, { x: 0.75, y: 0.25 }, { x: 0.25, y: 0.75 }, { x: 0.75, y: 0.75 }];
-      const regions = picked.map((item, index) => ({ id: makeId('region'), clipId: item.clip.id, anchor: anchors[index], volume: 100, fadeIn: 0, fadeOut: 0 }));
+      const lines =
+        picked.length === 2
+          ? [{ id: makeId('line'), x1: 0.5, y1: 0, x2: 0.5, y2: 1 }]
+          : picked.length === 3
+            ? [
+                { id: makeId('line'), x1: 1 / 3, y1: 0, x2: 1 / 3, y2: 1 },
+                { id: makeId('line'), x1: 2 / 3, y1: 0, x2: 2 / 3, y2: 1 },
+              ]
+            : [
+                { id: makeId('line'), x1: 0.5, y1: 0, x2: 0.5, y2: 1 },
+                { id: makeId('line'), x1: 0, y1: 0.5, x2: 1, y2: 0.5 },
+              ];
+      const anchors =
+        picked.length === 2
+          ? [
+              { x: 0.25, y: 0.5 },
+              { x: 0.75, y: 0.5 },
+            ]
+          : picked.length === 3
+            ? [
+                { x: 1 / 6, y: 0.5 },
+                { x: 0.5, y: 0.5 },
+                { x: 5 / 6, y: 0.5 },
+              ]
+            : [
+                { x: 0.25, y: 0.25 },
+                { x: 0.75, y: 0.25 },
+                { x: 0.25, y: 0.75 },
+                { x: 0.75, y: 0.75 },
+              ];
+      const regions = picked.map((item, index) => ({
+        id: makeId('region'),
+        clipId: item.clip.id,
+        anchor: anchors[index],
+        volume: 100,
+        fadeIn: 0,
+        fadeOut: 0,
+      }));
       const name = `多画面集合 ${(get().project.sequences?.length || 0) + 1}`;
       const sequenceClip: Clip = {
-        id: sequenceClipId, sourceId: '', name, type: 'sequence', sequenceId,
-        start: rangeStart, duration: maxDuration, inFrame: 0, outFrame: maxDuration - 1,
-        opacity: 1, crop: zeroCrop(), transform: { scale: 1, x: 0, y: 0, rotation: 0 }, keyframes: [],
+        id: sequenceClipId,
+        sourceId: '',
+        name,
+        type: 'sequence',
+        sequenceId,
+        start: rangeStart,
+        duration: maxDuration,
+        inFrame: 0,
+        outFrame: maxDuration - 1,
+        opacity: 1,
+        crop: zeroCrop(),
+        transform: { scale: 1, x: 0, y: 0, rotation: 0 },
+        keyframes: [],
       };
       const sequence: Sequence = {
-        id: sequenceId, name,
+        id: sequenceId,
+        name,
         tracks: picked.map((item, index) => ({
           ...item.track,
           id: makeId('ntrack'),
           name: `画面 ${index + 1}`,
-          clips: [{
-            ...item.clip,
-            start: 0,
-            duration: maxDuration,
-            ...('inFrame' in item.clip ? { outFrame: item.clip.inFrame + maxDuration - 1 } : {}),
-          } as Clip],
+          clips: [
+            {
+              ...item.clip,
+              start: 0,
+              duration: maxDuration,
+              ...('inFrame' in item.clip ? { outFrame: item.clip.inFrame + maxDuration - 1 } : {}),
+            } as Clip,
+          ],
         })),
         montage: { mode: 'split', lines, regions },
       };
       mutate('生成多画面集合', (project) => ({
         ...project,
-        tracks: [{
-          id: makeId('track'), type: 'video', name: '多画面集合', muted: false, volume: 100, clips: [sequenceClip],
-        }, ...project.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => !wanted.has(clip.id)) })).filter((track) => track.clips.length > 0)],
+        tracks: [
+          {
+            id: makeId('track'),
+            type: 'video',
+            name: '多画面集合',
+            muted: false,
+            volume: 100,
+            clips: [sequenceClip],
+          },
+          ...project.tracks
+            .map((track) => ({ ...track, clips: track.clips.filter((clip) => !wanted.has(clip.id)) }))
+            .filter((track) => track.clips.length > 0),
+        ],
         sequences: [...(project.sequences || []), sequence],
       }));
       set({ selectedClipId: sequenceClipId, selectedClipIds: [sequenceClipId] });
@@ -1295,26 +1503,37 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       const sequence = (project.sequences || []).find((item) => item.id === (found!.clip as SequenceClip).sequenceId);
       if (!sequence) return false;
       const offset = found.clip.start - ((found.clip as SequenceClip).inFrame || 0);
-      const restored = sequence.tracks.map((track) => ({
-        ...track,
-        id: makeId('track'),
-        name: `${sequence.name} / ${track.name}`,
-        clips: track.clips.map((clip) => ({ ...clip, start: Math.max(0, clip.start + offset) })),
-      })).filter((track) => track.clips.length > 0);
+      const restored = sequence.tracks
+        .map((track) => ({
+          ...track,
+          id: makeId('track'),
+          name: `${sequence.name} / ${track.name}`,
+          clips: track.clips.map((clip) => ({ ...clip, start: Math.max(0, clip.start + offset) })),
+        }))
+        .filter((track) => track.clips.length > 0);
       const innerIds = restored.flatMap((track) => track.clips.map((clip) => clip.id));
       mutate('解散嵌套序列', (current) => ({
         ...current,
-        tracks: [...current.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== clipId) })), ...restored],
+        tracks: [
+          ...current.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== clipId) })),
+          ...restored,
+        ],
         sequences: (current.sequences || []).filter((item) => item.id !== sequence.id),
       }));
       set({ selectedClipId: innerIds[0] || null, selectedClipIds: innerIds.slice(0, 1) });
       return true;
     },
     updateSequence: (sequenceId, updater, coalesceKey) => {
-      mutate('编辑嵌套序列', (project) => ({
-        ...project,
-        sequences: (project.sequences || []).map((sequence) => sequence.id === sequenceId ? updater(sequence) : sequence),
-      }), coalesceKey);
+      mutate(
+        '编辑嵌套序列',
+        (project) => ({
+          ...project,
+          sequences: (project.sequences || []).map((sequence) =>
+            sequence.id === sequenceId ? updater(sequence) : sequence,
+          ),
+        }),
+        coalesceKey,
+      );
     },
     toggleLoop: () => set((state) => ({ loopPlayback: !state.loopPlayback })),
     setReviewSequence: (segments) => {
@@ -1336,7 +1555,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       set({
         project: { ...state.project, reviewSequence: next },
         history: {
-          past: [...state.history.past, { project: state.project, label: '编辑待播序列', selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          past: [
+            ...state.history.past,
+            { project: state.project, label: '编辑待播序列', selectedClipId: state.selectedClipId },
+          ].slice(-HISTORY_LIMIT),
           future: [],
           lastKey: null,
           lastTime: Date.now(),
@@ -1348,11 +1570,12 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       window.localStorage.setItem('p12.playQueue', JSON.stringify(next));
       set({ playQueue: next });
     },
-    toggleQueueEnabled: () => set((state) => {
-      const next = !state.queueEnabled;
-      window.localStorage.setItem('p12.queueEnabled', next ? '1' : '0');
-      return { queueEnabled: next };
-    }),
+    toggleQueueEnabled: () =>
+      set((state) => {
+        const next = !state.queueEnabled;
+        window.localStorage.setItem('p12.queueEnabled', next ? '1' : '0');
+        return { queueEnabled: next };
+      }),
     stepImage: (direction) => {
       const state = get();
       const frame = state.project.currentFrame;
@@ -1370,8 +1593,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
             positions.push(clip.start + offset);
             offset += item.hold;
           }
-          const index = positions.findIndex((position, i) =>
-            frame >= position && frame < (positions[i + 1] == null ? clip.start + clip.duration : positions[i + 1]));
+          const index = positions.findIndex(
+            (position, i) =>
+              frame >= position && frame < (positions[i + 1] == null ? clip.start + clip.duration : positions[i + 1]),
+          );
           if (index < 0) continue;
           const nextIndex = Math.max(0, Math.min(positions.length - 1, index + direction));
           set({ project: { ...state.project, currentFrame: positions[nextIndex] }, playing: false });
@@ -1386,7 +1611,8 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     },
     setFps: (fps) => {
       const value = String(fps);
-      const parsed = value === '23.976' ? 24 * 1000 / 1001 : value === '29.97' ? 30 * 1000 / 1001 : Number(value) || 24;
+      const parsed =
+        value === '23.976' ? (24 * 1000) / 1001 : value === '29.97' ? (30 * 1000) / 1001 : Number(value) || 24;
       mutate('修改帧率', (project) => ({ ...project, fps: value, fpsValue: parsed }));
     },
     addSource: (source) =>
@@ -1451,13 +1677,19 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         set({
           project: nextProject,
           history: {
-            past: [...state.history.past, { project: prev, label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+            past: [...state.history.past, { project: prev, label, selectedClipId: state.selectedClipId }].slice(
+              -HISTORY_LIMIT,
+            ),
             future: [],
             lastKey: null,
             lastTime: Date.now(),
           },
           ...(clipIds.length
-            ? { selectedClipId: clipIds[0], selectedClipIds: clipIds, selectedTrackId: lastTrackId || state.selectedTrackId }
+            ? {
+                selectedClipId: clipIds[0],
+                selectedClipIds: clipIds,
+                selectedTrackId: lastTrackId || state.selectedTrackId,
+              }
             : {}),
         });
       };
@@ -1492,8 +1724,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         lastTrackId = track.id;
         return clip.duration;
       };
-      const trackEnd = (track: Track) => track.clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0);
-      const hasRoom = (track: Track, at: number, duration: number) => !track.clips.some((clip) => clip.start < at + duration && clip.start + clip.duration > at);
+      const trackEnd = (track: Track) =>
+        track.clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0);
+      const hasRoom = (track: Track, at: number, duration: number) =>
+        !track.clips.some((clip) => clip.start < at + duration && clip.start + clip.duration > at);
       const visual = ordered.filter(isVisualSource);
       const audio = ordered.filter((item) => item.type === 'audio');
       if (mode === 'layer') {
@@ -1516,7 +1750,9 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
             track = makeTrack(type);
           } else {
             const firstClip = createClip(items[0], start, fps);
-            track = allTracks().find((item) => item.type === type && hasRoom(item, start, firstClip ? firstClip.duration : 1));
+            track = allTracks().find(
+              (item) => item.type === type && hasRoom(item, start, firstClip ? firstClip.duration : 1),
+            );
             if (!track) track = makeTrack(type);
           }
           for (const source of items) {
@@ -1552,22 +1788,24 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         prefix: layer.name,
         missingFrames: [],
         missingCount: 0,
-        assets: [{
-          id: `psd-asset-${index + 1}`,
-          name: layer.name,
-          path: `psd://${layer.name}`,
-          ext: 'png',
-          size: 0,
-          frameNumber: 1,
-          originalUrl: layer.dataUrl,
-          proxyUrl: null,
-          proxyPath: null,
-          thumbUrl: layer.dataUrl,
-          thumbPath: null,
-          width,
-          height,
-          hasAlpha: true,
-        }],
+        assets: [
+          {
+            id: `psd-asset-${index + 1}`,
+            name: layer.name,
+            path: `psd://${layer.name}`,
+            ext: 'png',
+            size: 0,
+            frameNumber: 1,
+            originalUrl: layer.dataUrl,
+            proxyUrl: null,
+            proxyPath: null,
+            thumbUrl: layer.dataUrl,
+            thumbPath: null,
+            width,
+            height,
+            hasAlpha: true,
+          },
+        ],
       }));
       const tracks: Track[] = layers.map((layer, index) => {
         const duration = Math.max(1, Math.round(layer.duration));
@@ -1577,21 +1815,23 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
           name: layer.name,
           muted: false,
           volume: 100,
-          clips: [{
-            id: `psd-clip-${index + 1}`,
-            sourceId: `psd-src-${index + 1}`,
-            type: 'images',
-            name: layer.name,
-            start: 0,
-            duration,
-            inFrame: 1,
-            outFrame: 1,
-            opacity: Math.max(0, Math.min(1, layer.opacity)),
-            crop: zeroCrop(),
-            transform: { scale: 1, x: 0, y: 0 },
-            keyframes: [],
-            holds: { [`psd-asset-${index + 1}`]: duration },
-          }],
+          clips: [
+            {
+              id: `psd-clip-${index + 1}`,
+              sourceId: `psd-src-${index + 1}`,
+              type: 'images',
+              name: layer.name,
+              start: 0,
+              duration,
+              inFrame: 1,
+              outFrame: 1,
+              opacity: Math.max(0, Math.min(1, layer.opacity)),
+              crop: zeroCrop(),
+              transform: { scale: 1, x: 0, y: 0 },
+              keyframes: [],
+              holds: { [`psd-asset-${index + 1}`]: duration },
+            },
+          ],
         };
       });
       mutate('导入 PSD 分层', (project) => ({
@@ -1608,7 +1848,12 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         viewports: [null],
       }));
       const first = tracks[0]?.clips[0]?.id || null;
-      set({ selectedClipId: first, selectedClipIds: first ? [first] : [], selectedTrackId: tracks[0]?.id, playing: false });
+      set({
+        selectedClipId: first,
+        selectedClipIds: first ? [first] : [],
+        selectedTrackId: tracks[0]?.id,
+        playing: false,
+      });
     },
     updateSource: (sourceId, patch) =>
       set((state) => ({
@@ -1651,7 +1896,9 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       if (!target) {
         const clipEnd = clip.start + clip.duration;
         const candidates = baseTracks.filter((track) => track.type === targetType);
-        target = candidates.find((track) => !track.clips.some((item) => item.start < clipEnd && item.start + item.duration > clip.start));
+        target = candidates.find(
+          (track) => !track.clips.some((item) => item.start < clipEnd && item.start + item.duration > clip.start),
+        );
         if (!target) {
           const number = nextTrackNumber(baseTracks, targetType);
           const created: Track = {
@@ -1668,14 +1915,15 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         targetId = target.id;
       }
       const project = updateTracks({ ...state.project, tracks: baseTracks }, (tracks) =>
-        tracks.map((track) =>
-          track.id === targetId ? { ...track, clips: [...track.clips, clip] } : track,
-        ),
+        tracks.map((track) => (track.id === targetId ? { ...track, clips: [...track.clips, clip] } : track)),
       );
       set({
         project,
         history: {
-          past: [...state.history.past, { project: state.project, label: '添加片段', selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          past: [
+            ...state.history.past,
+            { project: state.project, label: '添加片段', selectedClipId: state.selectedClipId },
+          ].slice(-HISTORY_LIMIT),
           future: [],
           lastKey: null,
           lastTime: Date.now(),
@@ -1692,14 +1940,20 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       const used = collectUsedSourceIds(project);
       const unused = project.sources.filter((source) => !used.has(source.id));
       if (!unused.length) return 0;
-      mutate(`清理未使用素材（${unused.length}）`, (current) => ({ ...current, sources: current.sources.filter((source) => used.has(source.id)) }));
+      mutate(`清理未使用素材（${unused.length}）`, (current) => ({
+        ...current,
+        sources: current.sources.filter((source) => used.has(source.id)),
+      }));
       return unused.length;
     },
     removeSource: (sourceId) => {
       const project = get().project;
       const used = collectUsedSourceIds(project).has(sourceId);
       if (used) return false;
-      mutate('移除素材', (current) => ({ ...current, sources: current.sources.filter((source) => source.id !== sourceId) }));
+      mutate('移除素材', (current) => ({
+        ...current,
+        sources: current.sources.filter((source) => source.id !== sourceId),
+      }));
       return true;
     },
     removeClip: (clipId) => {
@@ -1707,9 +1961,16 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       const removing = findClip({ ...before.project, tracks: activeTracksFor(before) }, clipId);
       if (!removing) return;
       const group = removing.clip.linkGroupId;
-      mutate('删除片段', (project) => cleanupOrphans(updateTracks(project, (tracks) =>
-        tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== clipId && (!group || clip.linkGroupId !== group)) })),
-      )));
+      mutate('删除片段', (project) =>
+        cleanupOrphans(
+          updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.filter((clip) => clip.id !== clipId && (!group || clip.linkGroupId !== group)),
+            })),
+          ),
+        ),
+      );
       const next = get();
       if (next.selectedClipIds.includes(clipId)) {
         const ids = next.selectedClipIds.filter((id) => id !== clipId);
@@ -1722,7 +1983,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     },
     selectClip: (clipId, options) => {
       const state = get();
-      if (!clipId) { set({ selectedClipId: null, selectedClipIds: [] }); return; }
+      if (!clipId) {
+        set({ selectedClipId: null, selectedClipIds: [] });
+        return;
+      }
       if (options?.toggle) {
         const ids = state.selectedClipIds.includes(clipId)
           ? state.selectedClipIds.filter((id) => id !== clipId)
@@ -1761,16 +2025,23 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
           ...track,
           clips: track.clips.map((clip) => {
             if (!wanted.has(clip.id)) return clip;
-            const sequenceTotal = clip.type === 'sequence'
-              ? Math.max(0, ...(project.sequences || [])
-                .filter((sequence) => sequence.id === clip.sequenceId)
-                .flatMap((sequence) => sequence.tracks.flatMap((item) => item.clips.map((child) => child.start + child.duration))))
-              : 0;
-            const maxDuration = clip.type === 'images'
-              ? undefined
-              : clip.type === 'sequence'
-                ? Math.max(1, sequenceTotal - clip.inFrame)
-                : Math.max(1, (clip.outFrame ?? clip.duration) - clip.inFrame);
+            const sequenceTotal =
+              clip.type === 'sequence'
+                ? Math.max(
+                    0,
+                    ...(project.sequences || [])
+                      .filter((sequence) => sequence.id === clip.sequenceId)
+                      .flatMap((sequence) =>
+                        sequence.tracks.flatMap((item) => item.clips.map((child) => child.start + child.duration)),
+                      ),
+                  )
+                : 0;
+            const maxDuration =
+              clip.type === 'images'
+                ? undefined
+                : clip.type === 'sequence'
+                  ? Math.max(1, sequenceTotal - clip.inFrame)
+                  : Math.max(1, (clip.outFrame ?? clip.duration) - clip.inFrame);
             const next = maxDuration ? Math.min(target, maxDuration) : target;
             if (clip.type === 'sequence') return { ...clip, duration: next, outFrame: clip.inFrame + next - 1 };
             return { ...clip, duration: next };
@@ -1782,27 +2053,38 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       const id = makeId('marker');
       mutate('添加标注', (project) => ({
         ...project,
-        markers: [...(project.markers || []), {
-          id,
-          frame: Math.max(0, Math.round(project.currentFrame)),
-          note: note ?? '',
-          color: color ?? '#f0c27d',
-        }].sort((a, b) => a.frame - b.frame),
+        markers: [
+          ...(project.markers || []),
+          {
+            id,
+            frame: Math.max(0, Math.round(project.currentFrame)),
+            note: note ?? '',
+            color: color ?? '#f0c27d',
+          },
+        ].sort((a, b) => a.frame - b.frame),
       }));
       return id;
     },
     updateMarker: (markerId, patch) =>
-      mutate('修改标注', (project) => ({
-        ...project,
-        markers: (project.markers || [])
-          .map((marker) => (marker.id === markerId ? {
-            ...marker,
-            frame: patch.frame == null ? marker.frame : Math.max(0, Math.round(patch.frame)),
-            note: patch.note == null ? marker.note : patch.note,
-            color: patch.color == null ? marker.color : patch.color,
-          } : marker))
-          .sort((a, b) => a.frame - b.frame),
-      }), `marker:${markerId}`),
+      mutate(
+        '修改标注',
+        (project) => ({
+          ...project,
+          markers: (project.markers || [])
+            .map((marker) =>
+              marker.id === markerId
+                ? {
+                    ...marker,
+                    frame: patch.frame == null ? marker.frame : Math.max(0, Math.round(patch.frame)),
+                    note: patch.note == null ? marker.note : patch.note,
+                    color: patch.color == null ? marker.color : patch.color,
+                  }
+                : marker,
+            )
+            .sort((a, b) => a.frame - b.frame),
+        }),
+        `marker:${markerId}`,
+      ),
     removeMarker: (markerId) =>
       mutate('删除标注', (project) => ({
         ...project,
@@ -1827,12 +2109,18 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         ),
       ),
     setTrackVolume: (trackId, volume) =>
-      mutate('调整轨道音量', (project) =>
-        updateTracks(project, (tracks) =>
-          tracks.map((track) => (track.id === trackId
-            ? { ...track, volume: Math.max(0, Math.min(200, Math.round(Number(volume) || 0))) }
-            : track)),
-        ), `volume:${trackId}`),
+      mutate(
+        '调整轨道音量',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) =>
+              track.id === trackId
+                ? { ...track, volume: Math.max(0, Math.min(200, Math.round(Number(volume) || 0))) }
+                : track,
+            ),
+          ),
+        `volume:${trackId}`,
+      ),
     addTrack: (type) =>
       mutate(type === 'video' ? '添加视频轨' : '添加音频轨', (project) => {
         const number = nextTrackNumber(project.tracks, type);
@@ -1856,10 +2144,12 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       // 至少保留一条视频轨，避免时间线失去落点。
       if (!remaining.some((item) => item.type === 'video')) return false;
       // 轨道上的片段一起删除，并清理失去引用的素材与视口槽位。
-      mutate('删除轨道', (project) => cleanupOrphans({
-        ...project,
-        tracks: project.tracks.filter((item) => item.id !== trackId),
-      }));
+      mutate('删除轨道', (project) =>
+        cleanupOrphans({
+          ...project,
+          tracks: project.tracks.filter((item) => item.id !== trackId),
+        }),
+      );
       const next = get();
       const alive = new Set(next.project.tracks.flatMap((item) => item.clips.map((clip) => clip.id)));
       const ids = next.selectedClipIds.filter((id) => alive.has(id));
@@ -1872,71 +2162,115 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       return true;
     },
     moveClip: (clipId, trackId, start) =>
-      mutate('移动片段', (project) => {
-        const found = findClip(project, clipId);
-        if (!found) return project;
-        const target = project.tracks.find((track) => track.id === trackId);
-        if (!target) return project;
-        if ((found.clip.type === 'audio') !== (target.type === 'audio')) return project;
-        const crossTrack = found.track.id !== trackId;
-        const desired = crossTrack
-          ? resolveInsertStart(target.clips, clipId, start, found.clip.duration)
-          : start;
-        const moved: Clip = { ...found.clip, start: Math.max(0, Math.round(desired)) };
-        return updateTracks(project, (tracks) =>
-          tracks.map((track) => {
-            const without = track.clips.filter((clip) => clip.id !== clipId);
-            if (track.id !== trackId) return { ...track, clips: without };
-            const next = [...without, moved];
-            const unique = next.filter((clip, index) => next.findIndex((item) => item.id === clip.id) === index);
-            return { ...track, clips: unique };
-          }),
-        );
-      }, `move:${clipId}`),
-    moveClips: (moves) =>
-      mutate('移动多个片段', (project) => {
-        let next = project;
-        for (const move of moves) {
-          const found = findClip(next, move.clipId);
-          if (!found) continue;
-          const target = next.tracks.find((track) => track.id === move.trackId);
-          if (!target) continue;
-          if ((found.clip.type === 'audio') !== (target.type === 'audio')) continue;
-          const crossTrack = found.track.id !== move.trackId;
-          const desired = crossTrack
-            ? resolveInsertStart(target.clips, move.clipId, move.start, found.clip.duration)
-            : move.start;
+      mutate(
+        '移动片段',
+        (project) => {
+          const found = findClip(project, clipId);
+          if (!found) return project;
+          const target = project.tracks.find((track) => track.id === trackId);
+          if (!target) return project;
+          if ((found.clip.type === 'audio') !== (target.type === 'audio')) return project;
+          const crossTrack = found.track.id !== trackId;
+          const desired = crossTrack ? resolveInsertStart(target.clips, clipId, start, found.clip.duration) : start;
           const moved: Clip = { ...found.clip, start: Math.max(0, Math.round(desired)) };
-          next = updateTracks(next, (tracks) =>
+          return updateTracks(project, (tracks) =>
             tracks.map((track) => {
-              const without = track.clips.filter((clip) => clip.id !== move.clipId);
-              if (track.id !== move.trackId) return { ...track, clips: without };
-              const unique = [...without, moved].filter((clip, index, all) => all.findIndex((item) => item.id === clip.id) === index);
+              const without = track.clips.filter((clip) => clip.id !== clipId);
+              if (track.id !== trackId) return { ...track, clips: without };
+              const next = [...without, moved];
+              const unique = next.filter((clip, index) => next.findIndex((item) => item.id === clip.id) === index);
               return { ...track, clips: unique };
             }),
           );
-        }
-        return next;
-      }, `move-many:${moves.map((move) => move.clipId).join(',')}`),
+        },
+        `move:${clipId}`,
+      ),
+    moveClips: (moves) =>
+      mutate(
+        '移动多个片段',
+        (project) => {
+          let next = project;
+          for (const move of moves) {
+            const found = findClip(next, move.clipId);
+            if (!found) continue;
+            const target = next.tracks.find((track) => track.id === move.trackId);
+            if (!target) continue;
+            if ((found.clip.type === 'audio') !== (target.type === 'audio')) continue;
+            const crossTrack = found.track.id !== move.trackId;
+            const desired = crossTrack
+              ? resolveInsertStart(target.clips, move.clipId, move.start, found.clip.duration)
+              : move.start;
+            const moved: Clip = { ...found.clip, start: Math.max(0, Math.round(desired)) };
+            next = updateTracks(next, (tracks) =>
+              tracks.map((track) => {
+                const without = track.clips.filter((clip) => clip.id !== move.clipId);
+                if (track.id !== move.trackId) return { ...track, clips: without };
+                const unique = [...without, moved].filter(
+                  (clip, index, all) => all.findIndex((item) => item.id === clip.id) === index,
+                );
+                return { ...track, clips: unique };
+              }),
+            );
+          }
+          return next;
+        },
+        `move-many:${moves.map((move) => move.clipId).join(',')}`,
+      ),
     trimClip: (clipId, edge, deltaFrames) =>
-      mutate('裁剪片段', (project) => {
-        const found = findClip(project, clipId);
-        if (!found) return project;
-        const { clip, track } = found;
-        const source = project.sources.find((item) => item.id === clip.sourceId);
-        if (clip.type === 'video' || clip.type === 'audio' || clip.type === 'fbx' || clip.type === 'sequence') {
-          const delta = Math.round(deltaFrames);
-          if (delta === 0) return project;
-          if (edge === 'left') {
-            const maxDelta = clip.duration - 1;
-            // 向左扩时，起点最多到 0；不能让“起点被夹住、时长却继续增加”，否则右端会跟着伸长。
-            const applied = Math.max(-clip.start, -clip.inFrame, Math.min(maxDelta, delta));
+      mutate(
+        '裁剪片段',
+        (project) => {
+          const found = findClip(project, clipId);
+          if (!found) return project;
+          const { clip, track } = found;
+          const source = project.sources.find((item) => item.id === clip.sourceId);
+          if (clip.type === 'video' || clip.type === 'audio' || clip.type === 'fbx' || clip.type === 'sequence') {
+            const delta = Math.round(deltaFrames);
+            if (delta === 0) return project;
+            if (edge === 'left') {
+              const maxDelta = clip.duration - 1;
+              // 向左扩时，起点最多到 0；不能让“起点被夹住、时长却继续增加”，否则右端会跟着伸长。
+              const applied = Math.max(-clip.start, -clip.inFrame, Math.min(maxDelta, delta));
+              if (!applied) return project;
+              const next: Clip = {
+                ...clip,
+                start: Math.max(0, clip.start + applied),
+                inFrame: clip.inFrame + applied,
+                duration: clip.duration - applied,
+              };
+              return updateTracks(project, (tracks) =>
+                tracks.map((item) =>
+                  item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+                ),
+              );
+            }
+            const sequenceTotal =
+              clip.type === 'sequence'
+                ? Math.max(
+                    1,
+                    Math.max(
+                      0,
+                      ...(project.sequences || [])
+                        .filter((sequence) => sequence.id === clip.sequenceId)
+                        .flatMap((sequence) =>
+                          sequence.tracks.flatMap((item) => item.clips.map((child) => child.start + child.duration)),
+                        ),
+                    ),
+                  )
+                : 0;
+            const sourceDuration =
+              clip.type === 'sequence'
+                ? sequenceTotal
+                : source && (source.type === 'video' || source.type === 'audio' || source.type === 'fbx')
+                  ? Math.max(1, Math.round(source.duration * project.fpsValue))
+                  : clip.outFrame;
+            const maxExtend = Math.max(1, sourceDuration - clip.outFrame);
+            const applied = Math.max(-clip.duration + 1, Math.min(maxExtend, delta));
             if (!applied) return project;
             const next: Clip = {
               ...clip,
-              start: Math.max(0, clip.start + applied),
-              inFrame: clip.inFrame + applied,
-              duration: clip.duration - applied,
+              outFrame: clip.outFrame + applied,
+              duration: clip.duration + applied,
             };
             return updateTracks(project, (tracks) =>
               tracks.map((item) =>
@@ -1944,49 +2278,38 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
               ),
             );
           }
-          const sequenceTotal = clip.type === 'sequence'
-            ? Math.max(1, Math.max(0, ...(project.sequences || [])
-              .filter((sequence) => sequence.id === clip.sequenceId)
-              .flatMap((sequence) => sequence.tracks.flatMap((item) => item.clips.map((child) => child.start + child.duration)))))
-            : 0;
-          const sourceDuration = clip.type === 'sequence'
-            ? sequenceTotal
-            : source && (source.type === 'video' || source.type === 'audio' || source.type === 'fbx')
-              ? Math.max(1, Math.round(source.duration * project.fpsValue))
-              : clip.outFrame;
-          const maxExtend = Math.max(1, sourceDuration - clip.outFrame);
-          const applied = Math.max(-clip.duration + 1, Math.min(maxExtend, delta));
-          if (!applied) return project;
-          const next: Clip = {
-            ...clip,
-            outFrame: clip.outFrame + applied,
-            duration: clip.duration + applied,
-          };
-          return updateTracks(project, (tracks) =>
-            tracks.map((item) =>
-              item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
-            ),
-          );
-        }
-        if (clip.type !== 'images') return project;
-        if (!isImageSource(source)) return project;
-        const frames = imageFrames(source, clip);
-        const delta = Math.round(deltaFrames);
-        if (frames.length === 1) {
-          // 单张静帧没有“下一帧”可裁，按 PR 静帧逻辑直接改这一张的持续帧数。
-          const frame = frames[0];
-          const assetId = frame.assetId;
-          if (!assetId) return project;
-          const hold = Math.max(1, Math.round(clip.holds?.[assetId] ?? frame.hold ?? source.defaultHold ?? 1));
-          if (!delta) return project;
-          if (edge === 'left') {
-            const applied = Math.max(-clip.start, -(hold - 1), Math.min(hold - 1, delta));
+          if (clip.type !== 'images') return project;
+          if (!isImageSource(source)) return project;
+          const frames = imageFrames(source, clip);
+          const delta = Math.round(deltaFrames);
+          if (frames.length === 1) {
+            // 单张静帧没有“下一帧”可裁，按 PR 静帧逻辑直接改这一张的持续帧数。
+            const frame = frames[0];
+            const assetId = frame.assetId;
+            if (!assetId) return project;
+            const hold = Math.max(1, Math.round(clip.holds?.[assetId] ?? frame.hold ?? source.defaultHold ?? 1));
+            if (!delta) return project;
+            if (edge === 'left') {
+              const applied = Math.max(-clip.start, -(hold - 1), Math.min(hold - 1, delta));
+              if (!applied) return project;
+              const next: ImageClip = {
+                ...clip,
+                start: Math.max(0, clip.start + applied),
+                duration: Math.max(1, clip.duration - applied),
+                holds: { ...(clip.holds || {}), [assetId]: hold - applied },
+              };
+              return updateTracks(project, (tracks) =>
+                tracks.map((item) =>
+                  item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+                ),
+              );
+            }
+            const applied = Math.max(-(hold - 1), Math.min(9999, delta));
             if (!applied) return project;
             const next: ImageClip = {
               ...clip,
-              start: Math.max(0, clip.start + applied),
-              duration: Math.max(1, clip.duration - applied),
-              holds: { ...(clip.holds || {}), [assetId]: hold - applied },
+              duration: Math.max(1, clip.duration + applied),
+              holds: { ...(clip.holds || {}), [assetId]: hold + applied },
             };
             return updateTracks(project, (tracks) =>
               tracks.map((item) =>
@@ -1994,49 +2317,38 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
               ),
             );
           }
-          const applied = Math.max(-(hold - 1), Math.min(9999, delta));
-          if (!applied) return project;
-          const next: ImageClip = {
-            ...clip,
-            duration: Math.max(1, clip.duration + applied),
-            holds: { ...(clip.holds || {}), [assetId]: hold + applied },
-          };
-          return updateTracks(project, (tracks) =>
-            tracks.map((item) =>
-              item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
-            ),
-          );
-        }
-        if (edge === 'left') {
+          if (edge === 'left') {
+            const remove = Math.max(0, Math.min(frames.length - 1, delta));
+            if (!remove) return project;
+            const removedDuration = frames.slice(0, remove).reduce((sum, frame) => sum + frame.hold, 0);
+            const next: ImageClip = {
+              ...clip,
+              start: clip.start + removedDuration,
+              duration: clip.duration - removedDuration,
+              inFrame: frames[remove].frameNumber,
+            };
+            return updateTracks(project, (tracks) =>
+              tracks.map((item) =>
+                item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
+              ),
+            );
+          }
           const remove = Math.max(0, Math.min(frames.length - 1, delta));
           if (!remove) return project;
-          const removedDuration = frames.slice(0, remove).reduce((sum, frame) => sum + frame.hold, 0);
+          const removedDuration = frames.slice(frames.length - remove).reduce((sum, frame) => sum + frame.hold, 0);
           const next: ImageClip = {
             ...clip,
-            start: clip.start + removedDuration,
             duration: clip.duration - removedDuration,
-            inFrame: frames[remove].frameNumber,
+            outFrame: frames[frames.length - remove - 1].frameNumber,
           };
           return updateTracks(project, (tracks) =>
             tracks.map((item) =>
               item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
             ),
           );
-        }
-        const remove = Math.max(0, Math.min(frames.length - 1, delta));
-        if (!remove) return project;
-        const removedDuration = frames.slice(frames.length - remove).reduce((sum, frame) => sum + frame.hold, 0);
-        const next: ImageClip = {
-          ...clip,
-          duration: clip.duration - removedDuration,
-          outFrame: frames[frames.length - remove - 1].frameNumber,
-        };
-        return updateTracks(project, (tracks) =>
-          tracks.map((item) =>
-            item.id === track.id ? { ...item, clips: item.clips.map((c) => (c.id === clipId ? next : c)) } : item,
-          ),
-        );
-      }, `trim:${clipId}:${edge}`),
+        },
+        `trim:${clipId}:${edge}`,
+      ),
     splitClip: (clipId, frame) =>
       mutate('分割片段', (project) => {
         const found = findClip(project, clipId);
@@ -2097,7 +2409,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         let offset = 0;
         let splitIndex = 0;
         for (let i = 0; i < frames.length; i++) {
-          if (offset >= local) { splitIndex = i; break; }
+          if (offset >= local) {
+            splitIndex = i;
+            break;
+          }
           offset += frames[i].hold;
         }
         if (splitIndex <= 0 || splitIndex >= frames.length) return project;
@@ -2123,25 +2438,29 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         );
       }),
     setHolds: (clipId, assetId, hold) =>
-      mutate('修改持续帧数', (project) => {
-        const found = findClip(project, clipId);
-        if (!found || found.clip.type !== 'images') return project;
-        const source = project.sources.find((item) => item.id === found.clip.sourceId);
-        if (!isImageSource(source)) return project;
-        const nextHold = Math.max(1, Math.min(999, Math.round(hold)));
-        const nextClip: ImageClip = {
-          ...found.clip,
-          holds: { ...found.clip.holds, [assetId]: nextHold },
-        };
-        nextClip.duration = imageDuration(source, nextClip);
-        return updateTracks(project, (tracks) =>
-          tracks.map((track) =>
-            track.id === found.track.id
-              ? { ...track, clips: track.clips.map((clip) => (clip.id === clipId ? nextClip : clip)) }
-              : track,
-          ),
-        );
-      }, `hold:${clipId}:${assetId}`),
+      mutate(
+        '修改持续帧数',
+        (project) => {
+          const found = findClip(project, clipId);
+          if (!found || found.clip.type !== 'images') return project;
+          const source = project.sources.find((item) => item.id === found.clip.sourceId);
+          if (!isImageSource(source)) return project;
+          const nextHold = Math.max(1, Math.min(999, Math.round(hold)));
+          const nextClip: ImageClip = {
+            ...found.clip,
+            holds: { ...found.clip.holds, [assetId]: nextHold },
+          };
+          nextClip.duration = imageDuration(source, nextClip);
+          return updateTracks(project, (tracks) =>
+            tracks.map((track) =>
+              track.id === found.track.id
+                ? { ...track, clips: track.clips.map((clip) => (clip.id === clipId ? nextClip : clip)) }
+                : track,
+            ),
+          );
+        },
+        `hold:${clipId}:${assetId}`,
+      ),
     setHoldsBulk: (clipId, entries) =>
       mutate('批量修改持续帧数', (project) => {
         const found = findClip(project, clipId);
@@ -2164,38 +2483,49 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         );
       }),
     setClipOpacity: (clipId, opacity) =>
-      mutate('修改不透明度', (project) =>
-        updateTracks(project, (tracks) =>
-          tracks.map((track) => ({
-            ...track,
-            clips: track.clips.map((clip) =>
-              clip.id === clipId ? { ...clip, opacity: Math.max(0, Math.min(1, opacity)) } : clip,
-            ),
-          })),
-        ), `opacity:${clipId}`),
+      mutate(
+        '修改不透明度',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((clip) =>
+                clip.id === clipId ? { ...clip, opacity: Math.max(0, Math.min(1, opacity)) } : clip,
+              ),
+            })),
+          ),
+        `opacity:${clipId}`,
+      ),
     setClipTransform: (clipId, patch) =>
-      mutate('修改画面变换', (project) =>
-        updateTracks(project, (tracks) =>
-          tracks.map((track) => ({
-            ...track,
-            clips: track.clips.map((clip) =>
-              clip.id === clipId
-                ? {
-                  ...clip,
-                  transform: {
-                    scale: Math.max(0.01, Math.min(10, patch.scale == null ? clip.transform.scale : patch.scale)),
-                    x: Math.max(-200, Math.min(200, patch.x == null ? clip.transform.x : patch.x)),
-                    y: Math.max(-200, Math.min(200, patch.y == null ? clip.transform.y : patch.y)),
-                    rotation: Math.max(-3600, Math.min(3600, patch.rotation == null ? (clip.transform.rotation || 0) : patch.rotation)),
-                    ...mirrorFlags(clip.transform),
-                    ...(patch.flipX === undefined ? {} : { flipX: !!patch.flipX }),
-                    ...(patch.flipY === undefined ? {} : { flipY: !!patch.flipY }),
-                  },
-                }
-                : clip,
-            ),
-          })),
-        ), `transform:${clipId}`),
+      mutate(
+        '修改画面变换',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((clip) =>
+                clip.id === clipId
+                  ? {
+                      ...clip,
+                      transform: {
+                        scale: Math.max(0.01, Math.min(10, patch.scale == null ? clip.transform.scale : patch.scale)),
+                        x: Math.max(-200, Math.min(200, patch.x == null ? clip.transform.x : patch.x)),
+                        y: Math.max(-200, Math.min(200, patch.y == null ? clip.transform.y : patch.y)),
+                        rotation: Math.max(
+                          -3600,
+                          Math.min(3600, patch.rotation == null ? clip.transform.rotation || 0 : patch.rotation),
+                        ),
+                        ...mirrorFlags(clip.transform),
+                        ...(patch.flipX === undefined ? {} : { flipX: !!patch.flipX }),
+                        ...(patch.flipY === undefined ? {} : { flipY: !!patch.flipY }),
+                      },
+                    }
+                  : clip,
+              ),
+            })),
+          ),
+        `transform:${clipId}`,
+      ),
     toggleClipMirror: (clipId, axis) => {
       const key = mirrorKey(axis);
       mutate(`镜像画面 · ${axis === 'x' ? '水平' : '垂直'}`, (project) =>
@@ -2223,7 +2553,9 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
             return {
               ...track,
               clips: track.clips.map((clip) =>
-                clip.type === 'audio' ? clip : ({ ...clip, transform: setMirror(clip.transform, axis, nextOn) } as Clip),
+                clip.type === 'audio'
+                  ? clip
+                  : ({ ...clip, transform: setMirror(clip.transform, axis, nextOn) } as Clip),
               ),
             };
           }),
@@ -2232,34 +2564,45 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     },
     setClipChromaKey: (clipId, key) => {
       const normalized = key ? normalizeChromaKey(key) : null;
-      mutate('超级键 · 片段', (project) =>
-        updateTracks(project, (tracks) =>
-          tracks.map((track) => ({
-            ...track,
-            clips: track.clips.map((clip) =>
-              clip.id === clipId && clip.type !== 'audio'
-                ? ({ ...clip, chromaKey: normalized || undefined } as Clip)
-                : clip,
-            ),
-          })),
-        ), `chroma:${clipId}`);
+      mutate(
+        '超级键 · 片段',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((clip) =>
+                clip.id === clipId && clip.type !== 'audio'
+                  ? ({ ...clip, chromaKey: normalized || undefined } as Clip)
+                  : clip,
+              ),
+            })),
+          ),
+        `chroma:${clipId}`,
+      );
     },
     applyTrackChromaKey: (trackId, key) => {
       const normalized = key ? normalizeChromaKey(key) : null;
-      mutate('超级键 · 整轨', (project) =>
-        updateTracks(project, (tracks) =>
-          tracks.map((track) => track.id !== trackId ? track : ({
-            ...track,
-            clips: track.clips.map((clip) =>
-              clip.type === 'audio' ? clip : ({ ...clip, chromaKey: normalized || undefined } as Clip),
+      mutate(
+        '超级键 · 整轨',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) =>
+              track.id !== trackId
+                ? track
+                : {
+                    ...track,
+                    clips: track.clips.map((clip) =>
+                      clip.type === 'audio' ? clip : ({ ...clip, chromaKey: normalized || undefined } as Clip),
+                    ),
+                  },
             ),
-          })),
-        ), `chroma-track:${trackId}`);
+          ),
+        `chroma-track:${trackId}`,
+      );
     },
     keyframeClip: (clipId, frame, properties) => {
-      const props: KeyframeProperty[] = properties && properties.length
-        ? properties
-        : ['opacity', 'scale', 'x', 'y', 'rotation'];
+      const props: KeyframeProperty[] =
+        properties && properties.length ? properties : ['opacity', 'scale', 'x', 'y', 'rotation'];
       mutate('打关键帧', (project) => {
         const found = findClip(project, clipId);
         if (!found) return project;
@@ -2279,22 +2622,24 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         return updateTracks(project, (tracks) =>
           tracks.map((track) => ({
             ...track,
-            clips: track.clips.map((item) => item.id === clipId
-              ? {
-                ...item,
-                keyframes: (existing
-                  ? item.keyframes.map((keyframe) => keyframe.id === existing.id ? next : keyframe)
-                  : [...item.keyframes, next]).sort((a, b) => a.frame - b.frame),
-              }
-              : item),
+            clips: track.clips.map((item) =>
+              item.id === clipId
+                ? {
+                    ...item,
+                    keyframes: (existing
+                      ? item.keyframes.map((keyframe) => (keyframe.id === existing.id ? next : keyframe))
+                      : [...item.keyframes, next]
+                    ).sort((a, b) => a.frame - b.frame),
+                  }
+                : item,
+            ),
           })),
         );
       });
     },
     toggleKeyframe: (clipId, frame, properties) => {
-      const props: KeyframeProperty[] = properties && properties.length
-        ? properties
-        : ['opacity', 'scale', 'x', 'y', 'rotation'];
+      const props: KeyframeProperty[] =
+        properties && properties.length ? properties : ['opacity', 'scale', 'x', 'y', 'rotation'];
       mutate('切换关键帧', (project) => {
         const found = findClip(project, clipId);
         if (!found) return project;
@@ -2313,9 +2658,11 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
           return updateTracks(project, (tracks) =>
             tracks.map((track) => ({
               ...track,
-              clips: track.clips.map((item) => item.id === clipId
-                ? { ...item, keyframes: [...item.keyframes, next].sort((a, b) => a.frame - b.frame) }
-                : item),
+              clips: track.clips.map((item) =>
+                item.id === clipId
+                  ? { ...item, keyframes: [...item.keyframes, next].sort((a, b) => a.frame - b.frame) }
+                  : item,
+              ),
             })),
           );
         }
@@ -2330,99 +2677,127 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
           if (props.includes('y')) next.y = clip.transform.y;
           if (props.includes('rotation')) next.rotation = clip.transform.rotation || 0;
         }
-        const hasChannels = next.opacity != null || next.scale != null || next.x != null || next.y != null || next.rotation != null;
+        const hasChannels =
+          next.opacity != null || next.scale != null || next.x != null || next.y != null || next.rotation != null;
         if (!hasChannels) {
           return updateTracks(project, (tracks) =>
             tracks.map((track) => ({
               ...track,
-              clips: track.clips.map((item) => item.id === clipId
-                ? { ...item, keyframes: item.keyframes.filter((keyframe) => keyframe.id !== existing.id) }
-                : item),
+              clips: track.clips.map((item) =>
+                item.id === clipId
+                  ? { ...item, keyframes: item.keyframes.filter((keyframe) => keyframe.id !== existing.id) }
+                  : item,
+              ),
             })),
           );
         }
         return updateTracks(project, (tracks) =>
           tracks.map((track) => ({
             ...track,
-            clips: track.clips.map((item) => item.id === clipId
-              ? { ...item, keyframes: item.keyframes.map((keyframe) => keyframe.id === existing.id ? next : keyframe) }
-              : item),
+            clips: track.clips.map((item) =>
+              item.id === clipId
+                ? {
+                    ...item,
+                    keyframes: item.keyframes.map((keyframe) => (keyframe.id === existing.id ? next : keyframe)),
+                  }
+                : item,
+            ),
           })),
         );
       });
     },
-    pasteKeyframe: (clipId, frame, source) => mutate('粘贴关键帧', (project) => {
-      const found = findClip(project, clipId);
-      if (!found) return project;
-      const at = Math.max(0, Math.min(found.clip.duration, Math.round(frame - found.clip.start)));
-      const existing = found.clip.keyframes.find((keyframe) => keyframe.frame === at);
-      const channels: Partial<Keyframe> = {};
-      if (source.opacity != null) channels.opacity = source.opacity;
-      if (source.scale != null) channels.scale = source.scale;
-      if (source.x != null) channels.x = source.x;
-      if (source.y != null) channels.y = source.y;
-      const next: Keyframe = existing
-        ? { ...existing, ...channels, easing: source.easing }
-        : { id: makeId('kf'), frame: at, easing: source.easing, ...channels };
-      return updateTracks(project, (tracks) =>
-        tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((item) => item.id === clipId
-            ? {
-              ...item,
-              keyframes: (existing
-                ? item.keyframes.map((keyframe) => keyframe.id === existing.id ? next : keyframe)
-                : [...item.keyframes, next]).sort((a, b) => a.frame - b.frame),
-            }
-            : item),
-        })),
-      );
-    }),
-    updateKeyframe: (clipId, keyframeId, patch) =>
-      mutate('修改关键帧', (project) =>
-        updateTracks(project, (tracks) =>
+    pasteKeyframe: (clipId, frame, source) =>
+      mutate('粘贴关键帧', (project) => {
+        const found = findClip(project, clipId);
+        if (!found) return project;
+        const at = Math.max(0, Math.min(found.clip.duration, Math.round(frame - found.clip.start)));
+        const existing = found.clip.keyframes.find((keyframe) => keyframe.frame === at);
+        const channels: Partial<Keyframe> = {};
+        if (source.opacity != null) channels.opacity = source.opacity;
+        if (source.scale != null) channels.scale = source.scale;
+        if (source.x != null) channels.x = source.x;
+        if (source.y != null) channels.y = source.y;
+        const next: Keyframe = existing
+          ? { ...existing, ...channels, easing: source.easing }
+          : { id: makeId('kf'), frame: at, easing: source.easing, ...channels };
+        return updateTracks(project, (tracks) =>
           tracks.map((track) => ({
             ...track,
-            clips: track.clips.map((clip) => clip.id === clipId
-              ? {
-                ...clip,
-                keyframes: clip.keyframes
-                  .map((keyframe) => keyframe.id === keyframeId
-                    ? {
-                      ...keyframe,
-                      frame: patch.frame == null ? keyframe.frame : Math.round(patch.frame),
-                      opacity: patch.opacity == null ? keyframe.opacity : Math.max(0, Math.min(1, patch.opacity)),
-                      scale: patch.scale == null ? keyframe.scale : Math.max(0.01, patch.scale),
-                      x: patch.x == null ? keyframe.x : patch.x,
-                      y: patch.y == null ? keyframe.y : patch.y,
-                      easing: patch.easing || keyframe.easing,
-                    }
-                    : keyframe)
-                  .sort((a, b) => a.frame - b.frame),
-              }
-              : clip),
+            clips: track.clips.map((item) =>
+              item.id === clipId
+                ? {
+                    ...item,
+                    keyframes: (existing
+                      ? item.keyframes.map((keyframe) => (keyframe.id === existing.id ? next : keyframe))
+                      : [...item.keyframes, next]
+                    ).sort((a, b) => a.frame - b.frame),
+                  }
+                : item,
+            ),
           })),
-        ), `keyframe:${clipId}:${keyframeId}`),
+        );
+      }),
+    updateKeyframe: (clipId, keyframeId, patch) =>
+      mutate(
+        '修改关键帧',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((clip) =>
+                clip.id === clipId
+                  ? {
+                      ...clip,
+                      keyframes: clip.keyframes
+                        .map((keyframe) =>
+                          keyframe.id === keyframeId
+                            ? {
+                                ...keyframe,
+                                frame: patch.frame == null ? keyframe.frame : Math.round(patch.frame),
+                                opacity:
+                                  patch.opacity == null ? keyframe.opacity : Math.max(0, Math.min(1, patch.opacity)),
+                                scale: patch.scale == null ? keyframe.scale : Math.max(0.01, patch.scale),
+                                x: patch.x == null ? keyframe.x : patch.x,
+                                y: patch.y == null ? keyframe.y : patch.y,
+                                easing: patch.easing || keyframe.easing,
+                              }
+                            : keyframe,
+                        )
+                        .sort((a, b) => a.frame - b.frame),
+                    }
+                  : clip,
+              ),
+            })),
+          ),
+        `keyframe:${clipId}:${keyframeId}`,
+      ),
     removeKeyframe: (clipId, keyframeId) =>
       mutate('删除关键帧', (project) =>
         updateTracks(project, (tracks) =>
           tracks.map((track) => ({
             ...track,
-            clips: track.clips.map((clip) => clip.id === clipId
-              ? { ...clip, keyframes: clip.keyframes.filter((keyframe) => keyframe.id !== keyframeId) }
-              : clip),
+            clips: track.clips.map((clip) =>
+              clip.id === clipId
+                ? { ...clip, keyframes: clip.keyframes.filter((keyframe) => keyframe.id !== keyframeId) }
+                : clip,
+            ),
           })),
-        )),
+        ),
+      ),
     setCrop: (crop) =>
-      mutate('全局 Crop', (project) => ({
-        ...project,
-        crop: clampCrop({
-          left: crop.left == null ? project.crop.left : crop.left,
-          top: crop.top == null ? project.crop.top : crop.top,
-          right: crop.right == null ? project.crop.right : crop.right,
-          bottom: crop.bottom == null ? project.crop.bottom : crop.bottom,
+      mutate(
+        '全局 Crop',
+        (project) => ({
+          ...project,
+          crop: clampCrop({
+            left: crop.left == null ? project.crop.left : crop.left,
+            top: crop.top == null ? project.crop.top : crop.top,
+            right: crop.right == null ? project.crop.right : crop.right,
+            bottom: crop.bottom == null ? project.crop.bottom : crop.bottom,
+          }),
         }),
-      }), 'crop:global'),
+        'crop:global',
+      ),
     setClipAlignment: (clipId, alignment) =>
       mutate('片段对齐', (project) => ({
         ...project,
@@ -2448,28 +2823,32 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       });
       if (valid.length < 2) return;
       const groupId = makeId('link');
-      mutate('链接片段', (project) => updateTracks(project, (tracks) =>
-        tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((clip) => (valid.includes(clip.id) ? { ...clip, linkGroupId: groupId } : clip)),
-        })),
-      ));
+      mutate('链接片段', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => (valid.includes(clip.id) ? { ...clip, linkGroupId: groupId } : clip)),
+          })),
+        ),
+      );
     },
     unlinkClip: (clipId) => {
       const found = findClip(get().project, clipId);
       const group = found?.clip.linkGroupId;
       if (!group) return;
-      mutate('解除链接', (project) => updateTracks(project, (tracks) =>
-        tracks.map((track) => ({
-          ...track,
-          clips: track.clips.map((clip) => {
-            if (clip.linkGroupId !== group) return clip;
-            const next = { ...clip };
-            delete next.linkGroupId;
-            return next;
-          }),
-        })),
-      ));
+      mutate('解除链接', (project) =>
+        updateTracks(project, (tracks) =>
+          tracks.map((track) => ({
+            ...track,
+            clips: track.clips.map((clip) => {
+              if (clip.linkGroupId !== group) return clip;
+              const next = { ...clip };
+              delete next.linkGroupId;
+              return next;
+            }),
+          })),
+        ),
+      );
     },
     applyClipEffect: (clipId, preset, strength) =>
       mutate('应用效果预设', (project) =>
@@ -2487,27 +2866,35 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
     applyTrackEffect: (trackId, preset, strength) =>
       mutate('应用轨道效果', (project) =>
         updateTracks(project, (tracks) =>
-          tracks.map((track) => track.id !== trackId ? track : ({
-            ...track,
-            clips: track.clips.map((clip) =>
-              clip.type === 'audio'
-                ? clip
-                : ({ ...clip, ...buildEffectPatch(clip, preset, strength, () => makeId('kf')) } as Clip),
-            ),
-          })),
+          tracks.map((track) =>
+            track.id !== trackId
+              ? track
+              : {
+                  ...track,
+                  clips: track.clips.map((clip) =>
+                    clip.type === 'audio'
+                      ? clip
+                      : ({ ...clip, ...buildEffectPatch(clip, preset, strength, () => makeId('kf')) } as Clip),
+                  ),
+                },
+          ),
         ),
       ),
     applyTrackAudioFade: (trackId, fadeIn, fadeOut) =>
       mutate('应用轨道淡入淡出', (project) =>
         updateTracks(project, (tracks) =>
-          tracks.map((track) => track.id !== trackId ? track : ({
-            ...track,
-            clips: track.clips.map((clip) => {
-              if (clip.type === 'images') return clip;
-              const clamp = (value: number) => Math.max(0, Math.min(9999, Math.round(value)));
-              return { ...clip, fadeIn: clamp(fadeIn), fadeOut: clamp(fadeOut) } as Clip;
-            }),
-          })),
+          tracks.map((track) =>
+            track.id !== trackId
+              ? track
+              : {
+                  ...track,
+                  clips: track.clips.map((clip) => {
+                    if (clip.type === 'images') return clip;
+                    const clamp = (value: number) => Math.max(0, Math.min(9999, Math.round(value)));
+                    return { ...clip, fadeIn: clamp(fadeIn), fadeOut: clamp(fadeOut) } as Clip;
+                  }),
+                },
+          ),
         ),
       ),
     resetClipEffect: (clipId) =>
@@ -2522,25 +2909,29 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
         ),
       ),
     setClipFade: (clipId, patch) =>
-      mutate('片段淡入淡出', (project) =>
-        updateTracks(project, (tracks) =>
-          tracks.map((track) => ({
-            ...track,
-            clips: track.clips.map((clip) => {
-              if (clip.id !== clipId) return clip;
-              const clamp = (value: number | undefined, fallback: number) =>
-                value == null ? fallback : Math.max(0, Math.min(9999, Math.round(value)));
-              const fadeIn = clamp(patch.fadeIn, clip.fadeIn ?? 0);
-              const fadeOut = clamp(patch.fadeOut, clip.fadeOut ?? 0);
-              const next = { ...clip };
-              if (fadeIn > 0) next.fadeIn = fadeIn;
-              else delete next.fadeIn;
-              if (fadeOut > 0) next.fadeOut = fadeOut;
-              else delete next.fadeOut;
-              return next;
-            }),
-          })),
-        ), `fade:${clipId}`),
+      mutate(
+        '片段淡入淡出',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((clip) => {
+                if (clip.id !== clipId) return clip;
+                const clamp = (value: number | undefined, fallback: number) =>
+                  value == null ? fallback : Math.max(0, Math.min(9999, Math.round(value)));
+                const fadeIn = clamp(patch.fadeIn, clip.fadeIn ?? 0);
+                const fadeOut = clamp(patch.fadeOut, clip.fadeOut ?? 0);
+                const next = { ...clip };
+                if (fadeIn > 0) next.fadeIn = fadeIn;
+                else delete next.fadeIn;
+                if (fadeOut > 0) next.fadeOut = fadeOut;
+                else delete next.fadeOut;
+                return next;
+              }),
+            })),
+          ),
+        `fade:${clipId}`,
+      ),
     setClipTransition: (clipId, transition) =>
       mutate('片段转场', (project) =>
         updateTracks(project, (tracks) =>
@@ -2562,27 +2953,32 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
               };
             }),
           })),
-        )),
+        ),
+      ),
     setClipCrop: (clipId, crop) =>
-      mutate('片段 Crop', (project) =>
-        updateTracks(project, (tracks) =>
-          tracks.map((track) => ({
-            ...track,
-            clips: track.clips.map((clip) =>
-              clip.id === clipId
-                ? {
-                  ...clip,
-                  crop: clampCrop({
-                    left: crop.left == null ? clip.crop.left : crop.left,
-                    top: crop.top == null ? clip.crop.top : crop.top,
-                    right: crop.right == null ? clip.crop.right : crop.right,
-                    bottom: crop.bottom == null ? clip.crop.bottom : crop.bottom,
-                  }),
-                }
-                : clip,
-            ),
-          })),
-        ), `clip-crop:${clipId}`),
+      mutate(
+        '片段 Crop',
+        (project) =>
+          updateTracks(project, (tracks) =>
+            tracks.map((track) => ({
+              ...track,
+              clips: track.clips.map((clip) =>
+                clip.id === clipId
+                  ? {
+                      ...clip,
+                      crop: clampCrop({
+                        left: crop.left == null ? clip.crop.left : crop.left,
+                        top: crop.top == null ? clip.crop.top : crop.top,
+                        right: crop.right == null ? clip.crop.right : crop.right,
+                        bottom: crop.bottom == null ? clip.crop.bottom : crop.bottom,
+                      }),
+                    }
+                  : clip,
+              ),
+            })),
+          ),
+        `clip-crop:${clipId}`,
+      ),
     resetClipCrop: (clipId) =>
       mutate('重置片段 Crop', (project) =>
         updateTracks(project, (tracks) =>
@@ -2590,20 +2986,22 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
             ...track,
             clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, crop: zeroCrop() } : clip)),
           })),
-        )),
+        ),
+      ),
     setProjectSize: (width, height) =>
       // 只改底片分辨率：不触碰 clip.start / duration / keyframes / 时间线结构。
-      mutate('修改画面尺寸', (project) => ({
-        ...project,
-        width: Math.max(64, Math.min(7680, Math.round(width / 2) * 2)),
-        height: Math.max(64, Math.min(4320, Math.round(height / 2) * 2)),
-      }), 'project-size'),
-    setExportRange: (range) =>
-      mutate('设置导出范围', (project) => ({ ...project, exportRange: range })),
-    setName: (name) =>
-      mutate('重命名序列', (project) => ({ ...project, name }), 'name'),
-    endInteraction: () =>
-      set((state) => ({ history: { ...state.history, lastKey: null, lastTime: 0 } })),
+      mutate(
+        '修改画面尺寸',
+        (project) => ({
+          ...project,
+          width: Math.max(64, Math.min(7680, Math.round(width / 2) * 2)),
+          height: Math.max(64, Math.min(4320, Math.round(height / 2) * 2)),
+        }),
+        'project-size',
+      ),
+    setExportRange: (range) => mutate('设置导出范围', (project) => ({ ...project, exportRange: range })),
+    setName: (name) => mutate('重命名序列', (project) => ({ ...project, name }), 'name'),
+    endInteraction: () => set((state) => ({ history: { ...state.history, lastKey: null, lastTime: 0 } })),
     undo: () => {
       const state = get();
       const entry = state.history.past[state.history.past.length - 1];
@@ -2613,7 +3011,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       set({
         history: {
           past: rest,
-          future: [{ project: state.project, label: entry.label, selectedClipId: state.selectedClipId }, ...state.history.future].slice(0, HISTORY_LIMIT),
+          future: [
+            { project: state.project, label: entry.label, selectedClipId: state.selectedClipId },
+            ...state.history.future,
+          ].slice(0, HISTORY_LIMIT),
           lastKey: null,
           lastTime: 0,
         },
@@ -2628,7 +3029,10 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       const project = restore(entry.project, entry.selectedClipId);
       set({
         history: {
-          past: [...state.history.past, { project: state.project, label: entry.label, selectedClipId: state.selectedClipId }].slice(-HISTORY_LIMIT),
+          past: [
+            ...state.history.past,
+            { project: state.project, label: entry.label, selectedClipId: state.selectedClipId },
+          ].slice(-HISTORY_LIMIT),
           future: rest,
           lastKey: null,
           lastTime: 0,
@@ -2643,7 +3047,7 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
 export function selectedClip(state: EditorState): Clip | null {
   if (!state.selectedClipId) return null;
   const tracks = state.scopeSequenceId
-    ? ((state.project.sequences || []).find((item) => item.id === state.scopeSequenceId)?.tracks || [])
+    ? (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId)?.tracks || []
     : state.project.tracks;
   for (const track of tracks) {
     const clip = track.clips.find((item) => item.id === state.selectedClipId);

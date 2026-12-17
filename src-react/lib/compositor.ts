@@ -1,12 +1,35 @@
-import type { ChromaKeySettings, Clip, FbxClip, FbxSource, ImageSource, Montage, MontagePreset, Project, Source, Track, VideoSource } from '../types';
+import type {
+  ChromaKeySettings,
+  Clip,
+  FbxClip,
+  FbxSource,
+  ImageSource,
+  Montage,
+  MontagePreset,
+  Project,
+  Source,
+  Track,
+  VideoSource,
+} from '../types';
 import { applyChromaKey, normalizeChromaKey } from '../../shared/chromaKey.js';
 import { pointInPolygon, splitRect } from './montage';
 import { encode as encodePng } from 'fast-png';
 import { ImageCache } from './imageCache';
 import { activeClips, cropSize, imageFrameAt } from './timeline';
-import { buildComparePlan, COMPARE_DIFF_GAIN, COMPARE_MAX_SIDE, COMPARE_OVERLAY_ALPHA, type CompareMode } from './viewerCompare';
+import {
+  buildComparePlan,
+  COMPARE_DIFF_GAIN,
+  COMPARE_MAX_SIDE,
+  COMPARE_OVERLAY_ALPHA,
+  type CompareMode,
+} from './viewerCompare';
 
-interface Box { x: number; y: number; w: number; h: number }
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 /** 多画面拼接的格子布局；顺序与 Inspector 中格子编号一致。 */
 export function montageBoxes(
@@ -17,9 +40,16 @@ export function montageBoxes(
 ): Box[] {
   if (preset === 'radial') return [];
   if (boxes && boxes.length > 0) {
-    return boxes.map((box) => box
-      ? { x: Math.round(box.x * width), y: Math.round(box.y * height), w: Math.round(box.w * width), h: Math.round(box.h * height) }
-      : { x: 0, y: 0, w: 0, h: 0 });
+    return boxes.map((box) =>
+      box
+        ? {
+            x: Math.round(box.x * width),
+            y: Math.round(box.y * height),
+            w: Math.round(box.w * width),
+            h: Math.round(box.h * height),
+          }
+        : { x: 0, y: 0, w: 0, h: 0 },
+    );
   }
   const gap = 10;
   const halfW = Math.round((width - gap) / 2);
@@ -94,12 +124,16 @@ interface SampledTransform {
 function easeValue(mode: string, t: number): number {
   const value = Math.max(0, Math.min(1, t));
   switch (mode) {
-    case 'easeIn': return value * value;
-    case 'easeOut': return 1 - (1 - value) * (1 - value);
+    case 'easeIn':
+      return value * value;
+    case 'easeOut':
+      return 1 - (1 - value) * (1 - value);
     case 'easeInOut':
       return value < 0.5 ? 2 * value * value : 1 - Math.pow(-2 * value + 2, 2) / 2;
-    case 'step': return 0;
-    default: return value;
+    case 'step':
+      return 0;
+    default:
+      return value;
   }
 }
 
@@ -161,10 +195,23 @@ function clipFilter(clip: Clip): string {
 
 function blendOperation(mode: string | undefined): GlobalCompositeOperation {
   const supported = new Set([
-    'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn',
-    'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
+    'multiply',
+    'screen',
+    'overlay',
+    'darken',
+    'lighten',
+    'color-dodge',
+    'color-burn',
+    'hard-light',
+    'soft-light',
+    'difference',
+    'exclusion',
+    'hue',
+    'saturation',
+    'color',
+    'luminosity',
   ]);
-  return mode && supported.has(mode) ? mode as GlobalCompositeOperation : 'source-over';
+  return mode && supported.has(mode) ? (mode as GlobalCompositeOperation) : 'source-over';
 }
 
 export interface PngExportOptions {
@@ -330,7 +377,8 @@ export class Compositor {
     const local = frame - clip.start;
     let factor = 1;
     if (clip.fadeIn && clip.fadeIn > 0) factor = Math.min(factor, Math.max(0, (local + 1) / clip.fadeIn));
-    if (clip.fadeOut && clip.fadeOut > 0) factor = Math.min(factor, Math.max(0, (clip.duration - local) / clip.fadeOut));
+    if (clip.fadeOut && clip.fadeOut > 0)
+      factor = Math.min(factor, Math.max(0, (clip.duration - local) / clip.fadeOut));
     return Math.max(0, Math.min(200, (track.volume ?? 100) * Math.max(0, Math.min(1, factor))));
   }
 
@@ -349,7 +397,7 @@ export class Compositor {
     if (ext === 'tga' || ext === 'tif' || ext === 'tiff' || ext === 'exr' || ext === 'dpx') {
       return asset.proxyUrl || asset.originalUrl;
     }
-    return forExport ? asset.originalUrl : (asset.proxyUrl || asset.originalUrl);
+    return forExport ? asset.originalUrl : asset.proxyUrl || asset.originalUrl;
   }
 
   private drawContain(
@@ -400,23 +448,25 @@ export class Compositor {
     if (transform?.flipX || transform?.flipY) {
       ctx.scale(transform.flipX ? -1 : 1, transform.flipY ? -1 : 1);
     }
-    ctx.drawImage(
-      drawable2,
-      sx, sy, Math.min(sw, width - sx), Math.min(sh, height - sy),
-      -dw / 2, -dh / 2, dw, dh,
-    );
+    ctx.drawImage(drawable2, sx, sy, Math.min(sw, width - sx), Math.min(sh, height - sy), -dw / 2, -dh / 2, dw, dh);
     ctx.restore();
   }
 
   /** 对单个 drawable 做色键，返回带透明度的画布（与源同尺寸、同坐标，供 drawContain 按原裁剪参数取用）。 */
-  private keyedDrawable(drawable: CanvasImageSource, width: number, height: number, rawKey: ChromaKeySettings): CanvasImageSource {
+  private keyedDrawable(
+    drawable: CanvasImageSource,
+    width: number,
+    height: number,
+    rawKey: ChromaKeySettings,
+  ): CanvasImageSource {
     const key = normalizeChromaKey(rawKey);
     if (!key || !key.enabled) return drawable;
     const w = Math.max(1, Math.round(width || 0));
     const h = Math.max(1, Math.round(height || 0));
     const sig = key.color + '|' + key.tolerance + '|' + key.softness + '|' + key.spill + '|' + w + 'x' + h;
-    const cacheable = (typeof ImageBitmap !== 'undefined' && drawable instanceof ImageBitmap)
-      || (typeof HTMLImageElement !== 'undefined' && drawable instanceof HTMLImageElement);
+    const cacheable =
+      (typeof ImageBitmap !== 'undefined' && drawable instanceof ImageBitmap) ||
+      (typeof HTMLImageElement !== 'undefined' && drawable instanceof HTMLImageElement);
     let canvas: HTMLCanvasElement;
     let kctx: CanvasRenderingContext2D | null;
     if (cacheable) {
@@ -474,7 +524,19 @@ export class Compositor {
     const canvas = await this.fbxExport.render(project, clip, source, width, height, frame);
     if (!canvas) return;
     const sampled = sampleClip(clip, frame - clip.start);
-    this.drawContain(target, canvas, canvas.width, canvas.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
+    this.drawContain(
+      target,
+      canvas,
+      canvas.width,
+      canvas.height,
+      sampled.opacity,
+      clip.crop,
+      clip.alignment || source.alignment,
+      sampled,
+      clip.blendMode,
+      box,
+      clipFilter(clip),
+    );
   }
 
   private async drawImages(
@@ -511,14 +573,26 @@ export class Compositor {
     if (!bitmap) return;
     try {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, bitmap, bitmap.width, bitmap.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
+      this.drawContain(
+        target,
+        bitmap,
+        bitmap.width,
+        bitmap.height,
+        sampled.opacity,
+        clip.crop,
+        clip.alignment || source.alignment,
+        sampled,
+        clip.blendMode,
+        box,
+        clipFilter(clip),
+      );
     } catch {
       // TGA without proxy / missing file: skip frame.
     }
   }
 
   private videoUrl(source: VideoSource, forExport: boolean): string {
-    return forExport ? source.url : (source.proxyUrl || source.url);
+    return forExport ? source.url : source.proxyUrl || source.url;
   }
 
   private videoKey(clip: Clip, source: VideoSource, forExport: boolean): string {
@@ -536,9 +610,16 @@ export class Compositor {
     // 同一片段的旧解码器（例如代理视频生成后 URL 变了）要彻底释放，避免后台重复解码拖慢播放。
     for (const [oldKey, old] of [...this.videos]) {
       if (oldKey !== key && old.url !== url && oldKey.startsWith(clip.id + '|')) {
-        try { old.element.pause(); } catch {}
-        try { old.element.removeAttribute('src'); old.element.load(); } catch {}
-        try { old.element.remove(); } catch {}
+        try {
+          old.element.pause();
+        } catch {}
+        try {
+          old.element.removeAttribute('src');
+          old.element.load();
+        } catch {}
+        try {
+          old.element.remove();
+        } catch {}
         this.videos.delete(oldKey);
       }
     }
@@ -612,7 +693,8 @@ export class Compositor {
     if (this.videos.get(entry.key) !== entry) return;
     entry.captureScheduled = true;
     const video = entry.element;
-    const rvfc = (video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
+    const rvfc = (video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number })
+      .requestVideoFrameCallback;
     if (typeof rvfc === 'function') {
       rvfc.call(video, loop);
     } else {
@@ -667,7 +749,9 @@ export class Compositor {
       try {
         const handle = withRvfc.requestVideoFrameCallback!(() => finish(true));
         window.setTimeout(() => {
-          try { withRvfc.cancelVideoFrameCallback?.(handle); } catch {}
+          try {
+            withRvfc.cancelVideoFrameCallback?.(handle);
+          } catch {}
           finish(false);
         }, timeout);
       } catch {
@@ -681,7 +765,11 @@ export class Compositor {
     if (video.readyState < 1) await this.waitEvent(video, 'loadeddata');
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (Math.abs(video.currentTime - target) <= 0.002) return true;
-      try { video.currentTime = target; } catch { return false; }
+      try {
+        video.currentTime = target;
+      } catch {
+        return false;
+      }
       await this.waitEvent(video, 'seeked');
       // 连续快速 seek 时浏览器可能把 'seeked' 事件派发给上一次请求，currentTime 还没到目标。
       if (Math.abs(video.currentTime - target) <= tolerance) return true;
@@ -730,8 +818,15 @@ export class Compositor {
     }
     let clipGain = 1;
     if ((clip.fadeIn ?? 0) > 0) clipGain = Math.min(clipGain, Math.max(0, (local + 1) / Math.max(1, clip.fadeIn ?? 0)));
-    if ((clip.fadeOut ?? 0) > 0) clipGain = Math.min(clipGain, Math.max(0, (clip.duration - local) / Math.max(1, clip.fadeOut ?? 0)));
-    const gain = Math.max(0, Math.min(1, (this.masterVolume / 100) * (Math.max(0, Math.min(200, trackVolume)) / 100) * Math.max(0, audioGain) * clipGain));
+    if ((clip.fadeOut ?? 0) > 0)
+      clipGain = Math.min(clipGain, Math.max(0, (clip.duration - local) / Math.max(1, clip.fadeOut ?? 0)));
+    const gain = Math.max(
+      0,
+      Math.min(
+        1,
+        (this.masterVolume / 100) * (Math.max(0, Math.min(200, trackVolume)) / 100) * Math.max(0, audioGain) * clipGain,
+      ),
+    );
     video.muted = this.muted || this.suppressVideoAudio || !!source.audioDetached || reversing || frozen;
     video.volume = gain;
     if (playing) video.playbackRate = this.playbackRate;
@@ -739,7 +834,19 @@ export class Compositor {
       const bitmap = await this.exportFrameProvider(clip, frame);
       if (bitmap) {
         const sampled = sampleClip(clip, frame - clip.start);
-        this.drawContain(target, bitmap as unknown as HTMLCanvasElement, bitmap.width, bitmap.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
+        this.drawContain(
+          target,
+          bitmap as unknown as HTMLCanvasElement,
+          bitmap.width,
+          bitmap.height,
+          sampled.opacity,
+          clip.crop,
+          clip.alignment || source.alignment,
+          sampled,
+          clip.blendMode,
+          box,
+          clipFilter(clip),
+        );
         bitmap.close();
         entry.lastUsedAt = performance.now();
         return;
@@ -759,7 +866,9 @@ export class Compositor {
     } else if (playing) {
       // 播放中只纠正明显漂移；频繁 seek 会让解码器丢帧并闪黑。
       if (forceSeek || Math.abs(video.currentTime - time) > 0.5) {
-        try { video.currentTime = time; } catch {}
+        try {
+          video.currentTime = time;
+        } catch {}
       }
       if (video.paused) {
         void video.play().catch(() => {});
@@ -767,7 +876,9 @@ export class Compositor {
     } else {
       video.pause();
       if (Math.abs(video.currentTime - time) > 0.03) {
-        try { video.currentTime = time; } catch {}
+        try {
+          video.currentTime = time;
+        } catch {}
         // 暂停态必须等 seeked 再截图，否则首帧/跨帧会拿到旧画面或黑帧。
         await this.waitEvent(video, 'seeked', 500);
         // seeked 只代表定位完成，真正呈现给合成器还要一帧；否则会缓存黑帧。
@@ -785,10 +896,34 @@ export class Compositor {
     if (playing && !forExport) this.captureEntryFrame(entry);
     if (entry.hasFrame) {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, entry.cache, entry.cache.width || source.width, entry.cache.height || source.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
+      this.drawContain(
+        target,
+        entry.cache,
+        entry.cache.width || source.width,
+        entry.cache.height || source.height,
+        sampled.opacity,
+        clip.crop,
+        clip.alignment || source.alignment,
+        sampled,
+        clip.blendMode,
+        box,
+        clipFilter(clip),
+      );
     } else if (video.readyState >= 2) {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, video, video.videoWidth || source.width, video.videoHeight || source.height, sampled.opacity, clip.crop, clip.alignment || source.alignment, sampled, clip.blendMode, box, clipFilter(clip));
+      this.drawContain(
+        target,
+        video,
+        video.videoWidth || source.width,
+        video.videoHeight || source.height,
+        sampled.opacity,
+        clip.crop,
+        clip.alignment || source.alignment,
+        sampled,
+        clip.blendMode,
+        box,
+        clipFilter(clip),
+      );
     }
   }
 
@@ -842,11 +977,29 @@ export class Compositor {
     const t = Math.max(0, Math.min(1, (elapsed + 1) / duration));
     const gainA = Math.cos((Math.PI / 2) * t);
     const gainB = Math.sin((Math.PI / 2) * t);
-    const drawInto = async (target: CanvasRenderingContext2D, item: Clip, itemSource: Source, itemFrame: number, audioGain: number) => {
+    const drawInto = async (
+      target: CanvasRenderingContext2D,
+      item: Clip,
+      itemSource: Source,
+      itemFrame: number,
+      audioGain: number,
+    ) => {
       if (itemSource.type === 'images' && item.type === 'images') {
         await this.drawImages(item, itemSource, itemFrame, forExport, target);
       } else if (itemSource.type === 'video' && item.type === 'video') {
-        await this.drawVideo(item, itemSource, project, itemFrame, forExport, playing, trackVolume, target, undefined, audioGain, elapsed === 0);
+        await this.drawVideo(
+          item,
+          itemSource,
+          project,
+          itemFrame,
+          forExport,
+          playing,
+          trackVolume,
+          target,
+          undefined,
+          audioGain,
+          elapsed === 0,
+        );
       }
     };
     await drawInto(ctxA, previous, previousSource, beforeFrame, gainA);
@@ -902,7 +1055,9 @@ export class Compositor {
   private hasPendingVideo(project: Project, tracks: Project['tracks'], frame: number): boolean {
     for (const item of activeClips(tracks, frame)) {
       if (item.clip.type === 'sequence') {
-        const sequence = (project.sequences || []).find((entry) => entry.id === (item.clip as Extract<Clip, { type: 'sequence' }>).sequenceId);
+        const sequence = (project.sequences || []).find(
+          (entry) => entry.id === (item.clip as Extract<Clip, { type: 'sequence' }>).sequenceId,
+        );
         if (!sequence) continue;
         const localFrame = item.clip.inFrame + Math.max(0, frame - item.clip.start);
         if (this.hasPendingVideo(project, sequence.tracks, localFrame)) return true;
@@ -943,7 +1098,10 @@ export class Compositor {
     }
     if (!slot.ctx) slot.ctx = slot.canvas.getContext('2d');
     const surface = slot.ctx;
-    if (!surface) { this.nestedDepth -= 1; return; }
+    if (!surface) {
+      this.nestedDepth -= 1;
+      return;
+    }
     surface.setTransform(1, 0, 0, 1, 0, 0);
     surface.globalAlpha = 1;
     surface.clearRect(0, 0, slot.canvas.width, slot.canvas.height);
@@ -952,7 +1110,14 @@ export class Compositor {
     if (!forExport) this.suppressVideoAudio = true;
     try {
       if (sequence.montage) {
-        await this.drawMontageNew(surface, { ...project, tracks: sequence.tracks, montage: sequence.montage }, sequence.montage, localFrame, forExport, playing);
+        await this.drawMontageNew(
+          surface,
+          { ...project, tracks: sequence.tracks, montage: sequence.montage },
+          sequence.montage,
+          localFrame,
+          forExport,
+          playing,
+        );
       } else {
         const items = activeClips(sequence.tracks, localFrame);
         for (const item of items) {
@@ -965,7 +1130,16 @@ export class Compositor {
           if (source.type === 'images' && item.clip.type === 'images') {
             await this.drawImages(item.clip, source, localFrame, forExport, surface);
           } else if (source.type === 'video' && item.clip.type === 'video') {
-            await this.drawVideo(item.clip, source, project, localFrame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, localFrame), surface);
+            await this.drawVideo(
+              item.clip,
+              source,
+              project,
+              localFrame,
+              forExport,
+              playing,
+              this.trackAudioPercent(project, item.track, item.clip, localFrame),
+              surface,
+            );
           }
         }
       }
@@ -975,7 +1149,19 @@ export class Compositor {
     }
     try {
       const sampled = sampleClip(clip, frame - clip.start);
-      this.drawContain(target, slot.canvas, slot.canvas.width, slot.canvas.height, sampled.opacity, clip.crop, 'automatic', sampled, clip.blendMode, box, clipFilter(clip));
+      this.drawContain(
+        target,
+        slot.canvas,
+        slot.canvas.width,
+        slot.canvas.height,
+        sampled.opacity,
+        clip.crop,
+        'automatic',
+        sampled,
+        clip.blendMode,
+        box,
+        clipFilter(clip),
+      );
     } catch {
       // 序列片段本身不可绘制时跳过。
     }
@@ -1002,7 +1188,17 @@ export class Compositor {
     } else if (source.type === 'fbx' && clip.type === 'fbx') {
       await this.drawFbx(project, clip, source, frame, forExport, ctx, box);
     } else if (source.type === 'video' && clip.type === 'video') {
-      await this.drawVideo(clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, track, clip, frame), ctx, box);
+      await this.drawVideo(
+        clip,
+        source,
+        project,
+        frame,
+        forExport,
+        playing,
+        this.trackAudioPercent(project, track, clip, frame),
+        ctx,
+        box,
+      );
     }
   }
 
@@ -1015,8 +1211,8 @@ export class Compositor {
     playing: boolean,
   ): Promise<void> {
     const find = (id: string | null | undefined) => (id ? this.clipById(project, id) : null);
-    const active = (item: { clip: Clip } | null) => !!item && !item.clip.disabled
-      && frame >= item.clip.start && frame < item.clip.start + item.clip.duration;
+    const active = (item: { clip: Clip } | null) =>
+      !!item && !item.clip.disabled && frame >= item.clip.start && frame < item.clip.start + item.clip.duration;
     if (montage.mode === 'single') {
       const base = find(montage.baseClipId);
       if (active(base)) await this.drawOneClip(ctx, project, base!, frame, forExport, playing);
@@ -1070,7 +1266,8 @@ export class Compositor {
       poly.forEach((point, i) => {
         const px = point.x * this.full.width;
         const py = point.y * this.full.height;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       });
       ctx.closePath();
       ctx.clip();
@@ -1079,7 +1276,14 @@ export class Compositor {
     }
   }
 
-  async renderFull(project: Project, frame: number, forExport: boolean, playing: boolean, transparent = false, includeAnnotations = true): Promise<HTMLCanvasElement> {
+  async renderFull(
+    project: Project,
+    frame: number,
+    forExport: boolean,
+    playing: boolean,
+    transparent = false,
+    includeAnnotations = true,
+  ): Promise<HTMLCanvasElement> {
     this.prepare(project);
     const frameChanged = !forExport && frame !== this.lastPreviewFrame;
     if (frameChanged) {
@@ -1093,9 +1297,10 @@ export class Compositor {
     const active = activeClips(project.tracks, frame);
     const montage = project.montage;
     const legacyMontage = !!montage && !montage.mode;
-    const montageItems = legacyMontage && montage
-      ? (montage.slots || []).map((clipId) => (clipId ? this.clipById(project, clipId) : null))
-      : [];
+    const montageItems =
+      legacyMontage && montage
+        ? (montage.slots || []).map((clipId) => (clipId ? this.clipById(project, clipId) : null))
+        : [];
     const newMontageItems: { clip: Clip; track: Project['tracks'][number] }[] = [];
     if (montage?.mode) {
       const ids = new Set<string>();
@@ -1107,8 +1312,11 @@ export class Compositor {
         if (item) newMontageItems.push(item);
       }
     }
-    const activeMontageItems = (items: typeof montageItems) => items.filter((item): item is { clip: Clip; track: Project['tracks'][number] } =>
-      !!item && !item.clip.disabled && frame >= item.clip.start && frame < item.clip.start + item.clip.duration);
+    const activeMontageItems = (items: typeof montageItems) =>
+      items.filter(
+        (item): item is { clip: Clip; track: Project['tracks'][number] } =>
+          !!item && !item.clip.disabled && frame >= item.clip.start && frame < item.clip.start + item.clip.duration,
+      );
     const montageActive = legacyMontage ? activeMontageItems(montageItems) : activeMontageItems(newMontageItems);
     const useMontage = !!montage;
     const renderItems = useMontage ? montageActive : active;
@@ -1116,10 +1324,15 @@ export class Compositor {
     if (!forExport) {
       for (const item of renderItems) {
         if (item.clip.type === 'sequence') {
-          const sequence = (project.sequences || []).find((entry) => entry.id === (item.clip as Extract<Clip, { type: 'sequence' }>).sequenceId);
+          const sequence = (project.sequences || []).find(
+            (entry) => entry.id === (item.clip as Extract<Clip, { type: 'sequence' }>).sequenceId,
+          );
           if (!sequence) continue;
           const localFrame = item.clip.inFrame + Math.max(0, frame - item.clip.start);
-          if (this.hasPendingVideo(project, sequence.tracks, localFrame)) { videoPending = true; break; }
+          if (this.hasPendingVideo(project, sequence.tracks, localFrame)) {
+            videoPending = true;
+            break;
+          }
           continue;
         }
         if (item.clip.type !== 'video') continue;
@@ -1127,7 +1340,10 @@ export class Compositor {
         if (pendingSource?.type !== 'video') continue;
         const entry = this.videos.get(this.videoKey(item.clip, pendingSource, false));
         // 元素/首帧尚未就绪也视为未就绪，避免第一帧被清成黑屏。
-        if (!entry || !entry.hasFrame) { videoPending = true; break; }
+        if (!entry || !entry.hasFrame) {
+          videoPending = true;
+          break;
+        }
       }
     }
     const ctx = this.fullCtx;
@@ -1148,8 +1364,10 @@ export class Compositor {
       const cx = this.full.width / 2;
       const cy = this.full.height / 2;
       const corners = [
-        { x: 0, y: 0 }, { x: this.full.width, y: 0 },
-        { x: this.full.width, y: this.full.height }, { x: 0, y: this.full.height },
+        { x: 0, y: 0 },
+        { x: this.full.width, y: 0 },
+        { x: this.full.width, y: this.full.height },
+        { x: 0, y: this.full.height },
       ];
       for (let index = 0; index < 4; index += 1) {
         const item = montageItems[index];
@@ -1196,7 +1414,17 @@ export class Compositor {
         } else if (source.type === 'fbx' && item.clip.type === 'fbx') {
           await this.drawFbx(project, item.clip, source, frame, forExport, ctx);
         } else if (source.type === 'video' && item.clip.type === 'video') {
-          await this.drawVideo(item.clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, frame), ctx, box);
+          await this.drawVideo(
+            item.clip,
+            source,
+            project,
+            frame,
+            forExport,
+            playing,
+            this.trackAudioPercent(project, item.track, item.clip, frame),
+            ctx,
+            box,
+          );
         }
       }
       void slots;
@@ -1213,19 +1441,43 @@ export class Compositor {
           continue;
         }
         const transition = item.clip.transitionIn;
-        const transitionActive = !!transition && transition.duration > 0 && frame >= item.clip.start && frame < item.clip.start + transition.duration;
+        const transitionActive =
+          !!transition &&
+          transition.duration > 0 &&
+          frame >= item.clip.start &&
+          frame < item.clip.start + transition.duration;
         const previous = transitionActive ? this.previousClip(item.track, item.clip) : null;
         if (previous) {
           const previousSource = this.source(project, previous);
           if (previousSource) {
-            await this.drawTransition(ctx, item.clip, source, previous, previousSource, project, frame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, frame));
+            await this.drawTransition(
+              ctx,
+              item.clip,
+              source,
+              previous,
+              previousSource,
+              project,
+              frame,
+              forExport,
+              playing,
+              this.trackAudioPercent(project, item.track, item.clip, frame),
+            );
             continue;
           }
         }
         if (source.type === 'images' && item.clip.type === 'images') {
           await this.drawImages(item.clip, source, frame, forExport, ctx);
         } else if (source.type === 'video' && item.clip.type === 'video') {
-          await this.drawVideo(item.clip, source, project, frame, forExport, playing, this.trackAudioPercent(project, item.track, item.clip, frame), ctx);
+          await this.drawVideo(
+            item.clip,
+            source,
+            project,
+            frame,
+            forExport,
+            playing,
+            this.trackAudioPercent(project, item.track, item.clip, frame),
+            ctx,
+          );
         }
       }
     }
@@ -1252,7 +1504,13 @@ export class Compositor {
     return this.full;
   }
 
-  private drawAnnotations(project: Project, frame: number, ctx: CanvasRenderingContext2D, forExport: boolean, playing: boolean): void {
+  private drawAnnotations(
+    project: Project,
+    frame: number,
+    ctx: CanvasRenderingContext2D,
+    forExport: boolean,
+    playing: boolean,
+  ): void {
     const items = project.annotations || [];
     if (items.length === 0) return;
     const width = this.full.width;
@@ -1312,7 +1570,8 @@ export class Compositor {
       if (itemLayer === 'background') return true;
       return at >= item.frame && at < item.frame + Math.max(1, item.duration);
     };
-    const opacity = (item: NonNullable<Project['annotations']>[number]) => Math.max(0, Math.min(1, (item.opacity ?? 100) / 100));
+    const opacity = (item: NonNullable<Project['annotations']>[number]) =>
+      Math.max(0, Math.min(1, (item.opacity ?? 100) / 100));
 
     for (const item of items) {
       if ((item.layer || 'foreground') === 'background') stroke(item, opacity(item));
@@ -1384,7 +1643,10 @@ export class Compositor {
       if (!this.compareB) this.compareB = document.createElement('canvas');
       if (!this.compareOut) this.compareOut = document.createElement('canvas');
       for (const cv of [this.compareA, this.compareB, this.compareOut]) {
-        if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+        if (cv.width !== cw || cv.height !== ch) {
+          cv.width = cw;
+          cv.height = ch;
+        }
       }
       const aCtx = this.compareA.getContext('2d', { willReadFrequently: true });
       const bCtx = this.compareB.getContext('2d', { willReadFrequently: true });
@@ -1455,7 +1717,12 @@ export class Compositor {
     }
   }
 
-  async renderCropped(project: Project, frame: number, transparent = false, includeAnnotations = true): Promise<HTMLCanvasElement> {
+  async renderCropped(
+    project: Project,
+    frame: number,
+    transparent = false,
+    includeAnnotations = true,
+  ): Promise<HTMLCanvasElement> {
     const full = await this.renderFull(project, frame, true, false, transparent, includeAnnotations);
     const crop = cropSize(project);
     this.output.width = crop.width;
@@ -1467,13 +1734,26 @@ export class Compositor {
   }
 
   /** WebCodecs 管线用：直接返回合成后的画布（含烧录文字），由调用方决定编码方式。 */
-  async exportedCanvas(project: Project, frame: number, _index: number, overlayText?: string, includeAnnotations = true): Promise<HTMLCanvasElement> {
+  async exportedCanvas(
+    project: Project,
+    frame: number,
+    _index: number,
+    overlayText?: string,
+    includeAnnotations = true,
+  ): Promise<HTMLCanvasElement> {
     const canvas = await this.renderCropped(project, frame, false, includeAnnotations);
     if (overlayText) this.drawOverlay(canvas, overlayText);
     return canvas;
   }
 
-  async exportedFrame(project: Project, frame: number, index: number, overlayText?: string, png?: PngExportOptions, includeAnnotations = true): Promise<Blob> {
+  async exportedFrame(
+    project: Project,
+    frame: number,
+    index: number,
+    overlayText?: string,
+    png?: PngExportOptions,
+    includeAnnotations = true,
+  ): Promise<Blob> {
     const jpeg = png?.format === 'jpeg';
     const alpha = jpeg ? false : !!png?.alpha;
     const depth = jpeg ? 8 : png?.depth === 16 ? 16 : 8;
@@ -1482,14 +1762,19 @@ export class Compositor {
     if (overlayText) this.drawOverlay(canvas, overlayText);
     if (depth === 8 && !linear) {
       const quality = Math.max(0.5, Math.min(0.98, Number(png?.quality) || 0.92));
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, jpeg ? 'image/jpeg' : 'image/png', quality));
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, jpeg ? 'image/jpeg' : 'image/png', quality),
+      );
       if (!blob) throw new Error('无法生成导出帧 ' + index);
       return blob;
     }
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('无法读取导出帧 ' + index);
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    const pixels = depth === 16 ? new Uint16Array(canvas.width * canvas.height * 4) : new Uint8Array(canvas.width * canvas.height * 4);
+    const pixels =
+      depth === 16
+        ? new Uint16Array(canvas.width * canvas.height * 4)
+        : new Uint8Array(canvas.width * canvas.height * 4);
     const max = depth === 16 ? 65535 : 255;
     for (let i = 0; i < image.length; i += 4) {
       for (let c = 0; c < 3; c++) {

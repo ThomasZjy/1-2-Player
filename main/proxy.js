@@ -12,7 +12,7 @@ const jobs = new Map();
 const CHUNK = 20;
 
 function isLarge(asset, maxEdge) {
-  if (['tga','tif','tiff','exr','dpx'].includes(asset.ext)) return true;
+  if (['tga', 'tif', 'tiff', 'exr', 'dpx'].includes(asset.ext)) return true;
   if (asset.size > 8 * 1024 * 1024) return true;
   if (asset.width && asset.height && (asset.width > maxEdge || asset.height > maxEdge)) return true;
   return false;
@@ -71,9 +71,12 @@ async function runGroup(job, stage, assets, sourcePaths, outDir, prefix, vf, cap
       onStderr: () => {},
     }).promise;
   } finally {
-    try { fs.unlinkSync(listPath); } catch {}
+    try {
+      fs.unlinkSync(listPath);
+    } catch {}
   }
-  const files = fs.readdirSync(outDir)
+  const files = fs
+    .readdirSync(outDir)
     .filter((name) => name.startsWith(prefix + '_') && name.endsWith('.' + ext))
     .sort();
   if (files.length !== assets.length) {
@@ -105,9 +108,11 @@ async function generate(job, assets, sourceFor, stage, vf, quality, caps, onProg
   const groups = groupBySource(assets, sourceFor);
   for (const group of groups) {
     const first = group[0] && group[0].asset;
-    const large = first && (['tga','tif','tiff','exr','dpx'].includes(first.ext) ||
-      (first.width && first.height && (first.width > 1920 || first.height > 1920)) ||
-      Number(first.size) > 8 * 1024 * 1024);
+    const large =
+      first &&
+      (['tga', 'tif', 'tiff', 'exr', 'dpx'].includes(first.ext) ||
+        (first.width && first.height && (first.width > 1920 || first.height > 1920)) ||
+        Number(first.size) > 8 * 1024 * 1024);
     const chunks = chunk(group, large ? 4 : Math.min(CHUNK, 10));
     for (const part of chunks) {
       if (job.cancelled) throw Object.assign(new Error('已取消'), { code: 'CANCELLED' });
@@ -118,9 +123,10 @@ async function generate(job, assets, sourceFor, stage, vf, quality, caps, onProg
       for (const asset of partAssets) {
         const filePath = path.join(outDir, asset.id + '.' + ext);
         const url = media.registerFile(filePath).url;
-        const update = stage === 'proxy'
-          ? sequences.setAssetUrls(job.sequence.id, asset.id, { proxyUrl: url, proxyPath: filePath })
-          : sequences.setAssetUrls(job.sequence.id, asset.id, { thumbUrl: url, thumbPath: filePath });
+        const update =
+          stage === 'proxy'
+            ? sequences.setAssetUrls(job.sequence.id, asset.id, { proxyUrl: url, proxyPath: filePath })
+            : sequences.setAssetUrls(job.sequence.id, asset.id, { thumbUrl: url, thumbPath: filePath });
         if (update) onProgress(update);
       }
     }
@@ -131,7 +137,10 @@ async function start(sequence, settings, send) {
   if (jobs.has(sequence.id)) return jobs.get(sequence.id);
   const caps = await ffmpeg.capabilities().catch(() => null);
   if (!caps) {
-    send('proxy:error', { sequenceId: sequence.id, message: '未找到可用 FFmpeg，缩略图/代理不可用；PNG/JPG 原图仍可播放。' });
+    send('proxy:error', {
+      sequenceId: sequence.id,
+      message: '未找到可用 FFmpeg，缩略图/代理不可用；PNG/JPG 原图仍可播放。',
+    });
     return null;
   }
   const base = cache.sequenceDir(sequence.id);
@@ -189,7 +198,7 @@ async function start(sequence, settings, send) {
           webpScale(maxEdge),
           quality,
           caps,
-          onProgress
+          onProgress,
         );
       }
       flush();
@@ -200,15 +209,13 @@ async function start(sequence, settings, send) {
         (asset) => {
           const proxyName = asset.id + '.' + outputExt(caps);
           const proxyPath = path.join(job.proxyDir, proxyName);
-          return fs.existsSync(proxyPath)
-            ? { kind: 'proxy', path: proxyPath }
-            : { kind: 'original', path: asset.path };
+          return fs.existsSync(proxyPath) ? { kind: 'proxy', path: proxyPath } : { kind: 'original', path: asset.path };
         },
         'thumb',
         "scale=w='min(240,iw)':h='min(240,ih)':force_original_aspect_ratio=decrease",
         75,
         caps,
-        onProgress
+        onProgress,
       );
       flush();
       if (!job.cancelled) send('proxy:done', { sequenceId: sequence.id, total, proxies: proxyAssets.length });
@@ -220,7 +227,9 @@ async function start(sequence, settings, send) {
       }
     } finally {
       jobs.delete(sequence.id);
-      try { fs.rmSync(job.tmpDir, { recursive: true, force: true }); } catch {}
+      try {
+        fs.rmSync(job.tmpDir, { recursive: true, force: true });
+      } catch {}
     }
   })();
 

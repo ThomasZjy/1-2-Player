@@ -44,15 +44,33 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'secondNext', label: '前进 1 秒', defaultKey: 'Shift+ArrowRight', hint: '步长可在设置调整', scope: 'playback' },
   { id: 'jumpStart', label: '跳到序列头', defaultKey: 'Home', hint: '配合 End 到序列尾', scope: 'playback' },
   { id: 'jumpEnd', label: '跳到序列尾', defaultKey: 'End', hint: '', scope: 'playback' },
-  { id: 'reverse', label: '倒放 / 倒放加速', defaultKey: 'J', hint: '图片序列完整支持；视频逐帧降级', scope: 'playback' },
+  {
+    id: 'reverse',
+    label: '倒放 / 倒放加速',
+    defaultKey: 'J',
+    hint: '图片序列完整支持；视频逐帧降级',
+    scope: 'playback',
+  },
   { id: 'forward', label: '正放 / 正放加速', defaultKey: 'L', hint: '连续按可 1× / 2× / 4×', scope: 'playback' },
   { id: 'pause', label: '暂停', defaultKey: 'K', hint: 'J/K/L 中的 K', scope: 'playback' },
   { id: 'mute', label: '静音切换', defaultKey: 'M', hint: '与音量滑杆联动', scope: 'playback' },
   { id: 'keyframe', label: 'K 关键帧', defaultKey: 'S', hint: '按设置中的 K 帧属性写入', scope: 'edit' },
   { id: 'split', label: '分割片段', defaultKey: 'B', hint: '单键 B；Ctrl+B 也可用', scope: 'edit' },
   { id: 'deleteClip', label: '删除片段', defaultKey: 'Delete', hint: '', scope: 'edit' },
-  { id: 'segmentPrev', label: '上一段（串播）', defaultKey: 'Alt+ArrowLeft', hint: '跳到上一段的起点', scope: 'segment' },
-  { id: 'segmentNext', label: '下一段（串播）', defaultKey: 'Alt+ArrowRight', hint: '跳到下一段的起点', scope: 'segment' },
+  {
+    id: 'segmentPrev',
+    label: '上一段（串播）',
+    defaultKey: 'Alt+ArrowLeft',
+    hint: '跳到上一段的起点',
+    scope: 'segment',
+  },
+  {
+    id: 'segmentNext',
+    label: '下一段（串播）',
+    defaultKey: 'Alt+ArrowRight',
+    hint: '跳到下一段的起点',
+    scope: 'segment',
+  },
   // 视口快捷键放在定义末尾：旧用户若把 1/2/4 绑给已有动作，按键解析仍优先保留旧绑定（设置页会提示冲突）。
   { id: 'viewport1', label: '单视口', defaultKey: '1', hint: '一个画面（编辑 / 审片 / 沉浸可用）', scope: 'view' },
   { id: 'viewport2', label: '双视口', defaultKey: '2', hint: '左右两个画面', scope: 'view' },
@@ -101,7 +119,6 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return element.isContentEditable;
 }
 
-
 /** 找出与 combo 冲突的其他动作（用于设置页冲突检测）。 */
 export function findShortcutConflict(
   shortcuts: Partial<Record<ShortcutAction, string>>,
@@ -118,7 +135,9 @@ export function findShortcutConflict(
 }
 
 /** 列出当前所有重复绑定（旧配置可能已有冲突）。 */
-export function listShortcutConflicts(shortcuts: Partial<Record<ShortcutAction, string>>): { combo: string; actions: ShortcutAction[] }[] {
+export function listShortcutConflicts(
+  shortcuts: Partial<Record<ShortcutAction, string>>,
+): { combo: string; actions: ShortcutAction[] }[] {
   const map = new Map<string, ShortcutAction[]>();
   for (const definition of SHORTCUT_DEFINITIONS) {
     const combo = (shortcuts[definition.id] || '').trim();
@@ -126,9 +145,7 @@ export function listShortcutConflicts(shortcuts: Partial<Record<ShortcutAction, 
     const key = combo.toLowerCase();
     map.set(key, [...(map.get(key) || []), definition.id]);
   }
-  return [...map.entries()]
-    .filter(([, actions]) => actions.length > 1)
-    .map(([combo, actions]) => ({ combo, actions }));
+  return [...map.entries()].filter(([, actions]) => actions.length > 1).map(([combo, actions]) => ({ combo, actions }));
 }
 
 /** 按作用域分组，供设置页归类展示。 */

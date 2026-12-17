@@ -12,18 +12,22 @@ A local, multi-track review player for animation and vfx teams — built for Win
 ## Requirements
 
 - Windows 10 / 11 (x64)
-- Node.js 24 LTS + pnpm 11 to build from source
+- Node.js ≥22.12 + pnpm 11.28.5 to build from source (`packageManager`/`engines` pinned)
 - No GPU required; NVIDIA NVENC used when available
 
 ## Build from source
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm typecheck && pnpm test
+pnpm verify            # Biome lint + format:check + typecheck + unit + coverage + Vite build
+pnpm e2e:smoke         # real Electron + CDP smoke (t15, ~13s, dynamic port)
+pnpm e2e:full          # optional local full 16-harness suite (~18 min)
 pnpm build:react
 powershell -NoProfile -ExecutionPolicy Bypass -File .\pack-1-2-Player.ps1      # portable folder
 powershell -NoProfile -ExecutionPolicy Bypass -File .\pack-release.ps1          # 7z + sha256
 ```
+
+CI (windows-latest) runs Biome lint, format check, typecheck, unit tests, c8 coverage gate, Vite build and E2E smoke, and uploads `coverage/` + `demo/tools/out/e2e-smoke*` artifacts. See ADR-0003 and the P1 baseline report under `docs/`.
 
 `pnpm install` must not be skipped after copying the repository between machines: pnpm uses junctions/symlinks and file-copy tools expand them, which breaks ESM resolution (`Cannot find package 'rolldown'`).
 

@@ -5,8 +5,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  function tracksOf(value) { return Array.isArray(value) ? value : []; }
-  function clipsOf(track) { return track && Array.isArray(track.clips) ? track.clips : []; }
+  function tracksOf(value) {
+    return Array.isArray(value) ? value : [];
+  }
+  function clipsOf(track) {
+    return track && Array.isArray(track.clips) ? track.clips : [];
+  }
 
   /** 从根轨出发，递归收集真正被 sequence 片段引用到的序列 id；不扫孤儿序列。 */
   function collectReachableSequenceIds(project) {

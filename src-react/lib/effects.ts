@@ -46,7 +46,16 @@ export function setMirror(transform: ClipTransform | undefined, axis: MirrorAxis
 
 function effectKeyframes(clip: Clip, preset: EffectPreset, strength: number, makeId: () => string): Keyframe[] {
   const k = Math.max(0, Math.min(1, strength / 100));
-  if (k <= 0 || preset === 'none' || preset === 'darken' || preset === 'blur' || preset === 'grayscale' || preset === 'sepia' || clip.duration < 2) return [];
+  if (
+    k <= 0 ||
+    preset === 'none' ||
+    preset === 'darken' ||
+    preset === 'blur' ||
+    preset === 'grayscale' ||
+    preset === 'sepia' ||
+    clip.duration < 2
+  )
+    return [];
   const start = clip.start;
   const end = clip.start + clip.duration - 1;
   const span = Math.max(1, Math.min(clip.duration - 1, Math.round(8 + 24 * k)));

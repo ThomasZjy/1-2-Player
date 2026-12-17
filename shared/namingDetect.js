@@ -76,13 +76,17 @@
     }
     var groups = [];
     map.forEach(function (group) {
-      group.entries.sort(function (a, b) { return a.frameNumber - b.frameNumber; });
+      group.entries.sort(function (a, b) {
+        return a.frameNumber - b.frameNumber;
+      });
       groups.push(group);
     });
     groups.sort(function (a, b) {
-      return b.entries.length - a.entries.length ||
+      return (
+        b.entries.length - a.entries.length ||
         (a.prefix === '' ? 1 : 0) - (b.prefix === '' ? 1 : 0) ||
-        a.prefix.localeCompare(b.prefix, 'zh-CN');
+        a.prefix.localeCompare(b.prefix, 'zh-CN')
+      );
     });
     return groups;
   }
@@ -111,13 +115,16 @@
   function buildCandidates(entries, segmentIndex) {
     var candidates = [];
     var first = entries[0];
-    var uniformSeparator = entries.every(function (entry) { return entry.separator === first.separator; });
+    var uniformSeparator = entries.every(function (entry) {
+      return entry.separator === first.separator;
+    });
     if (segmentIndex === 0) {
       candidates.push(withSeparator('^(.*?)' + SEP_CLASS + '(\\d+)$', 1, 2));
       candidates.push(withSeparator('^(.*?)(\\d+)$', 1, 2));
       if (uniformSeparator) {
-        candidates.push(withSeparator(
-          '^(' + escapeRegExp(first.prefix) + ')' + escapeRegExp(first.separator) + '(\\d+)$', 1, 2));
+        candidates.push(
+          withSeparator('^(' + escapeRegExp(first.prefix) + ')' + escapeRegExp(first.separator) + '(\\d+)$', 1, 2),
+        );
       }
     } else if (segmentIndex === 1) {
       candidates.push(withSeparator('^(.*?)[._\\- ]?(\\d+)[._\\- ]\\d+$', 1, 2));
@@ -132,15 +139,29 @@
         var tail = digitRuns(first.base);
         var lastRun = tail[tail.length - 1];
         var trailingSep = first.base.charAt(lastRun.start - 1);
-        candidates.push(withSeparator(
-          '^(' + escapeRegExp(first.prefix) + ')' + escapeRegExp(first.separator) +
-          '(\\d+)' + escapeRegExp(trailingSep) + '\\d+$', 1, 2));
+        candidates.push(
+          withSeparator(
+            '^(' +
+              escapeRegExp(first.prefix) +
+              ')' +
+              escapeRegExp(first.separator) +
+              '(\\d+)' +
+              escapeRegExp(trailingSep) +
+              '\\d+$',
+            1,
+            2,
+          ),
+        );
       }
     } else {
       // 任意中间数字段：前缀是字面量，后面允许还有数字段；校验会用捕获组回放确认。
-      candidates.push(withSeparator(
-        '^(' + escapeRegExp(first.prefix) + ')' + escapeRegExp(first.separator) +
-        '(\\d+)(?:' + SEP_CLASS + '.*)?$', 1, 2));
+      candidates.push(
+        withSeparator(
+          '^(' + escapeRegExp(first.prefix) + ')' + escapeRegExp(first.separator) + '(\\d+)(?:' + SEP_CLASS + '.*)?$',
+          1,
+          2,
+        ),
+      );
       candidates.push(withSeparator('^(.*?)' + SEP_CLASS + '(\\d+)(?:' + SEP_CLASS + '.*)?$', 1, 2));
     }
     return candidates;
@@ -148,7 +169,7 @@
 
   function build(files, segmentIndex, chosen) {
     var total = files.length;
-    var mode = segmentIndex === 0 ? 'last' : (segmentIndex === 1 ? 'secondLast' : 'run');
+    var mode = segmentIndex === 0 ? 'last' : segmentIndex === 1 ? 'secondLast' : 'run';
     if (!chosen) {
       return {
         available: false,
@@ -174,7 +195,10 @@
     var candidates = buildCandidates(entries, segmentIndex);
     var rule = null;
     for (var i = 0; i < candidates.length; i++) {
-      if (matchesRule(entries, candidates[i])) { rule = candidates[i]; break; }
+      if (matchesRule(entries, candidates[i])) {
+        rule = candidates[i];
+        break;
+      }
     }
     var first = entries[0];
     var last = entries[entries.length - 1];
@@ -203,7 +227,8 @@
 
   function detect(files, mode) {
     var input = Array.isArray(files) ? files : [];
-    var segmentIndex = typeof mode === 'number' && isFinite(mode) ? Math.max(0, Math.floor(mode)) : (mode === 'secondLast' ? 1 : 0);
+    var segmentIndex =
+      typeof mode === 'number' && isFinite(mode) ? Math.max(0, Math.floor(mode)) : mode === 'secondLast' ? 1 : 0;
     var entries = collect(input, segmentIndex);
     var groups = groupByPrefix(entries);
     var detection = build(input, segmentIndex, groups[0] || null);

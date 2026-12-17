@@ -106,7 +106,13 @@ function mergeDefaults(target, defaults) {
   const out = clone(defaults);
   if (!target || typeof target !== 'object') return out;
   for (const key of Object.keys(target)) {
-    if (target[key] && typeof target[key] === 'object' && !Array.isArray(target[key]) && out[key] && typeof out[key] === 'object') {
+    if (
+      target[key] &&
+      typeof target[key] === 'object' &&
+      !Array.isArray(target[key]) &&
+      out[key] &&
+      typeof out[key] === 'object'
+    ) {
       out[key] = mergeDefaults(target[key], out[key]);
     } else if (key in out) {
       out[key] = target[key];
@@ -118,7 +124,11 @@ function mergeDefaults(target, defaults) {
 /** 旧版 pngNaming='numbered' 存的是 frame_000001（现 legacy）；新默认 maya 用点号给 Maya。保存/读取时统一归一，避免旧值落回未知分支。 */
 function normalizeExport(settings) {
   if (!settings || !settings.export) return settings;
-  if (settings.export.pngNaming !== 'maya' && settings.export.pngNaming !== 'legacy' && settings.export.pngNaming !== 'original') {
+  if (
+    settings.export.pngNaming !== 'maya' &&
+    settings.export.pngNaming !== 'legacy' &&
+    settings.export.pngNaming !== 'original'
+  ) {
     settings.export.pngNaming = 'maya';
   }
   if (settings.export.sequenceLayout !== 'subfolder') settings.export.sequenceLayout = 'direct';

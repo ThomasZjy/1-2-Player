@@ -110,12 +110,12 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
         .find((clip) => clip.sourceId === source.id && clip.type === 'video');
       const start = related ? related.start : project.currentFrame;
       const duration = source.duration || (related ? related.duration / project.fpsValue : 1);
-      const result = await window.api.p1.separateAudio({
+      const result = (await window.api.p1.separateAudio({
         sourceId: source.id,
         path: source.path,
         duration,
         fps: project.fpsValue,
-      }) as { ok: boolean; source?: AudioSource; error?: { message: string }; log?: { path: string } };
+      })) as { ok: boolean; source?: AudioSource; error?: { message: string }; log?: { path: string } };
       if (!result.ok || !result.source) {
         onNotify?.('分离音频失败：' + (result.error?.message || '未知错误'), 'error');
         return;
@@ -151,7 +151,8 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
 
   const meta = (item: Source) => {
     if (item.type === 'images') return `${item.assets.length} 张 · ${item.width}×${item.height}`;
-    if (item.type === 'audio') return `${item.duration.toFixed(1)}s · 音频${item.fromVideoSourceId ? '（已分离）' : ''}`;
+    if (item.type === 'audio')
+      return `${item.duration.toFixed(1)}s · 音频${item.fromVideoSourceId ? '（已分离）' : ''}`;
     if (item.type === 'fbx') return `${item.duration.toFixed(1)}s · FBX 骨骼动画`;
     return `${item.duration.toFixed(1)}s · ${item.width}×${item.height}`;
   };
@@ -174,33 +175,52 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
             title={tx('导入素材到素材库')}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
-              setMenuPos({ left: Math.max(8, Math.min(window.innerWidth - 228, rect.right - 220)), top: rect.bottom + 4 });
+              setMenuPos({
+                left: Math.max(8, Math.min(window.innerWidth - 228, rect.right - 220)),
+                top: rect.bottom + 4,
+              });
               setMenuOpen((v) => !v);
             }}
           >
             + {tx('导入素材')}
           </button>
-          {menuOpen && createPortal(
-            <div
-              className="import-menu panel-import-menu"
-              ref={menuRef}
-              style={{ position: 'fixed', left: menuPos.left, right: 'auto', width: 220, top: menuPos.top, zIndex: 9999 }}
-            >
-              {[
-                ['sequenceFolder', tx('序列帧文件夹…')],
-                ['sequenceFiles', tx('批量图片…')],
-                ['singleImage', tx('单张图片…')],
-                ['video', tx('视频文件…')],
-                ['audio', tx('音频文件…')],
-                ['fbx', tx('FBX 骨骼动画…')],
-                ['psd', tx('PSD 分层…')],
-                ['csv', tx('导入律表 CSV…')],
-              ].map(([kind, label]) => (
-                <button key={kind} onClick={() => { setMenuOpen(false); onImport?.(kind); }}>{label}</button>
-              ))}
-            </div>,
-            document.body,
-          )}
+          {menuOpen &&
+            createPortal(
+              <div
+                className="import-menu panel-import-menu"
+                ref={menuRef}
+                style={{
+                  position: 'fixed',
+                  left: menuPos.left,
+                  right: 'auto',
+                  width: 220,
+                  top: menuPos.top,
+                  zIndex: 9999,
+                }}
+              >
+                {[
+                  ['sequenceFolder', tx('序列帧文件夹…')],
+                  ['sequenceFiles', tx('批量图片…')],
+                  ['singleImage', tx('单张图片…')],
+                  ['video', tx('视频文件…')],
+                  ['audio', tx('音频文件…')],
+                  ['fbx', tx('FBX 骨骼动画…')],
+                  ['psd', tx('PSD 分层…')],
+                  ['csv', tx('导入律表 CSV…')],
+                ].map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onImport?.(kind);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>,
+              document.body,
+            )}
         </div>
       </div>
       <div className="library-filters">
@@ -224,13 +244,16 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
         </label>
       </div>
       <div className="library-summary">
-        <span>{tx('素材库')} · {project.sources.length} {tx('个素材')} · {unusedCount} {tx('未入轨')}</span>
+        <span>
+          {tx('素材库')} · {project.sources.length} {tx('个素材')} · {unusedCount} {tx('未入轨')}
+        </span>
         {unusedCount > 0 && (
           <button
             className="mini-btn"
             title={tx('移除所有没有片段引用的素材（不影响磁盘上的文件）')}
             onClick={() => {
-              if (window.confirm(`${tx('确定从媒体池移除')} ${unusedCount} ${tx('个未入轨素材？')}`)) cleanupUnusedSources();
+              if (window.confirm(`${tx('确定从媒体池移除')} ${unusedCount} ${tx('个未入轨素材？')}`))
+                cleanupUnusedSources();
             }}
           >
             {tx('清理未入轨')}
@@ -244,10 +267,14 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
       )}
       {project.sources.length === 0 ? (
         <div className="library-empty">
-          <p className="muted">{tx('素材库还是空的。点“+ 导入素材”，或直接把文件拖进窗口；素材先存放在这里，不会自动改变画布。')}</p>
+          <p className="muted">
+            {tx('素材库还是空的。点“+ 导入素材”，或直接把文件拖进窗口；素材先存放在这里，不会自动改变画布。')}
+          </p>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="library-empty"><p className="muted">{tx('没有符合筛选条件的素材。')}</p></div>
+        <div className="library-empty">
+          <p className="muted">{tx('没有符合筛选条件的素材。')}</p>
+        </div>
       ) : (
         <div className="source-list library-list">
           {filtered.map((item) => {
@@ -259,7 +286,11 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                 key={item.id}
                 data-source-id={item.id}
                 draggable={draggable && !renaming && canPlaceTimeline}
-                title={canPlaceTimeline ? tx('双击加入时间线，或拖到指定轨道 / 位置') : tx('审片模式：切到「剪辑」后可双击或拖到时间线')}
+                title={
+                  canPlaceTimeline
+                    ? tx('双击加入时间线，或拖到指定轨道 / 位置')
+                    : tx('审片模式：切到「剪辑」后可双击或拖到时间线')
+                }
                 onDragStart={(event) => {
                   if (!draggable || !canPlaceTimeline) return;
                   event.dataTransfer.setData(SOURCE_DRAG_MIME, item.id);
@@ -281,8 +312,14 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                       aria-label={tx('重命名素材')}
                       onChange={(event) => setRenameDraft(event.target.value)}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') { event.preventDefault(); commitRename(item); }
-                        if (event.key === 'Escape') { renameDoneRef.current = true; setRenamingId(null); }
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          commitRename(item);
+                        }
+                        if (event.key === 'Escape') {
+                          renameDoneRef.current = true;
+                          setRenamingId(null);
+                        }
                       }}
                       onBlur={() => commitRename(item)}
                     />
@@ -294,7 +331,11 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                         className="source-rename-btn"
                         title={tx('重命名素材')}
                         aria-label={tx('重命名素材')}
-                        onClick={() => { renameDoneRef.current = false; setRenamingId(item.id); setRenameDraft(item.name); }}
+                        onClick={() => {
+                          renameDoneRef.current = false;
+                          setRenamingId(item.id);
+                          setRenameDraft(item.name);
+                        }}
                       >
                         ✎
                       </button>
@@ -308,7 +349,11 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                       title={tx('该素材在底片上的对齐方式')}
                       onChange={(event) => updateSourceAlign(item.id, event.target.value as AlignmentMode)}
                     >
-                      {ALIGNMENTS.map((option) => <option key={option.value} value={option.value}>{tx(option.label)}</option>)}
+                      {ALIGNMENTS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {tx(option.label)}
+                        </option>
+                      ))}
                     </select>
                   )}
                   {item.type === 'video' && (
@@ -316,7 +361,12 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                       {item.audioDetached ? (
                         <span className="muted small">{tx('音频已分离')}</span>
                       ) : (
-                        <button className="mini-btn" disabled={separating === item.id || !canPlaceTimeline} title={canPlaceTimeline ? undefined : tx('审片模式不改时间线；请切到「剪辑」后再分离音频')} onClick={() => void separateAudio(item)}>
+                        <button
+                          className="mini-btn"
+                          disabled={separating === item.id || !canPlaceTimeline}
+                          title={canPlaceTimeline ? undefined : tx('审片模式不改时间线；请切到「剪辑」后再分离音频')}
+                          onClick={() => void separateAudio(item)}
+                        >
                           {tx(separating === item.id ? '分离中…' : '分离音频')}
                         </button>
                       )}
@@ -324,11 +374,26 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                   )}
                 </div>
                 <div className="source-buttons">
-                  <button className="mini-btn source-add-track" disabled={!canPlaceTimeline} title={canPlaceTimeline ? tx('加入时间线：自动找空轨，必要时新建轨道') : tx('审片模式不改时间线；请切到「剪辑」后再加入轨道')} onClick={() => addToTimeline(item)}>{tx('入轨')}</button>
+                  <button
+                    className="mini-btn source-add-track"
+                    disabled={!canPlaceTimeline}
+                    title={
+                      canPlaceTimeline
+                        ? tx('加入时间线：自动找空轨，必要时新建轨道')
+                        : tx('审片模式不改时间线；请切到「剪辑」后再加入轨道')
+                    }
+                    onClick={() => addToTimeline(item)}
+                  >
+                    {tx('入轨')}
+                  </button>
                   <button
                     className="mini-btn"
                     disabled={!unused}
-                    title={!unused ? tx('该素材仍被片段引用，先从时间线移除片段再移除素材') : tx('从素材库移除（不影响磁盘上的文件）')}
+                    title={
+                      !unused
+                        ? tx('该素材仍被片段引用，先从时间线移除片段再移除素材')
+                        : tx('从素材库移除（不影响磁盘上的文件）')
+                    }
                     onClick={() => removeSource(item.id)}
                   >
                     ✕

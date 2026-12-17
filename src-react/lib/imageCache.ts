@@ -94,7 +94,10 @@ export class ImageCache {
     while (this.bytes > this.maxBytes && this.map.size > 0) {
       let keyToDelete: string | null = null;
       for (const key of this.map.keys()) {
-        if (!this.pinned.has(key)) { keyToDelete = key; break; }
+        if (!this.pinned.has(key)) {
+          keyToDelete = key;
+          break;
+        }
       }
       if (!keyToDelete) break;
       const bitmap = this.map.get(keyToDelete);

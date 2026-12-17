@@ -1,9 +1,18 @@
 'use strict';
 const assert = require('node:assert');
 const C = require('../shared/capabilities');
-function test(name, fn) { try { fn(); console.log('ok - ' + name); } catch (err) { console.error('FAIL - ' + name); throw err; } }
+function test(name, fn) {
+  try {
+    fn();
+    console.log('ok - ' + name);
+  } catch (err) {
+    console.error('FAIL - ' + name);
+    throw err;
+  }
+}
 test('能力矩阵：审片只可 media.stage/review.edit/annotation.edit/export，不可改时间线/效果/保存', () => {
-  for (const cap of ['media.stage', 'review.edit', 'annotation.edit', 'export']) assert.equal(C.can('review', cap), true, cap);
+  for (const cap of ['media.stage', 'review.edit', 'annotation.edit', 'export'])
+    assert.equal(C.can('review', cap), true, cap);
   for (const cap of ['timeline.edit', 'effect.edit', 'project.save']) assert.equal(C.can('review', cap), false, cap);
 });
 test('能力矩阵：剪辑具备全部目标能力（含 media.stage/timeline.edit/effect.edit/project.save）', () => {
@@ -21,5 +30,8 @@ test('能力矩阵：CAPABILITIES 与 can 一致（矩阵无漏项/多出非法�
   for (const role of Object.keys(C.CAPABILITIES)) {
     for (const cap of C.CAPABILITIES[role]) assert.equal(C.CAPABILITY_IDS.includes(cap), true, role + ':' + cap);
   }
-  assert.deepEqual([...C.CAPABILITIES.review].sort(), ['annotation.edit', 'export', 'media.stage', 'review.edit'].sort());
+  assert.deepEqual(
+    [...C.CAPABILITIES.review].sort(),
+    ['annotation.edit', 'export', 'media.stage', 'review.edit'].sort(),
+  );
 });

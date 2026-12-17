@@ -17,21 +17,27 @@
     var s = seconds % 60;
     var m = Math.floor(seconds / 60) % 60;
     var h = Math.floor(seconds / 3600);
-    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var pad = function (n) {
+      return (n < 10 ? '0' : '') + n;
+    };
     return pad(h) + ':' + pad(m) + ':' + pad(s) + ':' + pad(frames);
   }
 
   function build(rows, fps) {
     var list = Array.isArray(rows) ? rows.slice() : [];
-    list.sort(function (a, b) { return Number(a.frame) - Number(b.frame); });
+    list.sort(function (a, b) {
+      return Number(a.frame) - Number(b.frame);
+    });
     var lines = ['序号,帧,时间码,备注'];
     list.forEach(function (marker, index) {
-      lines.push([
-        index + 1,
-        Math.max(0, Math.round(Number(marker.frame) || 0)),
-        timecode(marker.frame, fps),
-        escapeCell(marker.note || ''),
-      ].join(','));
+      lines.push(
+        [
+          index + 1,
+          Math.max(0, Math.round(Number(marker.frame) || 0)),
+          timecode(marker.frame, fps),
+          escapeCell(marker.note || ''),
+        ].join(','),
+      );
     });
     return '\ufeff' + lines.join('\r\n') + '\r\n';
   }

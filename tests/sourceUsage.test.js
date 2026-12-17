@@ -4,10 +4,18 @@
 const assert = require('node:assert');
 const { collectReachableSequenceIds, collectUsedSourceIds } = require('../shared/sourceUsage');
 
-function videoClip(id, sourceId) { return { id, type: 'video', sourceId }; }
-function sequenceClip(id, sequenceId) { return { id, type: 'sequence', sourceId: '', sequenceId }; }
-function track(id, clips) { return { id, type: 'video', name: id, muted: false, volume: 100, clips }; }
-function sequence(id, clips) { return { id, name: id, tracks: [track(id + '-t', clips)] }; }
+function videoClip(id, sourceId) {
+  return { id, type: 'video', sourceId };
+}
+function sequenceClip(id, sequenceId) {
+  return { id, type: 'sequence', sourceId: '', sequenceId };
+}
+function track(id, clips) {
+  return { id, type: 'video', name: id, muted: false, volume: 100, clips };
+}
+function sequence(id, clips) {
+  return { id, name: id, tracks: [track(id + '-t', clips)] };
+}
 
 // 1. 只被嵌套序列引用的素材算已用；孤儿序列里的引用不算。
 {
@@ -56,8 +64,12 @@ function sequence(id, clips) { return { id, name: id, tracks: [track(id + '-t', 
 
 // 4. 空工程 / 空值安全。
 assert.strictEqual(collectUsedSourceIds(null).size, 0);
-assert.strictEqual(collectUsedSourceIds({} ).size, 0);
+assert.strictEqual(collectUsedSourceIds({}).size, 0);
 assert.strictEqual(collectUsedSourceIds({ tracks: [track('t', [])] }).size, 0);
-assert.strictEqual(collectUsedSourceIds({ tracks: [], sequences: [{ id: 'x' }] }).size, 0, '孤儿序列与缺 tracks 不抛错');
+assert.strictEqual(
+  collectUsedSourceIds({ tracks: [], sequences: [{ id: 'x' }] }).size,
+  0,
+  '孤儿序列与缺 tracks 不抛错',
+);
 
 console.log('sourceUsage: 4 groups passed');

@@ -263,20 +263,22 @@ async function commitSingle(filePath, holdInput, fpsInput) {
     defaultHold: hold,
     fps: fps.arg,
     fpsValue: fps.value,
-    assets: [{
-      id: crypto.randomUUID(),
-      name: path.basename(filePath),
-      ext: model.extOf(filePath),
-      size: stat.size,
-      frameNumber: 1,
-      originalUrl: original.url,
-      proxyUrl: null,
-      thumbUrl: null,
-      width: meta ? meta.width : null,
-      height: meta ? meta.height : null,
-      hasAlpha: meta ? !!meta.hasAlpha : false,
-      path: path.resolve(filePath),
-    }],
+    assets: [
+      {
+        id: crypto.randomUUID(),
+        name: path.basename(filePath),
+        ext: model.extOf(filePath),
+        size: stat.size,
+        frameNumber: 1,
+        originalUrl: original.url,
+        proxyUrl: null,
+        thumbUrl: null,
+        width: meta ? meta.width : null,
+        height: meta ? meta.height : null,
+        hasAlpha: meta ? !!meta.hasAlpha : false,
+        path: path.resolve(filePath),
+      },
+    ],
     missingFrames: [],
     missingCount: 0,
     width: meta ? meta.width : 1920,
@@ -354,4 +356,17 @@ function remove(sequenceId) {
   sequences.delete(sequenceId);
 }
 
-module.exports = { scan, detect, analyze, commit, commitSingle, get, publicSequence, setAssetUrls, assetPath, remove, sessions, sequences };
+module.exports = {
+  scan,
+  detect,
+  analyze,
+  commit,
+  commitSingle,
+  get,
+  publicSequence,
+  setAssetUrls,
+  assetPath,
+  remove,
+  sessions,
+  sequences,
+};

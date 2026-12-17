@@ -1,4 +1,12 @@
-import type { Clip, Project, ReviewComposite, ReviewCompositeCell, ReviewSegment, ReviewTransition, Track } from '../types';
+import type {
+  Clip,
+  Project,
+  ReviewComposite,
+  ReviewCompositeCell,
+  ReviewSegment,
+  ReviewTransition,
+  Track,
+} from '../types';
 
 export interface ReviewPlanSegment {
   id: string;
@@ -61,7 +69,9 @@ function normalizeSegment(
   invalid: { count: number },
 ): Omit<ReviewPlanSegment, 'seqStart' | 'seqEnd'> | null {
   if (segment.composite) {
-    const rawLayout = segment.composite.layout;const layout = rawLayout === 'v2' ? 'v2' : rawLayout === 'grid2x2' ? 'grid2x2' : rawLayout === 'grid3x3' ? 'grid3x3' : 'h2';
+    const rawLayout = segment.composite.layout;
+    const layout =
+      rawLayout === 'v2' ? 'v2' : rawLayout === 'grid2x2' ? 'grid2x2' : rawLayout === 'grid3x3' ? 'grid3x3' : 'h2';
     const cells: ReviewCompositeCell[] = [];
     for (const raw of segment.composite.cells || []) {
       const cellFound = findClip(project, raw.clipId);
@@ -69,11 +79,29 @@ function normalizeSegment(
       const duration = Math.max(1, Math.round(cellFound.clip.duration));
       const inPoint = Math.max(0, Math.min(duration - 1, Math.round(raw.in || 0)));
       const outPoint = Math.max(inPoint + 1, Math.min(duration, Math.round(raw.out || duration)));
-      cells.push({ id: raw.id || `cell-${cells.length}`, clipId: cellFound.clip.id, in: inPoint, out: outPoint, name: raw.name || cellFound.clip.name, scale: raw.scale, x: raw.x, y: raw.y, volume: raw.volume, fadeIn: raw.fadeIn, fadeOut: raw.fadeOut });
+      cells.push({
+        id: raw.id || `cell-${cells.length}`,
+        clipId: cellFound.clip.id,
+        in: inPoint,
+        out: outPoint,
+        name: raw.name || cellFound.clip.name,
+        scale: raw.scale,
+        x: raw.x,
+        y: raw.y,
+        volume: raw.volume,
+        fadeIn: raw.fadeIn,
+        fadeOut: raw.fadeOut,
+      });
     }
-    if (cells.length < (layout === 'grid3x3' ? 9 : layout === 'grid2x2' ? 4 : 2)) { invalid.count += 1; return null; }
+    if (cells.length < (layout === 'grid3x3' ? 9 : layout === 'grid2x2' ? 4 : 2)) {
+      invalid.count += 1;
+      return null;
+    }
     const first = findClip(project, cells[0].clipId);
-    if (!first) { invalid.count += 1; return null; }
+    if (!first) {
+      invalid.count += 1;
+      return null;
+    }
     const length = Math.max(1, ...cells.map((cell) => cell.out - cell.in));
     return {
       id: segment.id || `review-${index}-${first.clip.id}`,
@@ -104,9 +132,14 @@ function normalizeSegment(
     invalid.count += 1;
     return null;
   }
-  const transition = segment.transition && ['dissolve','black','slideLeft','slideRight','wipeLeft','white'].includes(segment.transition.type)
-    ? { type: segment.transition.type, duration: Math.max(2, Math.min(120, Math.round(segment.transition.duration || 12), outPoint - inPoint)) }
-    : undefined;
+  const transition =
+    segment.transition &&
+    ['dissolve', 'black', 'slideLeft', 'slideRight', 'wipeLeft', 'white'].includes(segment.transition.type)
+      ? {
+          type: segment.transition.type,
+          duration: Math.max(2, Math.min(120, Math.round(segment.transition.duration || 12), outPoint - inPoint)),
+        }
+      : undefined;
   return {
     id: segment.id || `review-${index}-${found.clip.id}`,
     clipId: found.clip.id,
@@ -194,7 +227,10 @@ export function buildReviewPlan(project: Project, legacyQueueEnabled = true): Re
   return { segments: planSegments, duration: cursor, source, invalid: invalid.count };
 }
 
-export function segmentAtSourceFrame(plan: ReviewPlan, frame: number): { segment: ReviewPlanSegment; index: number; local: number; seqFrame: number } | null {
+export function segmentAtSourceFrame(
+  plan: ReviewPlan,
+  frame: number,
+): { segment: ReviewPlanSegment; index: number; local: number; seqFrame: number } | null {
   for (let index = 0; index < plan.segments.length; index += 1) {
     const segment = plan.segments[index];
     if (frame >= segment.sourceStart && frame < segment.sourceEnd) {
@@ -205,7 +241,10 @@ export function segmentAtSourceFrame(plan: ReviewPlan, frame: number): { segment
   return null;
 }
 
-export function segmentAtSequenceFrame(plan: ReviewPlan, frame: number): { segment: ReviewPlanSegment; index: number; local: number; sourceFrame: number } | null {
+export function segmentAtSequenceFrame(
+  plan: ReviewPlan,
+  frame: number,
+): { segment: ReviewPlanSegment; index: number; local: number; sourceFrame: number } | null {
   for (let index = 0; index < plan.segments.length; index += 1) {
     const segment = plan.segments[index];
     if (frame >= segment.seqStart && frame < segment.seqEnd) {
@@ -245,13 +284,35 @@ export function compositeProjectForSegment(
     const found = findClip(project, cell.clipId);
     if (!found) return;
     const layout = segment.composite!.layout;
-    const positions: Array<[number, number]> = layout === 'h2'
-      ? [[-25, 0], [25, 0]]
-      : layout === 'v2'
-        ? [[0, -25], [0, 25]]
-        : layout === 'grid3x3'
-          ? [[-33.3333,-33.3333],[0,-33.3333],[33.3333,-33.3333],[-33.3333,0],[0,0],[33.3333,0],[-33.3333,33.3333],[0,33.3333],[33.3333,33.3333]]
-          : [[-25, -25], [25, -25], [-25, 25], [25, 25]];
+    const positions: Array<[number, number]> =
+      layout === 'h2'
+        ? [
+            [-25, 0],
+            [25, 0],
+          ]
+        : layout === 'v2'
+          ? [
+              [0, -25],
+              [0, 25],
+            ]
+          : layout === 'grid3x3'
+            ? [
+                [-33.3333, -33.3333],
+                [0, -33.3333],
+                [33.3333, -33.3333],
+                [-33.3333, 0],
+                [0, 0],
+                [33.3333, 0],
+                [-33.3333, 33.3333],
+                [0, 33.3333],
+                [33.3333, 33.3333],
+              ]
+            : [
+                [-25, -25],
+                [25, -25],
+                [-25, 25],
+                [25, 25],
+              ];
     const [baseX, baseY] = positions[index] || [0, 0];
     const baseScale = layout === 'grid3x3' ? 1 / 3 : 0.5;
     const scale = baseScale * Math.max(0.05, cell.scale ?? 1);
@@ -282,16 +343,26 @@ export function compositeProjectForSegment(
       muted: duplicate,
       solo: false,
       volume: Math.max(0, Math.min(200, Math.round(cell.volume ?? 100))),
-      clips: [{
-        ...clip,
-        fadeIn: Math.max(0, Math.min(clip.duration, Math.round(cell.fadeIn ?? 0))),
-        fadeOut: Math.max(0, Math.min(clip.duration, Math.round(cell.fadeOut ?? 0))),
-      }],
+      clips: [
+        {
+          ...clip,
+          fadeIn: Math.max(0, Math.min(clip.duration, Math.round(cell.fadeIn ?? 0))),
+          fadeOut: Math.max(0, Math.min(clip.duration, Math.round(cell.fadeOut ?? 0))),
+        },
+      ],
     });
   });
   if (tracks.length < 2) return null;
   return {
-    project: { ...project, tracks, montage: undefined, reviewSequence: undefined, playQueue: undefined, queueEnabled: false, currentFrame: 0 },
+    project: {
+      ...project,
+      tracks,
+      montage: undefined,
+      reviewSequence: undefined,
+      playQueue: undefined,
+      queueEnabled: false,
+      currentFrame: 0,
+    },
     frame: 0,
     duration,
   };

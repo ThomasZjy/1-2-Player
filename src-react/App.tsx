@@ -13,7 +13,18 @@ import { useT } from './lib/i18n';
 import { translatePhrase } from './lib/i18n';
 import { canRedo, canUndo, selectedClip, useEditorStore } from './store/editorStore';
 import { useApplyPreset } from './lib/presets';
-import type { AppSettings, CropRect, FbxSource, ImageSource, KeyframeProperty, MayaBridgeStatus, MayaStatus, Project, ScanResult, Source } from './types';
+import type {
+  AppSettings,
+  CropRect,
+  FbxSource,
+  ImageSource,
+  KeyframeProperty,
+  MayaBridgeStatus,
+  MayaStatus,
+  Project,
+  ScanResult,
+  Source,
+} from './types';
 import { buildReviewPlan, segmentAtSourceFrame } from './lib/reviewSequence';
 import { applyTheme, isOrbitTheme, nextToggleTheme } from './lib/theme';
 import type { PendingImport, PendingKind, PlacementOptions } from './lib/importPlacement';
@@ -24,12 +35,7 @@ const ExportDialog = lazy(() => import('./components/ExportDialog'));
 const SettingsDialog = lazy(() => import('./components/SettingsDialog'));
 const QueueDialog = lazy(() => import('./components/QueueDialog'));
 const tx = translatePhrase;
-import {
-  DEFAULT_SHORTCUTS,
-  comboLabel,
-  isEditableTarget,
-  normalizeCombo,
-} from './lib/shortcuts';
+import { DEFAULT_SHORTCUTS, comboLabel, isEditableTarget, normalizeCombo } from './lib/shortcuts';
 
 interface ProxyUpdate {
   assetId: string;
@@ -72,14 +78,16 @@ const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'];
 /** 启动计时（写入主进程日志；仅记录、不改变启动流程）。 */
 function bootMark(operation: string, extra: Record<string, unknown> = {}) {
   try {
-    const nav = performance.getEntriesByType('navigation')[0] as (PerformanceNavigationTiming | undefined);
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     window.api?.logRendererEvent?.(operation, {
       ms: Math.round(performance.now()),
       dcl: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
       load: nav ? Math.round(nav.loadEventEnd) : null,
       ...extra,
     });
-  } catch { /* 计时失败不影响启动 */ }
+  } catch {
+    /* 计时失败不影响启动 */
+  }
 }
 const AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'];
 const FBX_EXTENSIONS = ['fbx'];
@@ -144,30 +152,56 @@ export default function App() {
   const [queueTab, setQueueTab] = useState<'library' | 'queue'>('queue');
   const [pendingQueue, setPendingQueue] = useState<PendingImport[]>([]);
   const importIntentRef = useRef<'timeline' | 'library'>('timeline');
-  const openQueue = (tab: 'library' | 'queue') => { setQueueTab(tab); setQueueOpen(true); };
+  const openQueue = (tab: 'library' | 'queue') => {
+    setQueueTab(tab);
+    setQueueOpen(true);
+  };
   const [winState, setWinState] = useState({ fullscreen: false, alwaysOnTop: false });
   const [singleImageHold, setSingleImageHold] = useState(48);
   const [annotationDuration, setAnnotationDuration] = useState(1);
   const importPsdRef = useRef<(filePath?: string) => void>(() => {});
   const [showStats, setShowStats] = useState(false);
   const [fbxVisible, setFbxVisible] = useState(() => {
-    try { return window.localStorage.getItem('p12.fbxVisible') !== '0'; } catch { return true; }
+    try {
+      return window.localStorage.getItem('p12.fbxVisible') !== '0';
+    } catch {
+      return true;
+    }
   });
   useEffect(() => {
-    try { window.localStorage.setItem('p12.fbxVisible', fbxVisible ? '1' : '0'); } catch {}
+    try {
+      window.localStorage.setItem('p12.fbxVisible', fbxVisible ? '1' : '0');
+    } catch {}
   }, [fbxVisible]);
   const [proxyMode, setProxyMode] = useState<'auto' | 'all' | 'off'>('auto');
   const toggleFullscreenWindow = () => {
-    void window.api?.toggleFullscreen?.().then((next) => { if (next) setWinState(next); }).catch(() => undefined);
+    void window.api
+      ?.toggleFullscreen?.()
+      .then((next) => {
+        if (next) setWinState(next);
+      })
+      .catch(() => undefined);
   };
   const toggleAlwaysOnTop = () => {
-    void window.api?.setAlwaysOnTop?.(!winState.alwaysOnTop).then((next) => { if (next) setWinState(next); }).catch(() => undefined);
+    void window.api
+      ?.setAlwaysOnTop?.(!winState.alwaysOnTop)
+      .then((next) => {
+        if (next) setWinState(next);
+      })
+      .catch(() => undefined);
   };
 
   useEffect(() => {
     let alive = true;
-    void window.api?.getWindowState?.().then((next) => { if (alive && next) setWinState(next); }).catch(() => undefined);
-  return () => { alive = false; };
+    void window.api
+      ?.getWindowState?.()
+      .then((next) => {
+        if (alive && next) setWinState(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const toggleStats = (next: boolean) => {
@@ -214,7 +248,13 @@ export default function App() {
   const [shortcuts, setShortcuts] = useState<Record<string, string>>({ ...DEFAULT_SHORTCUTS });
   const [seekStepSeconds, setSeekStepSeconds] = useState(1);
   const [doubleClickSeekSeconds, setDoubleClickSeekSeconds] = useState(5);
-  const [keyframeProperties, setKeyframeProperties] = useState<KeyframeProperty[]>(['opacity', 'scale', 'x', 'y', 'rotation']);
+  const [keyframeProperties, setKeyframeProperties] = useState<KeyframeProperty[]>([
+    'opacity',
+    'scale',
+    'x',
+    'y',
+    'rotation',
+  ]);
   const [dragging, setDragging] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState(() => {
     const ratio = storedNumber('p12.inspectorRatio', 0);
@@ -223,15 +263,28 @@ export default function App() {
   });
   const [timelineHeight, setTimelineHeight] = useState(() => clamp(storedNumber('p12.timelineHeight', 400), 160, 800));
   const [timelineManual, setTimelineManual] = useState(() => window.localStorage.getItem('p12.timelineManual') === '1');
-  const [showTimeline, setShowTimeline] = useState(() => normalizeWorkspace(window.localStorage.getItem('p12.workspace')) === 'review' ? false : window.localStorage.getItem('p12.showTimeline') === '1');
+  const [showTimeline, setShowTimeline] = useState(() =>
+    normalizeWorkspace(window.localStorage.getItem('p12.workspace')) === 'review'
+      ? false
+      : window.localStorage.getItem('p12.showTimeline') === '1',
+  );
   const [immersive, setImmersive] = useState(false); // 沉浸全屏：只留画面
   const [peek, setPeek] = useState<'none' | 'top' | 'bottom'>('none'); // 沉浸模式鼠标贴边唤出
   // T11：审片导航可收起为一行紧凑条（只留段号/段名），状态记在本机
-  const [reviewDockCollapsed, setReviewDockCollapsed] = useState(() => { try { return window.localStorage.getItem('p12.reviewDockCollapsed') === '1'; } catch { return false; } });
+  const [reviewDockCollapsed, setReviewDockCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem('p12.reviewDockCollapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // 沉浸模式：鼠标移到屏幕顶部/底部时浮出顶栏与传输条，移开淡出
   useEffect(() => {
-    if (!immersive) { setPeek('none'); return undefined; }
+    if (!immersive) {
+      setPeek('none');
+      return undefined;
+    }
     let timer = 0;
     const onMove = (event: MouseEvent) => {
       const y = event.clientY;
@@ -246,7 +299,10 @@ export default function App() {
       timer = window.setTimeout(() => setPeek('none'), 1200);
     };
     window.addEventListener('mousemove', onMove);
-    return () => { window.removeEventListener('mousemove', onMove); if (timer) window.clearTimeout(timer); };
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      if (timer) window.clearTimeout(timer);
+    };
   }, [immersive]);
 
   // 检查器宽度按窗口比例记忆：窗口放大/缩小时保持相近的屏占比
@@ -272,7 +328,10 @@ export default function App() {
   // 窗口状态同步：F11 / 系统全屏由主进程切换，这里轮询保持状态一致
   useEffect(() => {
     const tick = () => {
-      void window.api?.getWindowState?.().then((next) => setWinState(next)).catch(() => undefined);
+      void window.api
+        ?.getWindowState?.()
+        .then((next) => setWinState(next))
+        .catch(() => undefined);
     };
     const timer = window.setInterval(tick, 800);
     return () => window.clearInterval(timer);
@@ -296,7 +355,9 @@ export default function App() {
     const stored = window.localStorage.getItem('p12.showInspector');
     return stored === '1';
   });
-  const [workspace, setWorkspace] = useState<WorkspaceMode>(() => normalizeWorkspace(window.localStorage.getItem('p12.workspace')));
+  const [workspace, setWorkspace] = useState<WorkspaceMode>(() =>
+    normalizeWorkspace(window.localStorage.getItem('p12.workspace')),
+  );
   useEffect(() => {
     useEditorStore.getState().setEditorMode(workspace === 'review' ? 'review' : 'edit');
   }, [workspace]);
@@ -311,10 +372,17 @@ export default function App() {
 
   // 时间线高度固定为视口比例，轨道变高/变多时只在时间线内部滚动，不挤压画面与底部按键。
   const autoTimelineHeight = Math.round(
-    Math.min(viewportHeight * 0.35, Math.max(150, 96 + project.tracks.length * 44 + Math.min(6, Math.max(0, project.tracks.length - 3)) * 6)),
+    Math.min(
+      viewportHeight * 0.35,
+      Math.max(150, 96 + project.tracks.length * 44 + Math.min(6, Math.max(0, project.tracks.length - 3)) * 6),
+    ),
   );
   const orbitTheme = isOrbitTheme(appSettings?.ui?.theme);
-  const effectiveTimelineHeight = orbitTheme ? 198 : timelineManual ? timelineHeight : Math.max(120, autoTimelineHeight);
+  const effectiveTimelineHeight = orbitTheme
+    ? 198
+    : timelineManual
+      ? timelineHeight
+      : Math.max(120, autoTimelineHeight);
 
   const notify = useCallback((text: string, type?: 'ok' | 'error') => {
     setToast({ text: translatePhrase(text), type });
@@ -339,14 +407,19 @@ export default function App() {
   const toggleReviewDock = () => {
     setReviewDockCollapsed((current) => {
       const next = !current;
-      try { window.localStorage.setItem('p12.reviewDockCollapsed', next ? '1' : '0'); } catch { /* 隐私模式忽略 */ }
+      try {
+        window.localStorage.setItem('p12.reviewDockCollapsed', next ? '1' : '0');
+      } catch {
+        /* 隐私模式忽略 */
+      }
       return next;
     });
   };
 
   const reviewInvalid = project.reviewSequence?.length ? buildReviewPlan(project, false).invalid : 0;
   useEffect(() => {
-    if (reviewInvalid > 0) notify(`审片序列有 ${reviewInvalid} 段引用的片段已失效，已跳过；请打开串播/审片面板重排。`, 'error');
+    if (reviewInvalid > 0)
+      notify(`审片序列有 ${reviewInvalid} 段引用的片段已失效，已跳过；请打开串播/审片面板重排。`, 'error');
   }, [reviewInvalid, notify]);
 
   const saveProjectFile = useCallback(async () => {
@@ -369,8 +442,14 @@ export default function App() {
       useEditorStore.getState().setProject(result.project as Project);
       const missing = result.missing || [];
       if (missing.length) {
-        const names = missing.slice(0, 3).map((item) => item.name).join('、');
-        notify(`${tx('工程已打开')}：${missing.length} 个素材未找到（${names}${missing.length > 3 ? ' 等' : ''}），可重新导入后替换`, 'error');
+        const names = missing
+          .slice(0, 3)
+          .map((item) => item.name)
+          .join('、');
+        notify(
+          `${tx('工程已打开')}：${missing.length} 个素材未找到（${names}${missing.length > 3 ? ' 等' : ''}），可重新导入后替换`,
+          'error',
+        );
       } else {
         notify(`${tx('工程已打开')}：${result.filePath || ''}`, 'ok');
       }
@@ -382,8 +461,10 @@ export default function App() {
   /** 回到剪辑：恢复上次进审片前的面板开合/宽度/高度；从审片里点“时/查”则强制打开对应面板。 */
   const restoreEditLayout = (forcePanel?: 'timeline' | 'inspector') => {
     const snapshot = readEditLayoutSnapshot();
-    const nextTimeline = forcePanel === 'timeline' ? true : (typeof snapshot?.showTimeline === 'boolean' ? snapshot.showTimeline : true);
-    const nextInspector = forcePanel === 'inspector' ? true : (typeof snapshot?.showInspector === 'boolean' ? snapshot.showInspector : true);
+    const nextTimeline =
+      forcePanel === 'timeline' ? true : typeof snapshot?.showTimeline === 'boolean' ? snapshot.showTimeline : true;
+    const nextInspector =
+      forcePanel === 'inspector' ? true : typeof snapshot?.showInspector === 'boolean' ? snapshot.showInspector : true;
     setWorkspace('edit');
     window.localStorage.setItem('p12.workspace', 'edit');
     useEditorStore.getState().setEditorMode('edit');
@@ -440,10 +521,19 @@ export default function App() {
     if (nextMode === 'review') {
       // 进审片前把当前剪辑布局存成快照；审片本身只留画面 + dock，绝不改写这些偏好。
       try {
-        window.localStorage.setItem(EDIT_LAYOUT_KEY, JSON.stringify({
-          showTimeline, showInspector, timelineHeight, inspectorWidth, timelineManual,
-        } satisfies EditLayoutSnapshot));
-      } catch { /* 隐私模式忽略 */ }
+        window.localStorage.setItem(
+          EDIT_LAYOUT_KEY,
+          JSON.stringify({
+            showTimeline,
+            showInspector,
+            timelineHeight,
+            inspectorWidth,
+            timelineManual,
+          } satisfies EditLayoutSnapshot),
+        );
+      } catch {
+        /* 隐私模式忽略 */
+      }
       setWorkspace('review');
       window.localStorage.setItem('p12.workspace', 'review');
       useEditorStore.getState().setEditorMode('review');
@@ -454,8 +544,6 @@ export default function App() {
     }
     restoreEditLayout();
   };
-
-;
 
   useEffect(() => {
     if (!importMenu) return;
@@ -478,13 +566,19 @@ export default function App() {
 
   // 启动时检查上次崩溃恢复快照。
   useEffect(() => {
-    window.api?.p1.loadSession().then((data) => {
-      if (data && data.project) {
-        setRecoverable({ savedAt: data.savedAt, project: data.project as Project });
-      }
-      setSessionLoaded(true);
-      bootMark('renderer.sessionChecked', { hasRecovery: !!(data && data.project) });
-    }).catch(() => { setSessionLoaded(true); bootMark('renderer.sessionChecked', { hasRecovery: false, failed: true }); });
+    window.api?.p1
+      .loadSession()
+      .then((data) => {
+        if (data && data.project) {
+          setRecoverable({ savedAt: data.savedAt, project: data.project as Project });
+        }
+        setSessionLoaded(true);
+        bootMark('renderer.sessionChecked', { hasRecovery: !!(data && data.project) });
+      })
+      .catch(() => {
+        setSessionLoaded(true);
+        bootMark('renderer.sessionChecked', { hasRecovery: false, failed: true });
+      });
   }, []);
 
   // 自动保存；等待用户处理恢复快照时不覆盖旧快照。
@@ -508,7 +602,7 @@ export default function App() {
       const state = useEditorStore.getState();
       const reverse = state.playDirection === 'reverse';
       const duration = Math.max(1, timelineDuration(state.project.tracks));
-      const delta = (now - anchorTime) / 1000 * state.project.fpsValue * state.playbackRate;
+      const delta = ((now - anchorTime) / 1000) * state.project.fpsValue * state.playbackRate;
       const plan = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
       const segments = plan?.segments || [];
       let raw = reverse ? anchorFrame - delta : anchorFrame + delta;
@@ -525,7 +619,9 @@ export default function App() {
       if (segments.length) {
         let segmentIndex = segmentId ? segments.findIndex((segment) => segment.id === segmentId) : -1;
         if (segmentIndex < 0) {
-          const found = segments.findIndex((segment) => anchorFrame >= segment.sourceStart && anchorFrame < segment.sourceEnd);
+          const found = segments.findIndex(
+            (segment) => anchorFrame >= segment.sourceStart && anchorFrame < segment.sourceEnd,
+          );
           segmentIndex = found >= 0 ? found : 0;
           segmentId = segments[segmentIndex].id;
           const first = segments[segmentIndex];
@@ -541,14 +637,29 @@ export default function App() {
           if (reverse && raw >= segment.sourceStart) break;
           if (!reverse) {
             const next = segments[segmentIndex + 1];
-            if (next) { segmentIndex += 1; segmentId = next.id; jumpTo(next.sourceStart); continue; }
-            if (state.loopPlayback) { segmentIndex = 0; segmentId = segments[0].id; jumpTo(segments[0].sourceStart); continue; }
+            if (next) {
+              segmentIndex += 1;
+              segmentId = next.id;
+              jumpTo(next.sourceStart);
+              continue;
+            }
+            if (state.loopPlayback) {
+              segmentIndex = 0;
+              segmentId = segments[0].id;
+              jumpTo(segments[0].sourceStart);
+              continue;
+            }
             setCurrentFrame(Math.max(0, segment.sourceEnd - 1));
             setPlaying(false);
             return;
           }
           const prev = segments[segmentIndex - 1];
-          if (prev) { segmentIndex -= 1; segmentId = prev.id; jumpTo(Math.max(0, prev.sourceEnd - 1)); continue; }
+          if (prev) {
+            segmentIndex -= 1;
+            segmentId = prev.id;
+            jumpTo(Math.max(0, prev.sourceEnd - 1));
+            continue;
+          }
           if (state.loopPlayback) {
             segmentIndex = segments.length - 1;
             segmentId = segments[segmentIndex].id;
@@ -633,13 +744,15 @@ export default function App() {
       if (source && source.type === 'images') {
         const assets = source.assets.map((asset) => {
           const update = data.updates.find((item) => item.assetId === asset.id);
-          return update ? {
-            ...asset,
-            proxyUrl: update.proxyUrl || asset.proxyUrl,
-            proxyPath: update.proxyPath || asset.proxyPath,
-            thumbUrl: update.thumbUrl || asset.thumbUrl,
-            thumbPath: update.thumbPath || asset.thumbPath,
-          } : asset;
+          return update
+            ? {
+                ...asset,
+                proxyUrl: update.proxyUrl || asset.proxyUrl,
+                proxyPath: update.proxyPath || asset.proxyPath,
+                thumbUrl: update.thumbUrl || asset.thumbUrl,
+                thumbPath: update.thumbPath || asset.thumbPath,
+              }
+            : asset;
         });
         updateSource(source.id, { assets } as Partial<ImageSource>);
       }
@@ -653,7 +766,13 @@ export default function App() {
       notify((payload as { message?: string }).message || '代理生成失败', 'error');
     });
     const offVideo = window.api.on('video:derivative', (payload) => {
-      const data = payload as { sourceId: string; thumbUrl?: string; thumbPath?: string; proxyUrl?: string; proxyPath?: string };
+      const data = payload as {
+        sourceId: string;
+        thumbUrl?: string;
+        thumbPath?: string;
+        proxyUrl?: string;
+        proxyPath?: string;
+      };
       updateSource(data.sourceId, {
         thumbUrl: data.thumbUrl || null,
         thumbPath: data.thumbPath || null,
@@ -713,7 +832,14 @@ export default function App() {
       if (data.clipId && data.crop) setClipCrop(data.clipId, data.crop);
     });
     const offPaint = window.api.on('p1:paint-apply', (payload) => {
-      const data = payload as { tool?: import('./types').AnnotationTool; color?: string; width?: number; frame?: number; duration?: number; points?: import('./types').AnnotationPoint[] };
+      const data = payload as {
+        tool?: import('./types').AnnotationTool;
+        color?: string;
+        width?: number;
+        frame?: number;
+        duration?: number;
+        points?: import('./types').AnnotationPoint[];
+      };
       if (!data || !data.points?.length) return;
       addAnnotation({
         tool: data.tool || 'pen',
@@ -751,90 +877,106 @@ export default function App() {
 
   // 设置与 Maya 状态。
   useEffect(() => {
-    window.api?.getSettings().then((settings) => {
-      const loaded = settings as AppSettings;
-      const migrated = !window.localStorage.getItem('p12.orbitMigrated');
-      // 旧版本从未选过主题时默认迁到浅色 Orbit；已选 dark 的用户保留夜间（现在是 Orbit 深色基调）。
-      const useOrbit = migrated && !loaded?.ui?.theme;
-      const effective: AppSettings = useOrbit ? { ...loaded, ui: { ...(loaded.ui || {}), theme: 'orbit' } } : loaded;
-      if (migrated) {
-        window.localStorage.setItem('p12.orbitMigrated', '1');
-        if (useOrbit) void window.api?.updateSettings({ ui: { theme: 'orbit' } });
-      }
-      setAppSettings(effective);
-      if (effective?.ui?.inspectorWidth) setInspectorWidth(clamp(effective.ui.inspectorWidth, 240, 560));
-      if (loaded?.ui?.scale) {
-        const scale = clamp(loaded.ui.scale, 0.8, 1.5);
-        setUiScale(scale);
-        void window.api?.setZoom(scale).catch(() => undefined);
-      }
-      applyTheme(effective?.ui?.theme);
-      setTimeDisplay(normalizeTimeDisplay(effective?.ui?.timeDisplay ?? window.localStorage.getItem('p12.timeDisplay')));
-      // 旧版把“手动开关面板”存成 custom/effects；启动归一为 edit，不再作为持久模式。
-      const rawWorkspace = window.localStorage.getItem('p12.workspace');
-      if (rawWorkspace === 'custom' || rawWorkspace === 'effects') window.localStorage.setItem('p12.workspace', 'edit');
-      const editWorkspaceAtLoad = rawWorkspace !== 'review';
-      if (isOrbitTheme(effective?.ui?.theme)) {
-        if (!rawWorkspace) {
-          setWorkspace('edit');
+    window.api
+      ?.getSettings()
+      .then((settings) => {
+        const loaded = settings as AppSettings;
+        const migrated = !window.localStorage.getItem('p12.orbitMigrated');
+        // 旧版本从未选过主题时默认迁到浅色 Orbit；已选 dark 的用户保留夜间（现在是 Orbit 深色基调）。
+        const useOrbit = migrated && !loaded?.ui?.theme;
+        const effective: AppSettings = useOrbit ? { ...loaded, ui: { ...(loaded.ui || {}), theme: 'orbit' } } : loaded;
+        if (migrated) {
+          window.localStorage.setItem('p12.orbitMigrated', '1');
+          if (useOrbit) void window.api?.updateSettings({ ui: { theme: 'orbit' } });
+        }
+        setAppSettings(effective);
+        if (effective?.ui?.inspectorWidth) setInspectorWidth(clamp(effective.ui.inspectorWidth, 240, 560));
+        if (loaded?.ui?.scale) {
+          const scale = clamp(loaded.ui.scale, 0.8, 1.5);
+          setUiScale(scale);
+          void window.api?.setZoom(scale).catch(() => undefined);
+        }
+        applyTheme(effective?.ui?.theme);
+        setTimeDisplay(
+          normalizeTimeDisplay(effective?.ui?.timeDisplay ?? window.localStorage.getItem('p12.timeDisplay')),
+        );
+        // 旧版把“手动开关面板”存成 custom/effects；启动归一为 edit，不再作为持久模式。
+        const rawWorkspace = window.localStorage.getItem('p12.workspace');
+        if (rawWorkspace === 'custom' || rawWorkspace === 'effects')
           window.localStorage.setItem('p12.workspace', 'edit');
+        const editWorkspaceAtLoad = rawWorkspace !== 'review';
+        if (isOrbitTheme(effective?.ui?.theme)) {
+          if (!rawWorkspace) {
+            setWorkspace('edit');
+            window.localStorage.setItem('p12.workspace', 'edit');
+          }
+          if (editWorkspaceAtLoad) {
+            if (window.localStorage.getItem('p12.showTimeline') === null) {
+              setShowTimeline(true);
+              window.localStorage.setItem('p12.showTimeline', '1');
+            }
+            if (window.localStorage.getItem('p12.showInspector') === null) {
+              setShowInspector(true);
+              window.localStorage.setItem('p12.showInspector', '1');
+            }
+            if (!window.localStorage.getItem('p12.orbitInspectorApplied')) {
+              setInspectorWidth(318);
+              window.localStorage.setItem('p12.orbitInspectorApplied', '1');
+            }
+          } else {
+            // 刷新后保持审片模式：不要把面板默认迁移回来打开。
+            setShowTimeline(false);
+            setShowInspector(false);
+          }
         }
-        if (editWorkspaceAtLoad) {
-          if (window.localStorage.getItem('p12.showTimeline') === null) {
-            setShowTimeline(true);
-            window.localStorage.setItem('p12.showTimeline', '1');
-          }
-          if (window.localStorage.getItem('p12.showInspector') === null) {
-            setShowInspector(true);
-            window.localStorage.setItem('p12.showInspector', '1');
-          }
-          if (!window.localStorage.getItem('p12.orbitInspectorApplied')) {
-            setInspectorWidth(318);
-            window.localStorage.setItem('p12.orbitInspectorApplied', '1');
-          }
-        } else {
-          // 刷新后保持审片模式：不要把面板默认迁移回来打开。
-          setShowTimeline(false);
-          setShowInspector(false);
+        if (loaded?.performance?.memoryCacheMB) compositor.setMemoryLimitMB(loaded.performance.memoryCacheMB);
+        setShowStats(!!loaded?.performance?.showStats);
+        setProxyMode((loaded?.performance?.proxyMode as 'auto' | 'all' | 'off') || 'auto');
+        if (loaded?.import?.singleImageHold) setSingleImageHold(loaded.import.singleImageHold);
+        if (loaded?.annotation?.duration) setAnnotationDuration(Math.max(1, loaded.annotation.duration));
+        compositor.setBackground(loaded?.export?.background);
+        setLocale(loaded?.language);
+        if (loaded?.shortcuts) setShortcuts({ ...DEFAULT_SHORTCUTS, ...loaded.shortcuts });
+        if (typeof loaded?.ui?.timelineHeight === 'number' && loaded.ui.timelineHeight > 0) {
+          setTimelineHeight(clamp(loaded.ui.timelineHeight, 160, 800));
         }
-      }
-      if (loaded?.performance?.memoryCacheMB) compositor.setMemoryLimitMB(loaded.performance.memoryCacheMB);
-      setShowStats(!!loaded?.performance?.showStats);
-      setProxyMode((loaded?.performance?.proxyMode as 'auto' | 'all' | 'off') || 'auto');
-      if (loaded?.import?.singleImageHold) setSingleImageHold(loaded.import.singleImageHold);
-      if (loaded?.annotation?.duration) setAnnotationDuration(Math.max(1, loaded.annotation.duration));
-      compositor.setBackground(loaded?.export?.background);
-      setLocale(loaded?.language);
-      if (loaded?.shortcuts) setShortcuts({ ...DEFAULT_SHORTCUTS, ...loaded.shortcuts });
-      if (typeof loaded?.ui?.timelineHeight === 'number' && loaded.ui.timelineHeight > 0) {
-        setTimelineHeight(clamp(loaded.ui.timelineHeight, 160, 800));
-      }
-      if (loaded?.ui?.timelineManual) setTimelineManual(true);
-      if (typeof loaded?.ui?.trackHeight === 'number' && loaded.ui.trackHeight > 0) {
-        useEditorStore.getState().setTrackHeight(loaded.ui.trackHeight);
-      }
-      if (loaded?.playback?.seekStepSeconds) setSeekStepSeconds(loaded.playback.seekStepSeconds);
-      if (loaded?.playback?.doubleClickSeekSeconds) setDoubleClickSeekSeconds(loaded.playback.doubleClickSeekSeconds);
-      if (loaded?.keyframes) {
-        const next: KeyframeProperty[] = [];
-        if (loaded.keyframes.opacity) next.push('opacity');
-        if (loaded.keyframes.scale) next.push('scale');
-        if (loaded.keyframes.x) next.push('x');
-        if (loaded.keyframes.y) next.push('y');
-        if (loaded.keyframes.rotation) next.push('rotation');
-        setKeyframeProperties(next.length ? next : ['opacity', 'scale', 'x', 'y', 'rotation']);
-      }
-    }).then(() => bootMark('renderer.settingsApplied')).catch(() => undefined);
-    window.api?.getMayaStatus().then((status) => {
-      if (status) setMayaStatus(status as MayaStatus);
-    }).catch(() => undefined);
-    window.api?.getMayaBridgeStatus().then((status) => {
-      if (status) setMayaBridge(status as MayaBridgeStatus);
-    }).catch(() => undefined);
-    const timer = window.setInterval(() => {
-      window.api?.getMayaStatus().then((status) => {
+        if (loaded?.ui?.timelineManual) setTimelineManual(true);
+        if (typeof loaded?.ui?.trackHeight === 'number' && loaded.ui.trackHeight > 0) {
+          useEditorStore.getState().setTrackHeight(loaded.ui.trackHeight);
+        }
+        if (loaded?.playback?.seekStepSeconds) setSeekStepSeconds(loaded.playback.seekStepSeconds);
+        if (loaded?.playback?.doubleClickSeekSeconds) setDoubleClickSeekSeconds(loaded.playback.doubleClickSeekSeconds);
+        if (loaded?.keyframes) {
+          const next: KeyframeProperty[] = [];
+          if (loaded.keyframes.opacity) next.push('opacity');
+          if (loaded.keyframes.scale) next.push('scale');
+          if (loaded.keyframes.x) next.push('x');
+          if (loaded.keyframes.y) next.push('y');
+          if (loaded.keyframes.rotation) next.push('rotation');
+          setKeyframeProperties(next.length ? next : ['opacity', 'scale', 'x', 'y', 'rotation']);
+        }
+      })
+      .then(() => bootMark('renderer.settingsApplied'))
+      .catch(() => undefined);
+    window.api
+      ?.getMayaStatus()
+      .then((status) => {
         if (status) setMayaStatus(status as MayaStatus);
-      }).catch(() => undefined);
+      })
+      .catch(() => undefined);
+    window.api
+      ?.getMayaBridgeStatus()
+      .then((status) => {
+        if (status) setMayaBridge(status as MayaBridgeStatus);
+      })
+      .catch(() => undefined);
+    const timer = window.setInterval(() => {
+      window.api
+        ?.getMayaStatus()
+        .then((status) => {
+          if (status) setMayaStatus(status as MayaStatus);
+        })
+        .catch(() => undefined);
     }, 3000);
     return () => window.clearInterval(timer);
   }, [compositor]);
@@ -859,7 +1001,9 @@ export default function App() {
       }
       // 保留原有“所有 input/select/textarea 都拦截”的语义，并补上 contenteditable。
       const target = event.target as HTMLElement | null;
-      const inField = isEditableTarget(event.target) || !!(target && typeof target.closest === 'function' && target.closest('input, select, textarea'));
+      const inField =
+        isEditableTarget(event.target) ||
+        !!(target && typeof target.closest === 'function' && target.closest('input, select, textarea'));
       if (inField) {
         if (event.key === 'Escape') {
           setCropEditing(false);
@@ -907,11 +1051,20 @@ export default function App() {
             size: `${project.width}×${project.height}`,
             duration: clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0),
             tracks: project.tracks.map((track) => ({ type: track.type, clips: track.clips.length })),
-            clips: clips.slice(0, 200).map((clip) => ({ type: clip.type, sourceId: clip.sourceId, start: clip.start, duration: clip.duration, inFrame: clip.inFrame })),
+            clips: clips.slice(0, 200).map((clip) => ({
+              type: clip.type,
+              sourceId: clip.sourceId,
+              start: clip.start,
+              duration: clip.duration,
+              inFrame: clip.inFrame,
+            })),
             sources: project.sources.map((source) => ({ type: source.type, name: source.name })).slice(0, 200),
           };
           void window.api
-            ?.createDiagnostics({ projectSummary, display: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio } })
+            ?.createDiagnostics({
+              projectSummary,
+              display: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio },
+            })
             .then((result) => notify(`诊断包已生成：${result?.path || ''}`, 'ok'))
             .catch((error) => notify(String(error?.message || error), 'error'));
           return;
@@ -928,7 +1081,10 @@ export default function App() {
         const frame = state.project.currentFrame;
         state.setExportRange({
           start: frame,
-          end: Math.max(frame + 1, state.project.exportRange ? state.project.exportRange.end : timelineDuration(state.project.tracks)),
+          end: Math.max(
+            frame + 1,
+            state.project.exportRange ? state.project.exportRange.end : timelineDuration(state.project.tracks),
+          ),
         });
         return;
       }
@@ -944,8 +1100,14 @@ export default function App() {
 
       const combo = normalizeCombo(event);
       if (!combo) return;
-      const action = (Object.keys(shortcuts) as (keyof typeof shortcuts)[]).find((key) => shortcuts[key] === combo)
-        ?? ((combo === 'Ctrl+B' && shortcuts.split === 'B') || (combo === 'B' && !Object.values(shortcuts).includes('B') && (shortcuts.split === 'B' || shortcuts.split === 'Ctrl+B')) ? 'split' : undefined);
+      const action =
+        (Object.keys(shortcuts) as (keyof typeof shortcuts)[]).find((key) => shortcuts[key] === combo) ??
+        ((combo === 'Ctrl+B' && shortcuts.split === 'B') ||
+        (combo === 'B' &&
+          !Object.values(shortcuts).includes('B') &&
+          (shortcuts.split === 'B' || shortcuts.split === 'Ctrl+B'))
+          ? 'split'
+          : undefined);
       if (!action) return;
       // Frame step uses the OS key-repeat stream directly; a custom 320ms timer
       // could swallow fast taps or fire an extra step after the key was released.
@@ -959,8 +1121,15 @@ export default function App() {
           state.setPlaybackRate(Math.min(4, state.playbackRate * 2));
           return;
         }
-        const hasVideo = state.project.tracks.some((track) =>
-          track.type === 'video' && track.clips.some((clip) => clip.type === 'video' && state.project.currentFrame >= clip.start && state.project.currentFrame < clip.start + clip.duration),
+        const hasVideo = state.project.tracks.some(
+          (track) =>
+            track.type === 'video' &&
+            track.clips.some(
+              (clip) =>
+                clip.type === 'video' &&
+                state.project.currentFrame >= clip.start &&
+                state.project.currentFrame < clip.start + clip.duration,
+            ),
         );
         if (direction === 'reverse' && hasVideo) notify('视频倒放会降级为逐帧后退，可能较慢', 'ok');
         state.setPlaybackRate(1);
@@ -978,7 +1147,12 @@ export default function App() {
           if (clip) return clip;
         }
         const track = state.project.tracks.find((item) => item.id === state.selectedTrackId);
-        return track?.clips.find((clip) => state.project.currentFrame >= clip.start && state.project.currentFrame < clip.start + clip.duration) || null;
+        return (
+          track?.clips.find(
+            (clip) =>
+              state.project.currentFrame >= clip.start && state.project.currentFrame < clip.start + clip.duration,
+          ) || null
+        );
       };
       const frameStep = Math.max(1, Math.round(state.project.fpsValue * seekStepSeconds));
 
@@ -1077,7 +1251,11 @@ export default function App() {
         case 'deleteClip':
           event.preventDefault();
           {
-            const ids = state.selectedClipIds?.length ? state.selectedClipIds : state.selectedClipId ? [state.selectedClipId] : [];
+            const ids = state.selectedClipIds?.length
+              ? state.selectedClipIds
+              : state.selectedClipId
+                ? [state.selectedClipId]
+                : [];
             for (const id of ids) removeClip(id);
           }
           break;
@@ -1095,7 +1273,23 @@ export default function App() {
       window.removeEventListener('blur', stopRepeat);
       stopRepeat();
     };
-  }, [redo, removeClip, selectedClipId, selectedClipIds, setCropEditing, setCurrentFrame, setPlaying, splitClip, toggleKeyframe, keyframeProperties, seekStepSeconds, shortcuts, stopRepeat, undo, notify]);
+  }, [
+    redo,
+    removeClip,
+    selectedClipId,
+    selectedClipIds,
+    setCropEditing,
+    setCurrentFrame,
+    setPlaying,
+    splitClip,
+    toggleKeyframe,
+    keyframeProperties,
+    seekStepSeconds,
+    shortcuts,
+    stopRepeat,
+    undo,
+    notify,
+  ]);
 
   useEffect(() => {
     bootMark('renderer.mount');
@@ -1113,8 +1307,18 @@ export default function App() {
       },
       openImport: (nextScan: ScanResult) => setScan(nextScan),
       openExport: () => setExporting(true),
-      openSettings: (tab: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); },
-      export: async (outputPath: string, format: 'mov' | 'png', start = 0, end = 0, pngNaming = 'numbered', pipeline?: 'auto' | 'webcodecs' | 'jpeg') => {
+      openSettings: (tab: SettingsTab) => {
+        setSettingsTab(tab);
+        setSettingsOpen(true);
+      },
+      export: async (
+        outputPath: string,
+        format: 'mov' | 'png',
+        start = 0,
+        end = 0,
+        pngNaming = 'numbered',
+        pipeline?: 'auto' | 'webcodecs' | 'jpeg',
+      ) => {
         const { exportTimeline } = await import('./lib/exporter');
         const state = useEditorStore.getState();
         const duration = Math.max(1, timelineDuration(state.project.tracks));
@@ -1181,10 +1385,10 @@ export default function App() {
   const importVideo = async (filePath?: string, opts?: { direct?: boolean }) => {
     if (!window.api) return;
     try {
-      const file = filePath || await window.api.p1.pickVideo();
+      const file = filePath || (await window.api.p1.pickVideo());
       if (!file) return;
       setBusyText('正在读取视频…');
-      const source = await window.api.p1.importVideo(file) as Source;
+      const source = (await window.api.p1.importVideo(file)) as Source;
       if (opts?.direct) {
         addSource(source);
         addClip(source.id);
@@ -1242,8 +1446,9 @@ export default function App() {
   /** 只有骨骼动画的 FBX（常见于 Mixamo 的 anim-only 文件）在「蒙皮」模式下什么都看不到，自动切到骨骼显示。 */
   const applyFbxBonesIfNeeded = (source: FbxSource, clipIds?: string[]) => {
     if (source.meshCount !== 0) return false;
-    const created = useEditorStore.getState().project.tracks
-      .flatMap((track) => track.clips)
+    const created = useEditorStore
+      .getState()
+      .project.tracks.flatMap((track) => track.clips)
       .find((clip) => clip.type === 'fbx' && clip.sourceId === source.id && (!clipIds || clipIds.includes(clip.id)));
     if (!created) return false;
     useEditorStore.getState().setClipFbx(created.id, { display: 'bones' });
@@ -1254,7 +1459,7 @@ export default function App() {
   const importFbx = async (filePath?: string, opts?: { direct?: boolean }) => {
     if (!window.api) return;
     try {
-      const file = filePath || await window.api.p1.pickFbx();
+      const file = filePath || (await window.api.p1.pickFbx());
       if (!file) return;
       setBusyText('正在解析 FBX 骨骼动画…');
       const { source, meta } = await loadFbxSource(file);
@@ -1265,10 +1470,16 @@ export default function App() {
       addSource(source);
       addClip(source.id);
       if (applyFbxBonesIfNeeded(source)) {
-        notify(`已导入 FBX：${source.name}（${meta.boneCount} 骨骼 / 无网格）——该文件只有骨骼动画，已切换成「骨骼」显示`, 'ok');
+        notify(
+          `已导入 FBX：${source.name}（${meta.boneCount} 骨骼 / 无网格）——该文件只有骨骼动画，已切换成「骨骼」显示`,
+          'ok',
+        );
         return;
       }
-      notify(`已导入 FBX：${source.name}（${meta.boneCount} 骨骼 / ${meta.meshCount} 网格 / ${meta.actionNames.length} 动作）`, 'ok');
+      notify(
+        `已导入 FBX：${source.name}（${meta.boneCount} 骨骼 / ${meta.meshCount} 网格 / ${meta.actionNames.length} 动作）`,
+        'ok',
+      );
     } catch (err) {
       notify('FBX 解析失败：' + (err instanceof Error ? err.message : String(err)), 'error');
     } finally {
@@ -1279,7 +1490,7 @@ export default function App() {
   const importPsd = async (filePath?: string) => {
     if (!window.api) return;
     try {
-      const file = filePath || await window.api.p1.pickPsd();
+      const file = filePath || (await window.api.p1.pickPsd());
       if (!file) return;
       // 写层/清空工程前先确认：取消时尚未读取、发送图层或 mutate，零副作用。
       const currentProject = useEditorStore.getState().project;
@@ -1289,9 +1500,10 @@ export default function App() {
         sequences: currentProject.sequences?.length || 0,
         markers: currentProject.markers?.length || 0,
       };
-      const replaceSummary = replaceCounts.sources || replaceCounts.clips || replaceCounts.sequences || replaceCounts.markers
-        ? `将替换当前工程：${replaceCounts.sources} 个素材、${replaceCounts.clips} 个片段、${replaceCounts.sequences} 个嵌套/多画面序列、${replaceCounts.markers} 个标注；轨道、审片序列、导出范围与撤销历史也会重置。`
-        : '将按 PSD 图层重建当前工程的时间线。';
+      const replaceSummary =
+        replaceCounts.sources || replaceCounts.clips || replaceCounts.sequences || replaceCounts.markers
+          ? `将替换当前工程：${replaceCounts.sources} 个素材、${replaceCounts.clips} 个片段、${replaceCounts.sequences} 个嵌套/多画面序列、${replaceCounts.markers} 个标注；轨道、审片序列、导出范围与撤销历史也会重置。`
+          : '将按 PSD 图层重建当前工程的时间线。';
       if (!window.confirm(`导入 PSD 会覆盖当前工程\n${replaceSummary}\n确定继续？`)) return;
       setBusyText('正在解析 PSD 分层…');
       const raw = await window.api.p1.readPsd(file);
@@ -1301,14 +1513,18 @@ export default function App() {
       const parsed = await parsePsd(buffer, singleImageHold);
       if (!parsed.layers.length) throw new Error('没有可导入的可见像素图层');
       const api = window.api;
-      const stored = await Promise.all(parsed.layers.map(async (layer) => ({
-        ...layer,
-        dataUrl: await api.p1.writePsdLayer(layer.dataUrl),
-      })));
+      const stored = await Promise.all(
+        parsed.layers.map(async (layer) => ({
+          ...layer,
+          dataUrl: await api.p1.writePsdLayer(layer.dataUrl),
+        })),
+      );
       const projectName = String(raw.name || 'PSD').replace(/\.psd$/i, '');
       importPsdLayers(stored, projectName);
       // 导入后不再自动展开时间线（用户：别总占屏幕，需要时手动开）
-      const skip = parsed.skipped.length ? `，跳过 ${parsed.skipped.length} 层（${parsed.skipped.slice(0, 3).join('、')}${parsed.skipped.length > 3 ? '…' : ''}）` : '';
+      const skip = parsed.skipped.length
+        ? `，跳过 ${parsed.skipped.length} 层（${parsed.skipped.slice(0, 3).join('、')}${parsed.skipped.length > 3 ? '…' : ''}）`
+        : '';
       notify(`已导入 PSD：${parsed.layers.length} 个图层${skip}`, 'ok');
     } catch (err) {
       notify('PSD 解析失败：' + (err instanceof Error ? err.message : String(err)), 'error');
@@ -1317,12 +1533,16 @@ export default function App() {
     }
   };
 
-  importPsdRef.current = (path) => { void importPsd(path); };
+  importPsdRef.current = (path) => {
+    void importPsd(path);
+  };
 
   const importExposureCsv = async () => {
     if (!window.api) return;
     const state = useEditorStore.getState();
-    const clip = state.selectedClipId ? state.project.tracks.flatMap((track) => track.clips).find((item) => item.id === state.selectedClipId) : null;
+    const clip = state.selectedClipId
+      ? state.project.tracks.flatMap((track) => track.clips).find((item) => item.id === state.selectedClipId)
+      : null;
     const source = clip ? state.project.sources.find((item) => item.id === clip.sourceId) : null;
     if (!clip || clip.type !== 'images' || !source || source.type !== 'images') {
       notify('请先选中一个图片序列片段，再导入律表 CSV', 'error');
@@ -1336,9 +1556,15 @@ export default function App() {
       const entries = parsed.rows
         .map((row) => ({ assetId: byFrame.get(row.frame), hold: row.hold }))
         .filter((entry): entry is { assetId: string; hold: number } => Boolean(entry.assetId));
-      if (!entries.length) { notify(`CSV: 0 / ${parsed.rows.length}，没有匹配到当前片段`, 'error'); return; }
+      if (!entries.length) {
+        notify(`CSV: 0 / ${parsed.rows.length}，没有匹配到当前片段`, 'error');
+        return;
+      }
       setHoldsBulk(clip.id, entries);
-      notify(`CSV: ${entries.length} / ${parsed.rows.length}${parsed.skipped ? ` · 跳过 ${parsed.skipped}` : ''}`, 'ok');
+      notify(
+        `CSV: ${entries.length} / ${parsed.rows.length}${parsed.skipped ? ` · 跳过 ${parsed.skipped}` : ''}`,
+        'ok',
+      );
     } catch (err) {
       notify('CSV 导入失败：' + (err instanceof Error ? err.message : String(err)), 'error');
     }
@@ -1347,10 +1573,10 @@ export default function App() {
   const importSingleImageFile = async (filePath?: string, opts?: { direct?: boolean }) => {
     if (!window.api) return;
     try {
-      const file = filePath || await window.api.p1.pickSingleImage();
+      const file = filePath || (await window.api.p1.pickSingleImage());
       if (!file) return;
       setBusyText('正在读取图片…');
-      const source = await window.api.p1.importSingleImage(file) as Source;
+      const source = (await window.api.p1.importSingleImage(file)) as Source;
       if (opts?.direct) {
         addSource(source);
         addClip(source.id);
@@ -1370,11 +1596,14 @@ export default function App() {
   const refreshImageSource = (sourceId: string) => {
     // 小图/TGA 的代理可能在 React 加 source 之前就完成，摆放入库后补一次当前快照。
     window.setTimeout(() => {
-      window.api?.p1.getImageSource(sourceId).then((latest) => {
-        if (!latest) return;
-        const next = latest as ImageSource;
-        updateSource(sourceId, { assets: next.assets } as Partial<ImageSource>);
-      }).catch(() => undefined);
+      window.api?.p1
+        .getImageSource(sourceId)
+        .then((latest) => {
+          if (!latest) return;
+          const next = latest as ImageSource;
+          updateSource(sourceId, { assets: next.assets } as Partial<ImageSource>);
+        })
+        .catch(() => undefined);
     }, 800);
   };
 
@@ -1426,7 +1655,7 @@ export default function App() {
       if (videos.length) {
         setBusyText('正在读取视频…');
         const sources: Source[] = [];
-        for (const video of videos) sources.push(await window.api.p1.importVideo(video) as Source);
+        for (const video of videos) sources.push((await window.api.p1.importVideo(video)) as Source);
         if (sources.length) nextPending.push({ kind: 'video', sources });
       }
       if (nextPending.length) setPendingQueue((current) => [...current, ...nextPending]);
@@ -1484,7 +1713,10 @@ export default function App() {
     importIntentRef.current = 'timeline';
     if (result.clipIds.length) {
       const head = pending.sources[0]?.name || '';
-      notify(`已摆放 ${result.clipIds.length} 个片段：${head}${pending.sources.length > 1 ? ` 等 ${pending.sources.length} 个素材` : ''}`, 'ok');
+      notify(
+        `已摆放 ${result.clipIds.length} 个片段：${head}${pending.sources.length > 1 ? ` 等 ${pending.sources.length} 个素材` : ''}`,
+        'ok',
+      );
     } else {
       notify(`已存入素材库：${pending.sources.length} 个素材（未入轨）`, 'ok');
     }
@@ -1522,7 +1754,10 @@ export default function App() {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.localStorage.setItem('p12.inspectorWidth', String(current));
-      window.localStorage.setItem('p12.inspectorRatio', String(Math.round((current / Math.max(1, window.innerWidth)) * 10000) / 10000));
+      window.localStorage.setItem(
+        'p12.inspectorRatio',
+        String(Math.round((current / Math.max(1, window.innerWidth)) * 10000) / 10000),
+      );
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -1605,25 +1840,58 @@ export default function App() {
   return (
     <div
       className={`p1-shell${dragging ? ' dragging' : ''}${workspace === 'review' ? ' review-mode' : ''}${immersive ? ' immersive' : ''}${peek === 'top' ? ' peek-top' : ''}${peek === 'bottom' ? ' peek-bottom' : ''}`}
-      onDragOver={(event) => { if (Array.from(event.dataTransfer.types || []).includes('Files')) { event.preventDefault(); if (!dragging) setDragging(true); } }}
-      onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false); }}
+      onDragOver={(event) => {
+        if (Array.from(event.dataTransfer.types || []).includes('Files')) {
+          event.preventDefault();
+          if (!dragging) setDragging(true);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget === event.target) setDragging(false);
+      }}
       onDrop={(event) => void handleDrop(event)}
     >
       <div className="title-drag" title={tx('拖动此处移动窗口')} />
-      {safeMode && <div className="safe-badge" title={tx('安全模式：已关闭硬件加速、跳过会话恢复与 Maya 同步。重启可恢复正常。')}>{tx('安全模式')}</div>}
+      {safeMode && (
+        <div className="safe-badge" title={tx('安全模式：已关闭硬件加速、跳过会话恢复与 Maya 同步。重启可恢复正常。')}>
+          {tx('安全模式')}
+        </div>
+      )}
       <header className="topbar">
-        <div className="brand"><span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small></div>
+        <div className="brand">
+          <span>▶</span> 1-2-Player <small>{tr('app.subtitle')}</small>
+        </div>
         <div className="top-center">
           <span className="project-dot" aria-hidden="true" />
-          <input className="project-name" title={project.name} aria-label={tx('工程名称')} value={project.name === '未命名序列' ? tx('未命名序列') : project.name} onChange={(event) => useEditorStore.getState().setName(event.target.value)} />
+          <input
+            className="project-name"
+            title={project.name}
+            aria-label={tx('工程名称')}
+            value={project.name === '未命名序列' ? tx('未命名序列') : project.name}
+            onChange={(event) => useEditorStore.getState().setName(event.target.value)}
+          />
           <span className="project-fps">{project.fps} fps</span>
-          <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>{project.currentFrame + 1} / {total} 帧</span>
+          <span className="muted small" title={tx(`第 ${project.currentFrame + 1} / ${total} 帧`)}>
+            {project.currentFrame + 1} / {total} 帧
+          </span>
         </div>
         <div className="workspace-switch" role="group" aria-label={tx('编辑模式')}>
-          <button className={`mini-btn${workspace === 'review' ? ' active' : ''}`} onClick={() => applyWorkspace('review')}>{tr('workspace.review')}</button>
-          <button className={`mini-btn${workspace === 'edit' ? ' active' : ''}`} onClick={() => applyWorkspace('edit')}>{tr('workspace.edit')}</button>
+          <button
+            className={`mini-btn${workspace === 'review' ? ' active' : ''}`}
+            onClick={() => applyWorkspace('review')}
+          >
+            {tr('workspace.review')}
+          </button>
+          <button className={`mini-btn${workspace === 'edit' ? ' active' : ''}`} onClick={() => applyWorkspace('edit')}>
+            {tr('workspace.edit')}
+          </button>
         </div>
-        <select className="workspace-select" value={workspace === 'review' ? 'review' : 'edit'} onChange={(event) => applyWorkspace(event.target.value as 'review' | 'edit')} title={tx('编辑模式')}>
+        <select
+          className="workspace-select"
+          value={workspace === 'review' ? 'review' : 'edit'}
+          onChange={(event) => applyWorkspace(event.target.value as 'review' | 'edit')}
+          title={tx('编辑模式')}
+        >
           <option value="review">{tr('workspace.review')}</option>
           <option value="edit">{tr('workspace.edit')}</option>
         </select>
@@ -1632,28 +1900,64 @@ export default function App() {
           <span className="top-sep" />
           <button
             className={`maya-badge ${mayaConnected ? 'connected' : mayaStatus.state}`}
-            title={tx(`Maya 同步设置 · commandPort ${mayaStatus.state === 'connected' ? '已连接' : '未连接'} · 双向桥 ${(mayaBridge.clients || 0) > 0 ? `${mayaBridge.clients} 个连接` : mayaBridge.state === 'listening' ? '监听中' : '未启用'}`)}
-            onClick={() => { void toggleMayaBridge(); }}
-            onContextMenu={(event) => { event.preventDefault(); setSettingsTab('maya'); setSettingsOpen(true); }}
+            title={tx(
+              `Maya 同步设置 · commandPort ${mayaStatus.state === 'connected' ? '已连接' : '未连接'} · 双向桥 ${(mayaBridge.clients || 0) > 0 ? `${mayaBridge.clients} 个连接` : mayaBridge.state === 'listening' ? '监听中' : '未启用'}`,
+            )}
+            onClick={() => {
+              void toggleMayaBridge();
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setSettingsTab('maya');
+              setSettingsOpen(true);
+            }}
           >
-            <i className="dot" />{mayaLabel}
+            <i className="dot" />
+            {mayaLabel}
           </button>
-          <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>{tx('打开')}</button>
-          <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>{tx('保存')}</button>
+          <button className="mini-btn" title={tx('打开工程')} onClick={openProjectFile}>
+            {tx('打开')}
+          </button>
+          <button className="mini-btn" title={tx('保存工程')} onClick={saveProjectFile}>
+            {tx('保存')}
+          </button>
           <span className="save-status">{tx('已保存')}</span>
-          <button className="mini-btn theme-toggle" title={tx('切换主题（浅色 / 夜间）')} onClick={() => {
-            const applied = document.documentElement.dataset;
-            const currentTheme = applied.tone === 'dark' ? 'dark' : applied.theme;
-            const nextTheme = nextToggleTheme(currentTheme);
-            applyTheme(nextTheme);
-            setAppSettings((prev) => prev ? { ...prev, ui: { ...prev.ui, theme: nextTheme } } : prev);
-            void window.api?.updateSettings({ ui: { theme: nextTheme } });
-          }} aria-label={tx('切换主题')}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+          <button
+            className="mini-btn theme-toggle"
+            title={tx('切换主题（浅色 / 夜间）')}
+            onClick={() => {
+              const applied = document.documentElement.dataset;
+              const currentTheme = applied.tone === 'dark' ? 'dark' : applied.theme;
+              const nextTheme = nextToggleTheme(currentTheme);
+              applyTheme(nextTheme);
+              setAppSettings((prev) => (prev ? { ...prev, ui: { ...prev.ui, theme: nextTheme } } : prev));
+              void window.api?.updateSettings({ ui: { theme: nextTheme } });
+            }}
+            aria-label={tx('切换主题')}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />
+            </svg>
           </button>
           <span className="top-sep" />
-          <button className="mini-btn" title={tr('app.settings')} onClick={() => { setSettingsTab('load'); setSettingsOpen(true); }}>⚙</button>
-          <button className={`mini-btn${queueOpen ? ' active' : ''}`} title={tx('素材库与待播：统一素材管理、导入中转与审片序列（不改时间线）')} onClick={() => openQueue('library')}>{tx('素材库')}</button>
+          <button
+            className="mini-btn"
+            title={tr('app.settings')}
+            onClick={() => {
+              setSettingsTab('load');
+              setSettingsOpen(true);
+            }}
+          >
+            ⚙
+          </button>
+          <button
+            className={`mini-btn${queueOpen ? ' active' : ''}`}
+            title={tx('素材库与待播：统一素材管理、导入中转与审片序列（不改时间线）')}
+            onClick={() => openQueue('library')}
+          >
+            {tx('素材库')}
+          </button>
           <div className="import-menu-wrap">
             <button
               className="mini-btn top-plus"
@@ -1663,17 +1967,83 @@ export default function App() {
               aria-expanded={importMenu}
               onClick={() => setImportMenu((current) => !current)}
               disabled={!!busyText}
-            >+</button>
+            >
+              +
+            </button>
             {importMenu && (
               <div className="import-menu" role="menu" onMouseLeave={() => setImportMenu(false)}>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importSequenceFolder(); }}>{tx('序列帧文件夹…')}</button>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importSequenceFiles(); }}>{tx('批量图片…')}</button>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importSingleImage(); }}>{tx('单张图片…')}</button>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importVideo(); }}>{tx('视频文件…')}</button>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importAudio(); }}>{tx('音频文件（mp3/wav）…')}</button>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importFbx(); }}>{tx('FBX 骨骼动画…')}</button>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importPsd(); }}>{tx('PSD 分层…')}</button>
-                <button role="menuitem" onClick={() => { setImportMenu(false); void importExposureCsv(); }}>{tx('导入律表 CSV…')}</button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importSequenceFolder();
+                  }}
+                >
+                  {tx('序列帧文件夹…')}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importSequenceFiles();
+                  }}
+                >
+                  {tx('批量图片…')}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importSingleImage();
+                  }}
+                >
+                  {tx('单张图片…')}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importVideo();
+                  }}
+                >
+                  {tx('视频文件…')}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importAudio();
+                  }}
+                >
+                  {tx('音频文件（mp3/wav）…')}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importFbx();
+                  }}
+                >
+                  {tx('FBX 骨骼动画…')}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importPsd();
+                  }}
+                >
+                  {tx('PSD 分层…')}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setImportMenu(false);
+                    void importExposureCsv();
+                  }}
+                >
+                  {tx('导入律表 CSV…')}
+                </button>
               </div>
             )}
           </div>
@@ -1681,10 +2051,21 @@ export default function App() {
             className="mini-btn top-convert"
             title={tx('格式转换 / 批量改名（独立转码窗口）')}
             aria-label={tx('格式转换与批量改名')}
-            onClick={() => { setImportMenu(false); void window.api?.p1.openTranscoder(); }}
+            onClick={() => {
+              setImportMenu(false);
+              void window.api?.p1.openTranscoder();
+            }}
             disabled={!!busyText}
-          >{tx('转')}</button>
-          <button className="mini-btn top-export" onClick={() => setExporting(true)} disabled={project.tracks.every((track) => track.clips.length === 0)}>{tr('app.export')}</button>
+          >
+            {tx('转')}
+          </button>
+          <button
+            className="mini-btn top-export"
+            onClick={() => setExporting(true)}
+            disabled={project.tracks.every((track) => track.clips.length === 0)}
+          >
+            {tr('app.export')}
+          </button>
         </div>
         <div className="win-controls">
           <button
@@ -1692,12 +2073,27 @@ export default function App() {
             title={tx('窗口置顶：始终显示在最前面')}
             onClick={() => void toggleAlwaysOnTop()}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 17v5" /><path d="M8 3h8l-1 6 3 3v3H6v-3l3-3-1-6Z" />
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 17v5" />
+              <path d="M8 3h8l-1 6 3 3v3H6v-3l3-3-1-6Z" />
             </svg>
           </button>
-          <button title={tx('最小化')} onClick={() => window.api?.windowControl('minimize')}>—</button>
-          <button title={tx('最大化')} onClick={() => window.api?.windowControl('maximize')}>□</button>
+          <button title={tx('最小化')} onClick={() => window.api?.windowControl('minimize')}>
+            —
+          </button>
+          <button title={tx('最大化')} onClick={() => window.api?.windowControl('maximize')}>
+            □
+          </button>
           <button
             title={tx('沉浸全屏（只显示画面，Esc 退出）')}
             onClick={() => {
@@ -1705,8 +2101,12 @@ export default function App() {
               setImmersive(next);
               if (next !== winState.fullscreen) void toggleFullscreenWindow();
             }}
-          >{immersive || winState.fullscreen ? '⛗' : '⛶'}</button>
-          <button className="close" title={tx('关闭')} onClick={() => window.api?.windowControl('close')}>×</button>
+          >
+            {immersive || winState.fullscreen ? '⛗' : '⛶'}
+          </button>
+          <button className="close" title={tx('关闭')} onClick={() => window.api?.windowControl('close')}>
+            ×
+          </button>
         </div>
       </header>
 
@@ -1714,25 +2114,37 @@ export default function App() {
         <div className="recovery-banner">
           {recoverable && (
             <>
-              <span>{tx('发现上次未正常退出的会话')}（{new Date(recoverable.savedAt).toLocaleString()}）</span>
-              <button className="mini-btn" onClick={restoreSession}>{tx("恢复")}</button>
-              <button className="mini-btn" onClick={() => void discardSession()}>{tx("丢弃")}</button>
+              <span>
+                {tx('发现上次未正常退出的会话')}（{new Date(recoverable.savedAt).toLocaleString()}）
+              </span>
+              <button className="mini-btn" onClick={restoreSession}>
+                {tx('恢复')}
+              </button>
+              <button className="mini-btn" onClick={() => void discardSession()}>
+                {tx('丢弃')}
+              </button>
             </>
           )}
-          {!recoverable && pendingPlay && <span>{tx("代理生成中，完成后会自动播放…")}</span>}
-          {!recoverable && !pendingPlay && proxyEntries.length > 0 && <span>{tx("代理后台生成中，不影响播放")}</span>}
-          {!recoverable && proxyEntries.map(([id, value]) => (
-            <span key={id} className="muted small">代理 {value.done}/{value.total}</span>
-          ))}
+          {!recoverable && pendingPlay && <span>{tx('代理生成中，完成后会自动播放…')}</span>}
+          {!recoverable && !pendingPlay && proxyEntries.length > 0 && <span>{tx('代理后台生成中，不影响播放')}</span>}
+          {!recoverable &&
+            proxyEntries.map(([id, value]) => (
+              <span key={id} className="muted small">
+                代理 {value.done}/{value.total}
+              </span>
+            ))}
         </div>
       )}
 
       <main className="workspace">
         <Viewer
-            annotationDuration={annotationDuration}
+          annotationDuration={annotationDuration}
           compositor={compositor}
           onExport={() => setExporting(true)}
-          onOpenMultiview={() => { setShowInspector(true); setMultiviewRequest((value) => value + 1); }}
+          onOpenMultiview={() => {
+            setShowInspector(true);
+            setMultiviewRequest((value) => value + 1);
+          }}
           timelineVisible={showTimeline}
           fbxVisible={fbxVisible}
           onToggleFbx={() => setFbxVisible((value) => !value)}
@@ -1749,25 +2161,62 @@ export default function App() {
         />
         {showInspector && (
           <>
-            <div className="splitter-v" onPointerDown={startInspectorDrag} title={tx("拖动调整画面/检查器宽度，双击恢复")} onDoubleClick={() => { setInspectorWidth(318); window.localStorage.removeItem('p12.inspectorWidth'); window.localStorage.removeItem('p12.inspectorRatio'); }} />
-            <Inspector width={inspectorWidth} onNotify={notify} onImport={handleMaterialImport} onOpenLibrary={() => openQueue('library')} multiviewRequest={multiviewRequest} />
+            <div
+              className="splitter-v"
+              onPointerDown={startInspectorDrag}
+              title={tx('拖动调整画面/检查器宽度，双击恢复')}
+              onDoubleClick={() => {
+                setInspectorWidth(318);
+                window.localStorage.removeItem('p12.inspectorWidth');
+                window.localStorage.removeItem('p12.inspectorRatio');
+              }}
+            />
+            <Inspector
+              width={inspectorWidth}
+              onNotify={notify}
+              onImport={handleMaterialImport}
+              onOpenLibrary={() => openQueue('library')}
+              multiviewRequest={multiviewRequest}
+            />
           </>
         )}
       </main>
 
       {/* T11：审片导航独立成行（正常文档流，不再绝对定位压住画面/HUD）；可收起为紧凑条并记忆。 */}
       {workspace === 'review' && reviewPlan && reviewPlan.segments.length > 0 && (
-        <div className={`review-dock${reviewDockCollapsed ? ' collapsed' : ''}`} role="status" aria-label={tx('审片导航')}>
+        <div
+          className={`review-dock${reviewDockCollapsed ? ' collapsed' : ''}`}
+          role="status"
+          aria-label={tx('审片导航')}
+        >
           <span className="review-dock-badge">{tx('审片')}</span>
           <b>{reviewAt ? `${reviewIndex}/${reviewPlan.segments.length}` : `-/${reviewPlan.segments.length}`}</b>
           <span className="review-dock-name">{reviewAt ? reviewAt.segment.name : tx('当前帧不在审片段内')}</span>
-          {!reviewDockCollapsed && (<span className="muted small review-dock-meta">{Math.round(reviewPlan.duration / Math.max(1, project.fpsValue || 25))}s · {project.fpsValue || 25} fps</span>)}
+          {!reviewDockCollapsed && (
+            <span className="muted small review-dock-meta">
+              {Math.round(reviewPlan.duration / Math.max(1, project.fpsValue || 25))}s · {project.fpsValue || 25} fps
+            </span>
+          )}
           <span className="spacer" />
           {!reviewDockCollapsed && (
             <>
-              <button className="mini-btn" onClick={() => jumpReviewSegment(-1)} disabled={!reviewAt || reviewIndex <= 1}>{tx('上一段')}</button>
-              <button className="mini-btn" onClick={() => jumpReviewSegment(1)} disabled={!reviewAt || reviewIndex >= reviewPlan.segments.length}>{tx('下一段')}</button>
-              <button className="mini-btn primary" onClick={() => openQueue('queue')}>{tx('队列')}</button>
+              <button
+                className="mini-btn"
+                onClick={() => jumpReviewSegment(-1)}
+                disabled={!reviewAt || reviewIndex <= 1}
+              >
+                {tx('上一段')}
+              </button>
+              <button
+                className="mini-btn"
+                onClick={() => jumpReviewSegment(1)}
+                disabled={!reviewAt || reviewIndex >= reviewPlan.segments.length}
+              >
+                {tx('下一段')}
+              </button>
+              <button className="mini-btn primary" onClick={() => openQueue('queue')}>
+                {tx('队列')}
+              </button>
             </>
           )}
           <button
@@ -1775,9 +2224,15 @@ export default function App() {
             className="mini-btn review-dock-toggle"
             aria-expanded={!reviewDockCollapsed}
             aria-label={tx(reviewDockCollapsed ? '展开审片导航' : '收起审片导航')}
-            title={tx(reviewDockCollapsed ? '展开审片导航（上一段 / 下一段 / 队列）；也可用 Alt+←/→ 切段' : '收起审片导航，只留当前段号；Alt+←/→ 仍可切段')}
+            title={tx(
+              reviewDockCollapsed
+                ? '展开审片导航（上一段 / 下一段 / 队列）；也可用 Alt+←/→ 切段'
+                : '收起审片导航，只留当前段号；Alt+←/→ 仍可切段',
+            )}
             onClick={toggleReviewDock}
-          >{tx(reviewDockCollapsed ? '展开' : '收起')}</button>
+          >
+            {tx(reviewDockCollapsed ? '展开' : '收起')}
+          </button>
         </div>
       )}
 
@@ -1787,7 +2242,7 @@ export default function App() {
             className="splitter-h"
             onPointerDown={startTimelineDrag}
             onDoubleClick={toggleTimelineHeight}
-            title={tx("拖动调整时间线高度，双击在 240 / 480 两档切换")}
+            title={tx('拖动调整时间线高度，双击在 240 / 480 两档切换')}
           />
           <Timeline
             height={effectiveTimelineHeight}
@@ -1798,17 +2253,26 @@ export default function App() {
         </>
       ) : workspace === 'review' ? null : (
         <div className="timeline-collapsed">
-          <span className="timeline-title">{tx("时间线")}</span>
-          <span className="muted small">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 个片段 · ${project.tracks.length} 条轨`)}</span>
+          <span className="timeline-title">{tx('时间线')}</span>
+          <span className="muted small">
+            {tx(
+              `${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 个片段 · ${project.tracks.length} 条轨`,
+            )}
+          </span>
           <div className="spacer" />
-          <button className="mini-btn" onClick={toggleTimeline}>{tx('展开时间线')}</button>
+          <button className="mini-btn" onClick={toggleTimeline}>
+            {tx('展开时间线')}
+          </button>
         </div>
       )}
 
       <div className="app-foot">
-        <span className="foot-dot" />{tx('工程已保存')}
+        <span className="foot-dot" />
+        {tx('工程已保存')}
         <span className="spacer" />
-        <span>{tx('缓存已启用')} · {project.fpsValue || 25} fps · Rec.709</span>
+        <span>
+          {tx('缓存已启用')} · {project.fpsValue || 25} fps · Rec.709
+        </span>
       </div>
 
       <Suspense fallback={null}>
@@ -1818,7 +2282,12 @@ export default function App() {
               kind: pendingQueue[0].kind,
               sources: pendingQueue[0].sources,
               defaultMode: 'sequence',
-              defaultTarget: importIntentRef.current === 'library' ? 'library' : (pendingQueue[0].sources.length > 1 && pendingQueue[0].kind !== 'audio' ? 'new' : 'auto'),
+              defaultTarget:
+                importIntentRef.current === 'library'
+                  ? 'library'
+                  : pendingQueue[0].sources.length > 1 && pendingQueue[0].kind !== 'audio'
+                    ? 'new'
+                    : 'auto',
               defaultStart: useEditorStore.getState().project.currentFrame,
             }}
             reviewOnly={workspace === 'review'}
@@ -1826,11 +2295,28 @@ export default function App() {
             onPlace={confirmPlacement}
           />
         )}
-        {scan && <ImportDialog scan={scan} onClose={() => { setScan(null); importIntentRef.current = 'timeline'; }} onImported={onImportedSource} />}
-        {queueOpen && <QueueDialog initialTab={queueTab} onClose={() => setQueueOpen(false)} onImport={handleLibraryImport} onNotify={notify} />}
+        {scan && (
+          <ImportDialog
+            scan={scan}
+            onClose={() => {
+              setScan(null);
+              importIntentRef.current = 'timeline';
+            }}
+            onImported={onImportedSource}
+          />
+        )}
+        {queueOpen && (
+          <QueueDialog
+            initialTab={queueTab}
+            onClose={() => setQueueOpen(false)}
+            onImport={handleLibraryImport}
+            onNotify={notify}
+          />
+        )}
         {exporting && <ExportDialog project={project} compositor={compositor} onClose={() => setExporting(false)} />}
         {settingsOpen && (
-          <SettingsDialog mayaBridge={mayaBridge}
+          <SettingsDialog
+            mayaBridge={mayaBridge}
             initialTab={settingsTab}
             onClose={() => setSettingsOpen(false)}
             onSaved={(settings) => {
@@ -1864,7 +2350,11 @@ export default function App() {
           />
         )}
         {toast && <div className={`toast ${toast.type || ''}`}>{toast.text}</div>}
-        {dragging && <div className="drop-overlay"><div>{tx("松开以导入序列帧、视频、音频或 FBX")}</div></div>}
+        {dragging && (
+          <div className="drop-overlay">
+            <div>{tx('松开以导入序列帧、视频、音频或 FBX')}</div>
+          </div>
+        )}
       </Suspense>
     </div>
   );

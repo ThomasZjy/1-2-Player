@@ -175,7 +175,9 @@ class MayaClient {
     this.flushTimer = null;
     this.pendingFrame = null;
     if (this.socket) {
-      try { this.socket.destroy(); } catch {}
+      try {
+        this.socket.destroy();
+      } catch {}
     }
     this.socket = null;
     this.connected = false;

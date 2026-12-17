@@ -6,7 +6,15 @@
   'use strict';
 
   // P0（T16）实际接入：media.stage、timeline.edit；其余为已声明的目标能力，随 P2 迁移逐步接上。
-  var CAPABILITY_IDS = ['media.stage', 'timeline.edit', 'effect.edit', 'review.edit', 'annotation.edit', 'export', 'project.save'];
+  var CAPABILITY_IDS = [
+    'media.stage',
+    'timeline.edit',
+    'effect.edit',
+    'review.edit',
+    'annotation.edit',
+    'export',
+    'project.save',
+  ];
   var CAPABILITIES = {
     review: ['media.stage', 'review.edit', 'annotation.edit', 'export'],
     edit: ['media.stage', 'timeline.edit', 'effect.edit', 'review.edit', 'annotation.edit', 'export', 'project.save'],

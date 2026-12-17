@@ -46,7 +46,11 @@ export async function parsePsd(buffer: ArrayBuffer, duration: number): Promise<P
     for (const layer of children || []) {
       const name = String(layer.name || '').trim();
       if (layer.children && layer.children.length) {
-        walk(layer.children, inheritedOpacity * (typeof layer.opacity === 'number' ? (layer.opacity > 1 ? layer.opacity / 255 : layer.opacity) : 1));
+        walk(
+          layer.children,
+          inheritedOpacity *
+            (typeof layer.opacity === 'number' ? (layer.opacity > 1 ? layer.opacity / 255 : layer.opacity) : 1),
+        );
         continue;
       }
       if (layer.hidden) {
@@ -80,7 +84,14 @@ export async function parsePsd(buffer: ArrayBuffer, duration: number): Promise<P
         dataUrl: canvas.toDataURL('image/png'),
         width,
         height,
-        opacity: Math.max(0, Math.min(1, (typeof layer.opacity === 'number' ? (layer.opacity > 1 ? layer.opacity / 255 : layer.opacity) : 1) * inheritedOpacity)),
+        opacity: Math.max(
+          0,
+          Math.min(
+            1,
+            (typeof layer.opacity === 'number' ? (layer.opacity > 1 ? layer.opacity / 255 : layer.opacity) : 1) *
+              inheritedOpacity,
+          ),
+        ),
         duration: Math.max(1, Math.round(duration)),
       });
     }

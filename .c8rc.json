@@ -1,0 +1,25 @@
+{
+  "all": false,
+  "include": [
+    "shared/**/*.js",
+    "main/brushBounds.js",
+    "main/imageMeta.js",
+    "main/outputPath.js"
+  ],
+  "exclude": [
+    "tests/**",
+    "scripts/**"
+  ],
+  "reporter": [
+    "text",
+    "json-summary",
+    "lcov"
+  ],
+  "reports-dir": "coverage",
+  "clean": true,
+  "check-coverage": true,
+  "lines": 85,
+  "branches": 70,
+  "functions": 80,
+  "statements": 85
+}

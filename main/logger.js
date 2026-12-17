@@ -64,10 +64,14 @@ function logError(operation, err, context) {
     stack: truncate(error.stack || ''),
     stderr: truncate(error.stderr || ''),
     args: error.args || null,
-    context: context ? JSON.parse(JSON.stringify(context, (_key, value) => {
-      if (typeof value === 'string' && value.length > 4000) return value.slice(0, 4000) + '…';
-      return value;
-    })) : null,
+    context: context
+      ? JSON.parse(
+          JSON.stringify(context, (_key, value) => {
+            if (typeof value === 'string' && value.length > 4000) return value.slice(0, 4000) + '…';
+            return value;
+          }),
+        )
+      : null,
     system: {
       userData: app.getPath('userData'),
       desktop: app.getPath('desktop'),

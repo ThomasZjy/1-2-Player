@@ -98,7 +98,10 @@ class MayaBridge {
     const candidates = [requested].concat(BRIDGE_FALLBACKS);
     if (index >= candidates.length) {
       this.error = 'EADDRINUSE';
-      this.emit('error', '双向桥监听失败：' + requested + ' 到 ' + candidates[candidates.length - 1] + ' 都被占用，请关闭其它播放器实例');
+      this.emit(
+        'error',
+        '双向桥监听失败：' + requested + ' 到 ' + candidates[candidates.length - 1] + ' 都被占用，请关闭其它播放器实例',
+      );
       return;
     }
     const port = candidates[index];
@@ -108,7 +111,9 @@ class MayaBridge {
     server.on('error', (err) => {
       this.error = err.code || err.message;
       if (err.code === 'EADDRINUSE' && index + 1 < candidates.length) {
-        try { server.close(); } catch {}
+        try {
+          server.close();
+        } catch {}
         this.tryListen(index + 1);
         return;
       }
@@ -124,7 +129,10 @@ class MayaBridge {
       this.port = port;
       this.error = '';
       writePortFile(port);
-      this.emit('listening', (port === requested ? '双向桥监听 127.0.0.1:' : '端口 ' + requested + ' 被占用，双向桥改用 127.0.0.1:') + port);
+      this.emit(
+        'listening',
+        (port === requested ? '双向桥监听 127.0.0.1:' : '端口 ' + requested + ' 被占用，双向桥改用 127.0.0.1:') + port,
+      );
       this.startWatchdog();
     });
   }
@@ -138,8 +146,15 @@ class MayaBridge {
         if (socket.destroyed) continue;
         const idle = now - (socket.__lastSeen || socket.__openedAt || now);
         if (idle > 20000) {
-          logger.warn('maya.bridge.watchdog', { port: this.port, idleMs: idle, remotePort: socket.remotePort, clients: this.clients.size });
-          try { socket.destroy(); } catch {}
+          logger.warn('maya.bridge.watchdog', {
+            port: this.port,
+            idleMs: idle,
+            remotePort: socket.remotePort,
+            clients: this.clients.size,
+          });
+          try {
+            socket.destroy();
+          } catch {}
         }
       }
     }, 5000);
@@ -165,8 +180,18 @@ class MayaBridge {
       if (now - lastSeen < 12000) {
         this.lastRejectAt = now;
         this.rejectCount = (this.rejectCount || 0) + 1;
-        logger.warn('maya.bridge.reject', { port: this.port, reason: 'already-connected', remotePort: socket.remotePort, activeRemotePort: existing.remotePort });
-        try { socket.write(JSON.stringify({ type: 'error', reason: 'already-connected', message: '已有活跃的 Maya 双向桥连接' }) + '\n'); } catch {}
+        logger.warn('maya.bridge.reject', {
+          port: this.port,
+          reason: 'already-connected',
+          remotePort: socket.remotePort,
+          activeRemotePort: existing.remotePort,
+        });
+        try {
+          socket.write(
+            JSON.stringify({ type: 'error', reason: 'already-connected', message: '已有活跃的 Maya 双向桥连接' }) +
+              '\n',
+          );
+        } catch {}
         socket.end();
         return;
       }
@@ -177,7 +202,12 @@ class MayaBridge {
     this.clients.add(socket);
     this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（' + this.clients.size + ' 个 Maya 连接）');
     socket.write(JSON.stringify({ type: 'welcome', app: '1-2-Player', port: this.port }) + '\n');
-    logger.info('maya.bridge.open', { port: this.port, count: this.clients.size, remotePort: socket.remotePort, remoteAddress: socket.remoteAddress });
+    logger.info('maya.bridge.open', {
+      port: this.port,
+      count: this.clients.size,
+      remotePort: socket.remotePort,
+      remoteAddress: socket.remoteAddress,
+    });
     let buffer = '';
     socket.on('data', (chunk) => {
       this.lastMessageAt = Date.now();
@@ -210,7 +240,11 @@ class MayaBridge {
     socket.on('close', () => {
       const idle = Math.round((Date.now() - (socket.__openedAt || Date.now())) / 1000);
       drop('close');
-      if (this.clients.size === 0) this.emit('listening', '双向桥监听 127.0.0.1:' + this.port + '（等待 Maya 连接，上一个连接持续 ' + idle + 's）');
+      if (this.clients.size === 0)
+        this.emit(
+          'listening',
+          '双向桥监听 127.0.0.1:' + this.port + '（等待 Maya 连接，上一个连接持续 ' + idle + 's）',
+        );
     });
     socket.on('error', (err) => {
       this.error = err.code || err.message;
@@ -249,7 +283,9 @@ class MayaBridge {
     const line = JSON.stringify({ type: 'goto', frame: frame }) + '\n';
     for (const socket of this.clients) {
       if (!socket.destroyed) {
-        try { socket.write(line); } catch {}
+        try {
+          socket.write(line);
+        } catch {}
       }
     }
     return true;
@@ -258,13 +294,17 @@ class MayaBridge {
   stop() {
     this.stopWatchdog();
     for (const socket of this.clients) {
-      try { socket.destroy(); } catch {}
+      try {
+        socket.destroy();
+      } catch {}
     }
     this.clients.clear();
     if (this.server) {
       const server = this.server;
       this.server = null;
-      try { server.close(); } catch {}
+      try {
+        server.close();
+      } catch {}
     }
     this.state = 'stopped';
     this.emit('stopped', '双向桥已停止');
@@ -275,7 +315,9 @@ class MayaBridge {
       const target = Number(port) || this.port;
       const socket = net.connect({ host: '127.0.0.1', port: target });
       const done = (ok, detail) => {
-        try { socket.destroy(); } catch {}
+        try {
+          socket.destroy();
+        } catch {}
         resolve({ ok, port: target, detail });
       };
       socket.setTimeout(1500);

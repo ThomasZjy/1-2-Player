@@ -23,14 +23,42 @@ const VIDEO_COPY = {
 };
 const AUDIO_COPY = {
   mp4: new Set(['aac', 'mp3', 'ac3', 'eac3', 'alac', 'opus']),
-  mov: new Set(['aac', 'mp3', 'ac3', 'eac3', 'alac', 'pcm_s16le', 'pcm_s24le', 'pcm_f32le', 'pcm_s16be', 'pcm_s24be', 'pcm_mulaw', 'pcm_alaw']),
-  mkv: new Set(['aac', 'mp3', 'ac3', 'eac3', 'opus', 'vorbis', 'flac', 'alac', 'pcm_s16le', 'pcm_s24le', 'pcm_f32le', 'dts']),
+  mov: new Set([
+    'aac',
+    'mp3',
+    'ac3',
+    'eac3',
+    'alac',
+    'pcm_s16le',
+    'pcm_s24le',
+    'pcm_f32le',
+    'pcm_s16be',
+    'pcm_s24be',
+    'pcm_mulaw',
+    'pcm_alaw',
+  ]),
+  mkv: new Set([
+    'aac',
+    'mp3',
+    'ac3',
+    'eac3',
+    'opus',
+    'vorbis',
+    'flac',
+    'alac',
+    'pcm_s16le',
+    'pcm_s24le',
+    'pcm_f32le',
+    'dts',
+  ]),
   webm: new Set(['opus', 'vorbis']),
   avi: new Set(['mp3', 'ac3', 'pcm_s16le', 'pcm_mulaw', 'pcm_alaw']),
 };
 
 function normalizeCodec(value) {
-  const text = String(value || '').toLowerCase().trim();
+  const text = String(value || '')
+    .toLowerCase()
+    .trim();
   if (!text) return '';
   return text.split(/[\s,()]+/)[0];
 }
@@ -75,17 +103,20 @@ function resolveImageFolder(source) {
   }
   if (children.length === 1) return children[0];
   if (children.length > 1) {
-    const names = children.slice(0, 4).map((item) => path.basename(item.folder)).join('、');
-    throw new Error(`这个文件夹本身没有图片，但下面有 ${children.length} 组序列（${names}）。请直接选择其中一组序列所在的文件夹。`);
+    const names = children
+      .slice(0, 4)
+      .map((item) => path.basename(item.folder))
+      .join('、');
+    throw new Error(
+      `这个文件夹本身没有图片，但下面有 ${children.length} 组序列（${names}）。请直接选择其中一组序列所在的文件夹。`,
+    );
   }
   throw new Error('文件夹里没有可用的图片（支持 PNG / JPG / TGA / TIFF / BMP / WebP）');
 }
 
 // concat 要求所有图片同尺寸；yuv420p 编码要求宽高都是偶数。
 async function inspectSequence(folder, files) {
-  const samples = files.length > 3
-    ? [files[0], files[Math.floor(files.length / 2)], files[files.length - 1]]
-    : files;
+  const samples = files.length > 3 ? [files[0], files[Math.floor(files.length / 2)], files[files.length - 1]] : files;
   const dims = [];
   for (const name of samples) {
     const info = await ffmpeg.probe(path.join(folder, name)).catch(() => ({}));
@@ -97,7 +128,9 @@ async function inspectSequence(folder, files) {
   const first = dims[0];
   const mismatch = dims.find((item) => item.width !== first.width || item.height !== first.height);
   if (mismatch) {
-    throw new Error(`图片尺寸不一致：${first.name} 是 ${first.width}×${first.height}，${mismatch.name} 是 ${mismatch.width}×${mismatch.height}。请先把序列统一成同一尺寸。`);
+    throw new Error(
+      `图片尺寸不一致：${first.name} 是 ${first.width}×${first.height}，${mismatch.name} 是 ${mismatch.width}×${mismatch.height}。请先把序列统一成同一尺寸。`,
+    );
   }
   const evenWidth = Math.max(2, first.width - (first.width % 2));
   const evenHeight = Math.max(2, first.height - (first.height % 2));
@@ -117,16 +150,40 @@ async function planTranscode(payload) {
   const format = String(payload?.format || (kind === 'audio' ? 'mp3' : 'mp4')).toLowerCase();
   const mode = payload?.mode === 'copy' || payload?.mode === 'encode' ? payload.mode : 'auto';
   if (kind === 'audio') {
-    return { kind, format, mode, video: 'none', audio: 'encode', compatible: false, summary: '音频转码：按所选格式重新编码。' };
+    return {
+      kind,
+      format,
+      mode,
+      video: 'none',
+      audio: 'encode',
+      compatible: false,
+      summary: '音频转码：按所选格式重新编码。',
+    };
   }
   if (kind === 'images') {
-    return { kind, format, mode, video: 'encode', audio: 'none', compatible: false, summary: '图片序列编码：按文件名顺序合成视频。' };
+    return {
+      kind,
+      format,
+      mode,
+      video: 'encode',
+      audio: 'none',
+      compatible: false,
+      summary: '图片序列编码：按文件名顺序合成视频。',
+    };
   }
   const source = String(payload?.source || '');
   if (!source || !fs.existsSync(source)) {
-    return { kind, format, mode, video: 'encode', audio: 'encode', compatible: false, summary: '选择源文件后显示处理方式。' };
+    return {
+      kind,
+      format,
+      mode,
+      video: 'encode',
+      audio: 'encode',
+      compatible: false,
+      summary: '选择源文件后显示处理方式。',
+    };
   }
-  const info = payload?.info || await ffmpeg.probe(source).catch(() => ({}));
+  const info = payload?.info || (await ffmpeg.probe(source).catch(() => ({})));
   const videoCodec = normalizeCodec(info.videoCodec);
   const audioCodec = normalizeCodec(info.audioCodec);
   const hasVideo = !!info.hasVideo;
@@ -149,9 +206,10 @@ async function planTranscode(payload) {
   const audioLabel = format === 'webm' ? 'Opus 128k' : format === 'avi' ? 'MP3 VBR' : 'AAC 192k';
   let summary;
   if (video === 'copy' && (audio === 'copy' || audio === 'none')) {
-    summary = audio === 'copy'
-      ? `直通复制：视频 ${videoCodec} + 音频 ${audioCodec} 都不重编码，只换容器，通常几秒完成。`
-      : `直通复制：视频 ${videoCodec} 不重编码，只换容器（源无音频）。`;
+    summary =
+      audio === 'copy'
+        ? `直通复制：视频 ${videoCodec} + 音频 ${audioCodec} 都不重编码，只换容器，通常几秒完成。`
+        : `直通复制：视频 ${videoCodec} 不重编码，只换容器（源无音频）。`;
   } else if (video === 'copy') {
     summary = `视频直通（${videoCodec}），音频从 ${audioCodec} 重编码为 ${audioLabel}。`;
   } else if (audio === 'copy') {
@@ -172,12 +230,17 @@ async function startTranscode(payload, emit) {
   if (!source) throw new Error('请选择源文件或图片文件夹');
   if (!fs.existsSync(source)) throw new Error('源路径不存在：' + source);
   const kind = payload?.kind === 'audio' || payload?.kind === 'images' ? payload.kind : 'video';
-  const format = String(payload?.format || (kind === 'audio' ? 'mp3' : kind === 'images' ? 'mp4' : 'mp4')).toLowerCase();
+  const format = String(
+    payload?.format || (kind === 'audio' ? 'mp3' : kind === 'images' ? 'mp4' : 'mp4'),
+  ).toLowerCase();
   if (kind === 'audio' && !AUDIO_FORMATS.has(format)) throw new Error('不支持的音频格式：' + format);
   if (kind !== 'audio' && !VIDEO_FORMATS.has(format)) throw new Error('不支持的视频格式：' + format);
-  const mode = payload?.mode === 'copy' || payload?.mode === 'encode'
-    ? payload.mode
-    : (payload?.remux && kind !== 'images' ? 'copy' : 'auto');
+  const mode =
+    payload?.mode === 'copy' || payload?.mode === 'encode'
+      ? payload.mode
+      : payload?.remux && kind !== 'images'
+        ? 'copy'
+        : 'auto';
   const requested = String(payload?.output || '').trim() || source.replace(/\.[^/.\\]+$/, '') + outputExtension(format);
   const output = normalizeOutput(requested, format);
   if (output !== requested) logger.info('transcode.output.adjusted', { requested, output, format });
@@ -205,7 +268,11 @@ async function startTranscode(payload, emit) {
     if (sequence && (sequence.evenWidth !== sequence.width || sequence.evenHeight !== sequence.height)) {
       // 奇数宽高在 yuv420p 下会编码失败，统一裁到偶数尺寸（只差 1 像素）。
       args.push('-vf', `crop=${sequence.evenWidth}:${sequence.evenHeight}:0:0`);
-      logger.info('transcode.image.even', { jobId, from: [sequence.width, sequence.height], to: [sequence.evenWidth, sequence.evenHeight] });
+      logger.info('transcode.image.even', {
+        jobId,
+        from: [sequence.width, sequence.height],
+        to: [sequence.evenWidth, sequence.evenHeight],
+      });
     }
     args.push('-pix_fmt', 'yuv420p');
   } else {
@@ -218,7 +285,10 @@ async function startTranscode(payload, emit) {
   const plan = kind === 'video' ? await planTranscode({ ...payload, kind, format, mode, info: probeInfo }) : null;
   const videoCopied = plan?.video === 'copy';
   const pushAudio = () => {
-    if (plan?.audio === 'copy') { args.push('-c:a', 'copy'); return; }
+    if (plan?.audio === 'copy') {
+      args.push('-c:a', 'copy');
+      return;
+    }
     if (format === 'webm') args.push('-c:a', 'libopus', '-b:a', '128k');
     else if (format === 'avi') args.push('-c:a', 'libmp3lame', '-q:a', '2');
     else args.push('-c:a', 'aac', '-b:a', '192k');
@@ -231,9 +301,25 @@ async function startTranscode(payload, emit) {
     else if (format === 'm4a') args.push('-c:a', 'aac', '-b:a', '192k');
     else if (format === 'flac') args.push('-c:a', 'flac');
   } else if (kind === 'images') {
-    const useNvenc = format !== 'webm' && await ffmpeg.nvencAvailable();
+    const useNvenc = format !== 'webm' && (await ffmpeg.nvencAvailable());
     if (format === 'webm') args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1');
-    else if (useNvenc) args.push('-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', '20', '-b:v', '0', '-spatial-aq', '1');
+    else if (useNvenc)
+      args.push(
+        '-c:v',
+        'h264_nvenc',
+        '-preset',
+        'p5',
+        '-tune',
+        'hq',
+        '-rc',
+        'vbr',
+        '-cq',
+        '20',
+        '-b:v',
+        '0',
+        '-spatial-aq',
+        '1',
+      );
     else args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20');
   } else if (videoCopied) {
     args.push('-c:v', 'copy');
@@ -243,7 +329,23 @@ async function startTranscode(payload, emit) {
     pushAudio();
   } else {
     const useNvenc = await ffmpeg.nvencAvailable();
-    if (useNvenc) args.push('-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', '20', '-b:v', '0', '-spatial-aq', '1');
+    if (useNvenc)
+      args.push(
+        '-c:v',
+        'h264_nvenc',
+        '-preset',
+        'p5',
+        '-tune',
+        'hq',
+        '-rc',
+        'vbr',
+        '-cq',
+        '20',
+        '-b:v',
+        '0',
+        '-spatial-aq',
+        '1',
+      );
     else args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-threads', '0');
     pushAudio();
   }
@@ -254,7 +356,19 @@ async function startTranscode(payload, emit) {
   const exe = ffmpeg.ffmpegPath();
   if (!exe) throw new Error('未找到内置 FFmpeg');
   const child = spawn(exe, args, { windowsHide: true, cwd: path.dirname(exe), stdio: ['ignore', 'pipe', 'pipe'] });
-  const job = { id: jobId, child, output, format, kind, remux: videoCopied, plan, startedAt: Date.now(), cancelled: false, stderr: '', totalSeconds };
+  const job = {
+    id: jobId,
+    child,
+    output,
+    format,
+    kind,
+    remux: videoCopied,
+    plan,
+    startedAt: Date.now(),
+    cancelled: false,
+    stderr: '',
+    totalSeconds,
+  };
   jobs.set(jobId, job);
   const progress = { jobId, percent: 0, time: 0, total: totalSeconds, format, output };
   emit('p1:transcode-progress', progress);
@@ -271,20 +385,39 @@ async function startTranscode(payload, emit) {
     }
   });
   child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (chunk) => { job.stderr += String(chunk); if (job.stderr.length > 16000) job.stderr = job.stderr.slice(-12000); });
+  child.stderr.on('data', (chunk) => {
+    job.stderr += String(chunk);
+    if (job.stderr.length > 16000) job.stderr = job.stderr.slice(-12000);
+  });
 
   const done = new Promise((resolve) => {
-    child.on('error', (err) => { job.stderr += '\n' + err.message; });
+    child.on('error', (err) => {
+      job.stderr += '\n' + err.message;
+    });
     child.on('close', (code) => resolve(code));
   });
   done.then((code) => {
     jobs.delete(jobId);
-    if (concatFile) { try { fs.unlinkSync(concatFile); } catch {} }
+    if (concatFile) {
+      try {
+        fs.unlinkSync(concatFile);
+      } catch {}
+    }
     const exists = fs.existsSync(output);
     const size = exists ? fs.statSync(output).size : 0;
     const ok = code === 0 && exists && size > 0 && !job.cancelled;
     const message = ok ? '转换完成' : job.cancelled ? '已取消' : humanError(job.stderr);
-    logger.info('transcode.finish', { jobId, ok, code, output, size, seconds: (Date.now() - job.startedAt) / 1000, format, remux: videoCopied, plan });
+    logger.info('transcode.finish', {
+      jobId,
+      ok,
+      code,
+      output,
+      size,
+      seconds: (Date.now() - job.startedAt) / 1000,
+      format,
+      remux: videoCopied,
+      plan,
+    });
     emit('p1:transcode-done', { jobId, ok, output, size, message, code, cancelled: job.cancelled });
   });
   return { jobId, output, total: totalSeconds, plan };
@@ -301,7 +434,7 @@ const IMAGE_TARGETS = {
 
 // 图片 → 图片：单张或多张批量转换，逐张调用 FFmpeg（一次一张，避免内存峰值）。
 async function startImageConvert(payload, emit) {
-  const raw = Array.isArray(payload?.files) ? payload.files : (payload?.file ? [payload.file] : []);
+  const raw = Array.isArray(payload?.files) ? payload.files : payload?.file ? [payload.file] : [];
   const files = raw.map((item) => String(item || '')).filter(Boolean);
   if (!files.length) throw new Error('请选择要转换的图片（可以多选）');
   for (const file of files) {
@@ -331,7 +464,10 @@ async function startImageConvert(payload, emit) {
     format,
     quality,
     outputDir,
-    firstOutput: single && requested ? normalizeImagePath(requested, target.ext) : path.join(outputDir, path.basename(files[0]).replace(/\.[^/.\\]+$/, '') + target.ext),
+    firstOutput:
+      single && requested
+        ? normalizeImagePath(requested, target.ext)
+        : path.join(outputDir, path.basename(files[0]).replace(/\.[^/.\\]+$/, '') + target.ext),
   };
   emit('p1:transcode-progress', { jobId, percent: 0, time: 0, total: files.length, format, output: plan.firstOutput });
 
@@ -342,11 +478,17 @@ async function startImageConvert(payload, emit) {
   for (let index = 0; index < files.length; index += 1) {
     if (job.cancelled) break;
     const input = files[index];
-    const outPath = single && requested
-      ? normalizeImagePath(requested, target.ext)
-      : uniqueOutput(path.join(outputDir, path.basename(input).replace(/\.[^/.\\]+$/, '') + target.ext), input, target.ext);
+    const outPath =
+      single && requested
+        ? normalizeImagePath(requested, target.ext)
+        : uniqueOutput(
+            path.join(outputDir, path.basename(input).replace(/\.[^/.\\]+$/, '') + target.ext),
+            input,
+            target.ext,
+          );
     const args = ['-hide_banner', '-y', '-i', input, '-frames:v', '1'];
-    if (format === 'jpg') args.push('-c:v', 'mjpeg', '-q:v', String(Math.max(2, Math.min(31, Math.round(31 - (quality / 100) * 29)))));
+    if (format === 'jpg')
+      args.push('-c:v', 'mjpeg', '-q:v', String(Math.max(2, Math.min(31, Math.round(31 - (quality / 100) * 29)))));
     else if (format === 'webp') args.push('-c:v', 'libwebp', '-quality', String(quality), '-compression_level', '4');
     else if (format === 'tiff') args.push('-c:v', 'tiff', '-compression_algo', 'deflate');
     else args.push('-c:v', target.encoder);
@@ -357,8 +499,11 @@ async function startImageConvert(payload, emit) {
       job.child = child;
       let stderr = '';
       child.stderr.setEncoding('utf8');
-      child.stderr.on('data', (chunk) => { stderr += String(chunk); if (stderr.length > 8000) stderr = stderr.slice(-6000); });
-      child.on('error', (err) => resolve({ code: -1, stderr: String(err && err.message || err) }));
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk);
+        if (stderr.length > 8000) stderr = stderr.slice(-6000);
+      });
+      child.on('error', (err) => resolve({ code: -1, stderr: String((err && err.message) || err) }));
       child.on('close', (code) => resolve({ code, stderr }));
     });
     job.child = null;
@@ -389,14 +534,27 @@ async function startImageConvert(payload, emit) {
   let message;
   if (job.cancelled) message = '已取消';
   else if (okAll) message = single ? '转换完成：' + lastOutput : `转换完成：${converted.length} 张图片 → ${outputDir}`;
-  else if (converted.length) message = `完成 ${converted.length} 张，失败 ${failed.length} 张：${failed[0].message.split('\n')[0]}`;
+  else if (converted.length)
+    message = `完成 ${converted.length} 张，失败 ${failed.length} 张：${failed[0].message.split('\n')[0]}`;
   else message = failed[0]?.message || '转换失败';
   logger.info('image.convert.finish', {
-    jobId, ok: okAll, converted: converted.length, failed: failed.length, format, seconds: (Date.now() - job.startedAt) / 1000,
+    jobId,
+    ok: okAll,
+    converted: converted.length,
+    failed: failed.length,
+    format,
+    seconds: (Date.now() - job.startedAt) / 1000,
   });
   emit('p1:transcode-done', {
-    jobId, ok: okAll, output: single ? lastOutput : outputDir, size: totalSize, message,
-    code: okAll ? 0 : 1, cancelled: job.cancelled, converted: converted.length, failed: failed.length,
+    jobId,
+    ok: okAll,
+    output: single ? lastOutput : outputDir,
+    size: totalSize,
+    message,
+    code: okAll ? 0 : 1,
+    cancelled: job.cancelled,
+    converted: converted.length,
+    failed: failed.length,
   });
   return { jobId, output: single ? lastOutput : outputDir, total: files.length, plan };
 }
@@ -418,10 +576,11 @@ function cancelTranscode(jobId) {
   const job = jobs.get(jobId);
   if (!job) return false;
   job.cancelled = true;
-  try { job.child.kill(); } catch {}
+  try {
+    job.child.kill();
+  } catch {}
   return true;
 }
-
 
 // ===================== 批量改名（T15） =====================
 // 设计：纯规则在 shared/renameRules.js；本段只做文件系统探测、计划与执行。
@@ -450,13 +609,21 @@ function dedupeRenameEntries(entries) {
   for (const item of entries) {
     if (!item || typeof item.path !== 'string' || !item.path.trim()) continue;
     let p = '';
-    try { p = path.resolve(item.path.trim()); } catch { continue; }
+    try {
+      p = path.resolve(item.path.trim());
+    } catch {
+      continue;
+    }
     const key = p.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     let root = path.dirname(p);
     if (typeof item.root === 'string' && item.root.trim()) {
-      try { root = path.resolve(item.root.trim()); } catch { root = path.dirname(p); }
+      try {
+        root = path.resolve(item.root.trim());
+      } catch {
+        root = path.dirname(p);
+      }
     }
     const rel = path.relative(root, p);
     if (!rel || rel === '..' || rel.indexOf('..' + path.sep) === 0 || path.isAbsolute(rel)) root = path.dirname(p);
@@ -489,12 +656,17 @@ function collectRenameFolderFiles(rootAbs) {
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch (err) {
-      throw new Error('无法读取文件夹：' + dir + '（' + (err && err.code ? err.code : String(err && err.message || err)) + '）');
+      throw new Error(
+        '无法读取文件夹：' + dir + '（' + (err && err.code ? err.code : String((err && err.message) || err)) + '）',
+      );
     }
     for (const ent of entries) {
       const full = path.join(dir, ent.name);
       if (ent.isSymbolicLink()) continue;
-      if (ent.isDirectory()) { stack.push(full); continue; }
+      if (ent.isDirectory()) {
+        stack.push(full);
+        continue;
+      }
       if (!ent.isFile()) continue;
       out.push({ path: full, root: root });
       if (out.length > MAX_RENAME_FILES) throw new Error('文件夹内文件超过 ' + MAX_RENAME_FILES + ' 个，请分批处理');
@@ -506,15 +678,25 @@ function collectRenameFolderFiles(rootAbs) {
 
 /** 选择文件夹：递归包含子目录文件（自然序）；取消返回 null。 */
 async function renamePickFolder(win) {
-  const res = await showRenameOpenDialog(win, { title: '选择要批量改名的文件夹（含子文件夹）', properties: ['openDirectory'] });
+  const res = await showRenameOpenDialog(win, {
+    title: '选择要批量改名的文件夹（含子文件夹）',
+    properties: ['openDirectory'],
+  });
   if (!res || res.canceled || !Array.isArray(res.filePaths) || !res.filePaths[0]) return null;
   return collectRenameFolderFiles(res.filePaths[0]);
 }
 
 /** 选择复制输出目录；取消返回 null。 */
 async function renamePickOutputDir(payload, win) {
-  const defaultPath = payload && typeof payload.defaultPath === 'string' && payload.defaultPath.trim() ? payload.defaultPath.trim() : undefined;
-  const res = await showRenameOpenDialog(win, { title: '选择复制到的输出目录', properties: ['openDirectory'], defaultPath: defaultPath });
+  const defaultPath =
+    payload && typeof payload.defaultPath === 'string' && payload.defaultPath.trim()
+      ? payload.defaultPath.trim()
+      : undefined;
+  const res = await showRenameOpenDialog(win, {
+    title: '选择复制到的输出目录',
+    properties: ['openDirectory'],
+    defaultPath: defaultPath,
+  });
   if (!res || res.canceled || !Array.isArray(res.filePaths) || !res.filePaths[0]) return null;
   return path.resolve(res.filePaths[0]);
 }
@@ -522,7 +704,9 @@ async function renamePickOutputDir(payload, win) {
 function renameTargetLabel(mode, outputDir, keepStructure) {
   if (mode === 'rename') return '各源文件所在目录（就地重命名）';
   if (!outputDir) return '源文件所在目录（同目录副本）';
-  return keepStructure ? '复制到：' + outputDir + '（保留相对目录结构）' : '复制到：' + outputDir + '（平铺，不保留目录）';
+  return keepStructure
+    ? '复制到：' + outputDir + '（保留相对目录结构）'
+    : '复制到：' + outputDir + '（平铺，不保留目录）';
 }
 
 /** 纯预览：计算新名、目标路径并做冲突检测（exists 检查在此刻进行）；不写任何文件。 */
@@ -535,7 +719,11 @@ function planRename(payload) {
 
   let outputDir = '';
   if (mode === 'copy' && typeof input.outputDir === 'string' && input.outputDir.trim()) {
-    try { outputDir = path.resolve(input.outputDir.trim()); } catch { outputDir = ''; }
+    try {
+      outputDir = path.resolve(input.outputDir.trim());
+    } catch {
+      outputDir = '';
+    }
     if (outputDir && fs.existsSync(outputDir) && !fs.statSync(outputDir).isDirectory()) {
       throw new Error('“复制到目录”不是文件夹：' + outputDir + '，请重新选择输出目录');
     }
@@ -555,7 +743,8 @@ function planRename(payload) {
     const source = entry.path;
     const sourceName = path.basename(source);
     let sourceRel = path.relative(entry.root, source);
-    if (!sourceRel || sourceRel === '..' || sourceRel.indexOf('..' + path.sep) === 0 || path.isAbsolute(sourceRel)) sourceRel = sourceName;
+    if (!sourceRel || sourceRel === '..' || sourceRel.indexOf('..' + path.sep) === 0 || path.isAbsolute(sourceRel))
+      sourceRel = sourceName;
     const applied = renameRules.applyRenameRules(sourceName, rules, index);
     const newName = applied.newName;
     let target;
@@ -572,13 +761,33 @@ function planRename(payload) {
       target = path.join(path.dirname(source), newName);
       rel = newName;
     }
-    return { entry: entry, index: index, source: source, sourceName: sourceName, sourceRoot: entry.root, sourceRel: sourceRel, newName: newName, target: target, rel: rel, ruleError: applied.error || '' };
+    return {
+      entry: entry,
+      index: index,
+      source: source,
+      sourceName: sourceName,
+      sourceRoot: entry.root,
+      sourceRel: sourceRel,
+      newName: newName,
+      target: target,
+      rel: rel,
+      ruleError: applied.error || '',
+    };
   });
 
   // 2) 纯函数冲突检测（无效名 / 批内重名 / 同源 / 未变化 / 目标已存在）
   const pure = renameRules.detectTargetConflicts(
     rows.map((r) => ({ source: r.source, target: r.target, newName: r.newName })),
-    { mode: mode, exists: (target) => { try { return fs.existsSync(target); } catch { return false; } } }
+    {
+      mode: mode,
+      exists: (target) => {
+        try {
+          return fs.existsSync(target);
+        } catch {
+          return false;
+        }
+      },
+    },
   );
 
   // 3) 合并规则错误、源缺失和纯函数冲突
@@ -589,14 +798,25 @@ function planRename(payload) {
       if (!st.isFile()) conflicts.push({ code: 'source', message: '源路径不是文件' });
     } catch (err) {
       const code = err && err.code ? err.code : '';
-      conflicts.push({ code: 'source', message: code === 'ENOENT' ? '源文件不存在（可能已被移动或删除）' : '无法读取源文件' + (code ? '（' + code + '）' : '') });
+      conflicts.push({
+        code: 'source',
+        message:
+          code === 'ENOENT'
+            ? '源文件不存在（可能已被移动或删除）'
+            : '无法读取源文件' + (code ? '（' + code + '）' : ''),
+      });
     }
     if (row.ruleError) conflicts.push({ code: 'rule', message: row.ruleError });
     for (const c of pure[i] || []) conflicts.push(c);
     return {
       id: 'r' + row.index,
-      source: row.source, sourceName: row.sourceName, sourceRoot: row.sourceRoot, sourceRel: row.sourceRel,
-      newName: row.newName, target: row.target, rel: row.rel,
+      source: row.source,
+      sourceName: row.sourceName,
+      sourceRoot: row.sourceRoot,
+      sourceRel: row.sourceRel,
+      newName: row.newName,
+      target: row.target,
+      rel: row.rel,
       conflicts: conflicts,
       willSkip: skipConflicts && conflicts.length > 0,
       ruleError: row.ruleError,
@@ -607,7 +827,7 @@ function planRename(payload) {
   const total = items.length;
   const conflictItems = items.filter((it) => it.conflicts.length > 0).length;
   const skipped = skipConflicts ? conflictItems : 0;
-  const willRun = skipConflicts ? total - conflictItems : (conflictItems === 0 ? total : 0);
+  const willRun = skipConflicts ? total - conflictItems : conflictItems === 0 ? total : 0;
   const summary = {
     total: total,
     ok: total - conflictItems,
@@ -628,20 +848,36 @@ function planRename(payload) {
     skipConflicts: skipConflicts,
     targetLabel: renameTargetLabel(mode, outputDir, keepStructure),
   };
-  return { items: items, summary: summary, mode: mode, outputDir: outputDir, keepStructure: keepStructure, skipConflicts: skipConflicts };
+  return {
+    items: items,
+    summary: summary,
+    mode: mode,
+    outputDir: outputDir,
+    keepStructure: keepStructure,
+    skipConflicts: skipConflicts,
+  };
 }
 
 function renameErrorMessage(err, mode) {
   if (err && typeof err === 'object' && err.code) {
     switch (err.code) {
-      case 'EXDEV': return '跨磁盘/分区无法直接重命名（EXDEV）：请改用「复制为新文件」到目标磁盘，或先在资源管理器中移动；不会自动复制或删除源文件';
-      case 'EEXIST': return '目标文件已存在，未覆盖';
-      case 'ENOENT': return '源文件或目标目录不存在';
-      case 'EACCES': case 'EPERM': return '没有权限或文件被占用（' + err.code + '）';
-      case 'ENOSPC': return '磁盘空间不足（ENOSPC）';
-      case 'EBUSY': return '文件正被其他程序占用（EBUSY）';
-      case 'EROFS': return '目标磁盘为只读（EROFS）';
-      default: return (err.code ? err.code + '：' : '') + String(err && err.message ? err.message : err);
+      case 'EXDEV':
+        return '跨磁盘/分区无法直接重命名（EXDEV）：请改用「复制为新文件」到目标磁盘，或先在资源管理器中移动；不会自动复制或删除源文件';
+      case 'EEXIST':
+        return '目标文件已存在，未覆盖';
+      case 'ENOENT':
+        return '源文件或目标目录不存在';
+      case 'EACCES':
+      case 'EPERM':
+        return '没有权限或文件被占用（' + err.code + '）';
+      case 'ENOSPC':
+        return '磁盘空间不足（ENOSPC）';
+      case 'EBUSY':
+        return '文件正被其他程序占用（EBUSY）';
+      case 'EROFS':
+        return '目标磁盘为只读（EROFS）';
+      default:
+        return (err.code ? err.code + '：' : '') + String(err && err.message ? err.message : err);
     }
   }
   return String(err && err.message ? err.message : err);
@@ -658,7 +894,8 @@ function copyRenameItem(item) {
   try {
     fs.mkdirSync(path.dirname(target), { recursive: true });
   } catch (err) {
-    if (err && (err.code === 'EEXIST' || err.code === 'ENOTDIR')) throw new Error('无法创建目标文件夹：路径上存在同名文件（' + err.code + '）');
+    if (err && (err.code === 'EEXIST' || err.code === 'ENOTDIR'))
+      throw new Error('无法创建目标文件夹：路径上存在同名文件（' + err.code + '）');
     throw err;
   }
   try {
@@ -708,10 +945,22 @@ function executeRename(payload) {
   let failed = 0;
   let skipped = 0;
   for (const item of items) {
-    const base = { id: item.id, source: item.source, sourceName: item.sourceName, newName: item.newName, target: item.target, rel: item.rel };
+    const base = {
+      id: item.id,
+      source: item.source,
+      sourceName: item.sourceName,
+      newName: item.newName,
+      target: item.target,
+      rel: item.rel,
+    };
     if (item.willSkip) {
       skipped += 1;
-      out.push(Object.assign({}, base, { status: 'skipped', message: '跳过冲突：' + item.conflicts.map((c) => c.message).join('；') }));
+      out.push(
+        Object.assign({}, base, {
+          status: 'skipped',
+          message: '跳过冲突：' + item.conflicts.map((c) => c.message).join('；'),
+        }),
+      );
       continue;
     }
     try {
@@ -726,7 +975,8 @@ function executeRename(payload) {
   }
 
   let message;
-  if (failed > 0) message = '完成，但有 ' + failed + ' 项失败：成功 ' + succeeded + '、失败 ' + failed + '、跳过 ' + skipped;
+  if (failed > 0)
+    message = '完成，但有 ' + failed + ' 项失败：成功 ' + succeeded + '、失败 ' + failed + '、跳过 ' + skipped;
   else if (succeeded === 0 && skipped > 0) message = '全部 ' + skipped + ' 项存在冲突，已按设置跳过，未改动文件';
   else message = (mode === 'rename' ? '重命名' : '复制') + '完成：成功 ' + succeeded + '、失败 0、跳过 ' + skipped;
 
@@ -738,7 +988,13 @@ function executeRename(payload) {
       if (firstOk) openDir = path.dirname(firstOk.target);
     }
   }
-  logger.info('rename.finish', { mode: mode, total: summary.total, succeeded: succeeded, failed: failed, skipped: skipped });
+  logger.info('rename.finish', {
+    mode: mode,
+    total: summary.total,
+    succeeded: succeeded,
+    failed: failed,
+    skipped: skipped,
+  });
   return {
     ok: failed === 0,
     total: summary.total,
@@ -753,5 +1009,14 @@ function executeRename(payload) {
   };
 }
 
-module.exports = { startTranscode, startImageConvert, cancelTranscode, planTranscode, renamePickFiles, renamePickFolder, renamePickOutputDir, planRename, executeRename };
-
+module.exports = {
+  startTranscode,
+  startImageConvert,
+  cancelTranscode,
+  planTranscode,
+  renamePickFiles,
+  renamePickFolder,
+  renamePickOutputDir,
+  planRename,
+  executeRename,
+};

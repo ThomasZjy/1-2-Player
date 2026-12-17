@@ -51,7 +51,10 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
     ctx.clearRect(0, 0, size.width, size.height);
     if (!active || draft.length === 0) return;
     const { scale, dx, dy } = geometry();
-    const points = draft.map((point) => ({ x: dx + point.x * project.width * scale, y: dy + point.y * project.height * scale }));
+    const points = draft.map((point) => ({
+      x: dx + point.x * project.width * scale,
+      y: dy + point.y * project.height * scale,
+    }));
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = Math.max(1, width * scale);
@@ -143,7 +146,10 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
       onPointerMove={onPointerMove}
       onPointerUp={finish}
       onPointerCancel={finish}
-      onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
+      onDoubleClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />
       {active && <span className="paint-tip">画笔 · 拖动画出 · Ctrl+Z 撤销 · 持续 {duration} 帧</span>}

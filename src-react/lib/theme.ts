@@ -28,7 +28,11 @@ export function applyTheme(theme: string | null | undefined): ThemeName {
     root.dataset.theme = next;
     delete root.dataset.tone;
   }
-  try { window.localStorage.setItem('p12.appliedTheme', next); } catch { /* 隐私模式忽略 */ }
+  try {
+    window.localStorage.setItem('p12.appliedTheme', next);
+  } catch {
+    /* 隐私模式忽略 */
+  }
   return next;
 }
 

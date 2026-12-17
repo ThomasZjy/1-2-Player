@@ -3,7 +3,11 @@ const assert = require('node:assert');
 const { build, timecode, escapeCell } = require('../shared/markerCsv');
 
 let passed = 0;
-function test(name, fn) { fn(); passed += 1; console.log('ok -', name); }
+function test(name, fn) {
+  fn();
+  passed += 1;
+  console.log('ok -', name);
+}
 
 test('timecode 24fps', () => {
   assert.strictEqual(timecode(0, 24), '00:00:00:00');
@@ -20,10 +24,13 @@ test('escape comma quote newline', () => {
 });
 
 test('build sorted rows with BOM and header', () => {
-  const csv = build([
-    { frame: 48, note: '第二条' },
-    { frame: 0, note: 'comma, quote "q"' },
-  ], 24);
+  const csv = build(
+    [
+      { frame: 48, note: '第二条' },
+      { frame: 0, note: 'comma, quote "q"' },
+    ],
+    24,
+  );
   assert.ok(csv.startsWith('\ufeff序号,帧,时间码,备注\r\n'));
   const lines = csv.trim().split('\r\n');
   assert.strictEqual(lines.length, 3);

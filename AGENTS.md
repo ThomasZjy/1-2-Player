@@ -42,7 +42,7 @@
 ## 多 agent 协作约定
 
 - 接手任务前先读 `docs/状态快照.md`、`docs/产品改造台账.md`、评估文档与 ADR，不要重读历史会话。
-- 提交前必须：`pnpm typecheck` 0 错 + `pnpm test` 通过（或与 CI 等价的命令并记录）；改动涉及界面时补截图到 `demo/tools/out/`（被 gitignore）；CI 为最终门禁（lint+typecheck+unit+build+E2E smoke 落地后按 CI）。
+- 提交前必须：`pnpm verify` 全部通过（Biome lint + format:check + typecheck 0 错 + 13 个 Node 单测 + c8 纯模块覆盖率门槛 + Vite build；或与 CI 等价的命令并记录），改动界面/核心流程再跑 `pnpm e2e:smoke`（动态端口）；合并/发版前本地跑 `pnpm e2e:full`（16 个 Electron harness；CI 只跑 smoke，不把慢 E2E 全塞 PR；以 CI 实际结果为准）；涉及界面时补截图到 `demo/tools/out/`（被 gitignore）。工具链/覆盖率基线见 ADR-0003；`main/main.js` 因 CommonJS 顶层 return 暂不在 Biome 范围。
 - 热点文件同一时间只允许一个 agent 改：`src-react/App.tsx`、`src-react/lib/compositor.ts`、`main/main.js`、`main/p1.js`。并行开发用 `git worktree add ../pt-<任务名>`，写前声明 write scope；共享文件（`package.json` 测试清单等）改由独立文件/合并窗口处理；合并前由集成者复跑回归。
 - 不要提交 `release/` 下的产物、`dist/`、`node_modules/`、`demo/tools/out/`；发版只由一人执行 `pack-1-2-Player.ps1`（或后续自动化发布脚本）。
 - 提交信息格式：`fix(模块): 一句话` / `feat(模块): 一句话` / `docs: 一句话`；完成后按文档真相表更新台账/CHANGELOG/需求/手册等对应项（不再机械要求六份全改）。

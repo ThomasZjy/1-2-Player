@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "description": "E2E harness 统一端口登记（P1）。所有 t*-verify 支持 PT_E2E_PORT 动态覆盖；默认端口仅作单独运行回退。运行时使用临时 userData，禁止在共享端口并行。",
+  "envOverride": "PT_E2E_PORT",
+  "harnesses": [
+    {
+      "name": "t6-verify",
+      "file": "demo/tools/t6-verify.mjs",
+      "defaultPort": 9383,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t6b-verify",
+      "file": "demo/tools/t6b-verify.mjs",
+      "defaultPort": 9386,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t6c-verify",
+      "file": "demo/tools/t6c-verify.mjs",
+      "defaultPort": 9387,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t7-verify",
+      "file": "demo/tools/t7-verify.mjs",
+      "defaultPort": 9388,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t8-verify",
+      "file": "demo/tools/t8-verify.mjs",
+      "defaultPort": 9389,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t9-verify",
+      "file": "demo/tools/t9-verify.mjs",
+      "defaultPort": 9392,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t10-verify",
+      "file": "demo/tools/t10-verify.mjs",
+      "defaultPort": 9420,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t11-verify",
+      "file": "demo/tools/t11-verify.mjs",
+      "defaultPort": 9430,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t12-verify",
+      "file": "demo/tools/t12-verify.mjs",
+      "defaultPort": 9440,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t13-verify",
+      "file": "demo/tools/t13-verify.mjs",
+      "defaultPort": 9450,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t14-verify",
+      "file": "demo/tools/t14-verify.mjs",
+      "defaultPort": 9460,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t15-verify",
+      "file": "demo/tools/t15-verify.mjs",
+      "defaultPort": 9431,
+      "suites": [
+        "smoke",
+        "full"
+      ]
+    },
+    {
+      "name": "t16-verify",
+      "file": "demo/tools/t16-verify.mjs",
+      "defaultPort": 9470,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t17-verify",
+      "file": "demo/tools/t17-verify.mjs",
+      "defaultPort": 9471,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t18-verify",
+      "file": "demo/tools/t18-verify.mjs",
+      "defaultPort": 9480,
+      "suites": [
+        "full"
+      ]
+    },
+    {
+      "name": "t19-verify",
+      "file": "demo/tools/t19-verify.mjs",
+      "defaultPort": 9490,
+      "suites": [
+        "full"
+      ]
+    }
+  ]
+}

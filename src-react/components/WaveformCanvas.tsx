@@ -13,7 +13,15 @@ interface Props {
   className?: string;
 }
 
-export default function WaveformCanvas({ path, width, height, start, end, color = 'rgba(240, 194, 125, 0.62)', className }: Props) {
+export default function WaveformCanvas({
+  path,
+  width,
+  height,
+  start,
+  end,
+  color = 'rgba(240, 194, 125, 0.62)',
+  className,
+}: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {

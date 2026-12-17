@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..').replace(/\\/g, '/');
-const PORT = 9387, EXE = path.join(ROOT, 'runtime/playbacktool.exe');
+const PORT = Number(process.env.PT_E2E_PORT || 9387), EXE = path.join(ROOT, 'runtime/playbacktool.exe');
 const OUT = process.env.T6C_OUT || path.join(ROOT, 'demo/tools/out');
 fs.mkdirSync(OUT, { recursive: true });
 const LOGFILE = path.join(OUT, 't6c-progress.log'); fs.writeFileSync(LOGFILE, '');

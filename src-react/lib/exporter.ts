@@ -3,7 +3,14 @@ import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
 import { Compositor, type PngExportOptions } from './compositor';
 import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
 import { SequentialFrameProvider } from './seqProvider';
-import { buildReviewPlan, compositeProjectForSegment, segmentAtSequenceFrame, soloProjectForSegment, transitionProjectForSegments, type ReviewPlan } from './reviewSequence';
+import {
+  buildReviewPlan,
+  compositeProjectForSegment,
+  segmentAtSequenceFrame,
+  soloProjectForSegment,
+  transitionProjectForSegments,
+  type ReviewPlan,
+} from './reviewSequence';
 import { normalizeSequenceNaming, safeSequenceBase } from '../../shared/sequenceNaming.js';
 
 interface ExportOptions {
@@ -74,7 +81,8 @@ function projectSummary(project: Project, startFrame: number, endFrame: number):
   }
 }
 
-function safeFileBase(name: string): string {  const base = String(name || 'frame').replace(/\.[^.]+$/, '');
+function safeFileBase(name: string): string {
+  const base = String(name || 'frame').replace(/\.[^.]+$/, '');
   const cleaned = base.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
   return cleaned.slice(0, 80) || 'frame';
 }
@@ -92,9 +100,8 @@ export function pngFrameNames(project: Project, startFrame: number, endFrame: nu
       const source = project.sources.find((item) => item.id === clip.sourceId);
       if (!isImageSource(source)) continue;
       const imageFrame = imageFrameAt(source, clip, frame);
-      const asset = imageFrame && imageFrame.assetId
-        ? source.assets.find((item) => item.id === imageFrame.assetId)
-        : null;
+      const asset =
+        imageFrame && imageFrame.assetId ? source.assets.find((item) => item.id === imageFrame.assetId) : null;
       if (asset) {
         candidate = safeFileBase(asset.name);
         break;
@@ -117,7 +124,9 @@ function visualClipBase(project: Project, frame: number): string | null {
       const source = project.sources.find((item) => item.id === clip.sourceId);
       if (!isImageSource(source)) continue;
       // 序列素材的 name 是“目录 / 前缀”，逐帧文件名带尾号；base 用素材名并去掉尾号，避免把首帧号写进 base。
-      return safeSequenceBase(source.name, { stripFrameSuffix: source.assets.length <= 1 && !source.name.includes(' / ') });
+      return safeSequenceBase(source.name, {
+        stripFrameSuffix: source.assets.length <= 1 && !source.name.includes(' / '),
+      });
     }
     if (clip.type === 'video' || clip.type === 'fbx') {
       const source = project.sources.find((item) => item.id === clip.sourceId);
@@ -188,7 +197,13 @@ export interface ExportResult {
   encoder?: string;
 }
 
-function buildAudioPlan(project: Project, startFrame: number, endFrame: number, masterVolume = 100, muted = false): AudioExportItem[] {
+function buildAudioPlan(
+  project: Project,
+  startFrame: number,
+  endFrame: number,
+  masterVolume = 100,
+  muted = false,
+): AudioExportItem[] {
   const fps = Math.max(1, project.fpsValue);
   const plan: AudioExportItem[] = [];
   if (muted) return plan;
@@ -217,7 +232,15 @@ function buildAudioPlan(project: Project, startFrame: number, endFrame: number, 
           if (overlapEnd <= overlapStart) continue;
           const localStart = clip.inFrame + (overlapStart - clip.start);
           const localEnd = clip.inFrame + (overlapEnd - clip.start);
-          addTracks(sequence.tracks, localStart, localEnd, offsetFrames + overlapStart - clip.inFrame, trackGain, trackSilenced, sequence.montage);
+          addTracks(
+            sequence.tracks,
+            localStart,
+            localEnd,
+            offsetFrames + overlapStart - clip.inFrame,
+            trackGain,
+            trackSilenced,
+            sequence.montage,
+          );
           continue;
         }
         if (clip.type !== 'audio' && clip.type !== 'video') continue;
@@ -263,7 +286,6 @@ function buildAudioPlan(project: Project, startFrame: number, endFrame: number, 
   return plan;
 }
 
-
 function sourceAlignment(project: Project, clip: { sourceId: string }): string {
   const source = project.sources.find((item) => item.id === clip.sourceId);
   return source && 'alignment' in source ? source.alignment : 'automatic';
@@ -288,9 +310,14 @@ function directVideoPlan(project: Project, startFrame: number, endFrame: number,
   if (clip.start > startFrame || clip.start + clip.duration < endFrame) return null;
   if (clip.transitionIn || clip.fadeIn || clip.fadeOut) return null;
   if (clip.keyframes && clip.keyframes.length) return null;
-  if (clip.opacity !== 1 || (clip.crop && (clip.crop.left || clip.crop.top || clip.crop.right || clip.crop.bottom))) return null;
+  if (clip.opacity !== 1 || (clip.crop && (clip.crop.left || clip.crop.top || clip.crop.right || clip.crop.bottom)))
+    return null;
   const transform = clip.transform;
-  if (transform && (transform.scale !== 1 || transform.x || transform.y || transform.rotation || transform.flipX || transform.flipY)) return null;
+  if (
+    transform &&
+    (transform.scale !== 1 || transform.x || transform.y || transform.rotation || transform.flipX || transform.flipY)
+  )
+    return null;
   // 超级键必须逐帧色键合成，不能走 FFmpeg 单视频直通（否则会丢抠像）。
   if (clip.chromaKey && clip.chromaKey.enabled) return null;
   if (clip.reverse || clip.freezeFrame) return null;
@@ -369,7 +396,8 @@ async function exportWithWebCodecs(
       },
     });
     await encoder.start();
-    const sequential = options.sequential !== false ? new SequentialFrameProvider(project, startFrame, startFrame + total) : null;
+    const sequential =
+      options.sequential !== false ? new SequentialFrameProvider(project, startFrame, startFrame + total) : null;
     if (sequential) compositor.exportFrameProvider = (clip, frame) => sequential.frameAt(clip, frame);
     for (let i = 0; i < total; i++) {
       if (signal.cancelled) throw new Error('已取消导出');
@@ -391,7 +419,12 @@ async function exportWithWebCodecs(
     const stats = await encoder.finish();
     onProgress(total, total, '正在封装并混音…');
     const raw = await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses });
-    const result = raw as { outputPath: string; frames: number; validation?: ExportValidation; elapsedSeconds?: number };
+    const result = raw as {
+      outputPath: string;
+      frames: number;
+      validation?: ExportValidation;
+      elapsedSeconds?: number;
+    };
     return {
       outputPath: result.outputPath,
       frames: result.frames,
@@ -414,11 +447,12 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
   const sequenceFormat = format === 'png' || format === 'exr' || format === 'tiff';
   const naming = normalizeSequenceNaming(options.pngNaming);
   const sequenceLayout = options.sequenceLayout === 'subfolder' ? 'subfolder' : 'direct';
-  const names = sequenceFormat && naming === 'original'
-    ? pngFrameNames(project, startFrame, endFrame)
-    : undefined;
+  const names = sequenceFormat && naming === 'original' ? pngFrameNames(project, startFrame, endFrame) : undefined;
   const base = sequenceFormat ? sequenceExportBase(project, startFrame) : undefined;
-  const audioPlan = sequenceFormat || options.includeAudio === false ? [] : buildAudioPlan(project, startFrame, endFrame, options.masterVolume ?? 100, options.muted ?? false);
+  const audioPlan =
+    sequenceFormat || options.includeAudio === false
+      ? []
+      : buildAudioPlan(project, startFrame, endFrame, options.masterVolume ?? 100, options.muted ?? false);
   const streaming = format === 'mov';
   const direct = streaming ? directVideoPlan(project, startFrame, endFrame, options) : null;
   if (direct) {
@@ -481,8 +515,19 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
       onProgress(i, total, `正在渲染 ${i + 1} / ${total} 帧`);
       const frameOptions: PngExportOptions = streaming
         ? { format: 'jpeg', quality: 0.92 }
-        : { alpha: options.pngAlpha, depth: (format === 'exr' || format === 'tiff') ? 16 : options.pngDepth, colorSpace: options.pngColorSpace };
-      const blob = await compositor.exportedFrame(project, frame, i + 1, burnInText(project, frame, options.burnIn), frameOptions, options.includeAnnotations !== false);
+        : {
+            alpha: options.pngAlpha,
+            depth: format === 'exr' || format === 'tiff' ? 16 : options.pngDepth,
+            colorSpace: options.pngColorSpace,
+          };
+      const blob = await compositor.exportedFrame(
+        project,
+        frame,
+        i + 1,
+        burnInText(project, frame, options.burnIn),
+        frameOptions,
+        options.includeAnnotations !== false,
+      );
       const buffer = await blob.arrayBuffer();
       if (streaming) await window.api!.p1.writeStreamFrame(jobId, i + 1, buffer);
       else await window.api!.p1.writeFrame(jobId, i + 1, buffer);
@@ -565,9 +610,10 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
   const sequenceLayout = options.sequenceLayout === 'subfolder' ? 'subfolder' : 'direct';
   // 审片序列的 base 取首段起点最上层画面素材名；多画面合成段回退工程名。
   const base = sequenceFormat ? reviewSequenceExportBase(project, plan) : undefined;
-  const audioPlan = sequenceFormat || options.includeAudio === false
-    ? []
-    : reviewAudioPlan(project, plan, options.masterVolume ?? 100, options.muted ?? false);
+  const audioPlan =
+    sequenceFormat || options.includeAudio === false
+      ? []
+      : reviewAudioPlan(project, plan, options.masterVolume ?? 100, options.muted ?? false);
   const streaming = format === 'mov';
   const begin = streaming
     ? await window.api!.p1.beginStreamExport({
@@ -625,7 +671,11 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
       }
       const frameOptions: PngExportOptions = streaming
         ? { format: 'jpeg', quality: 0.92 }
-        : { alpha: options.pngAlpha, depth: (format === 'exr' || format === 'tiff') ? 16 : options.pngDepth, colorSpace: options.pngColorSpace };
+        : {
+            alpha: options.pngAlpha,
+            depth: format === 'exr' || format === 'tiff' ? 16 : options.pngDepth,
+            colorSpace: options.pngColorSpace,
+          };
       const blob = await compositor.exportedFrame(
         renderProject,
         renderFrame,

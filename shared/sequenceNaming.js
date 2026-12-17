@@ -5,8 +5,13 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var MEDIA_EXT = /\.(png|jpe?g|tiff?|exr|dpx|tga|bmp|webp|gif|psd|mp4|mov|m4v|webm|mkv|avi|wav|mp3|aac|flac|fbx|obj|abc)$/i;
-  var FORMATS = { png: { ext: 'png', label: 'PNG' }, exr: { ext: 'exr', label: 'EXR' }, tiff: { ext: 'tif', label: 'TIFF' } };
+  var MEDIA_EXT =
+    /\.(png|jpe?g|tiff?|exr|dpx|tga|bmp|webp|gif|psd|mp4|mov|m4v|webm|mkv|avi|wav|mp3|aac|flac|fbx|obj|abc)$/i;
+  var FORMATS = {
+    png: { ext: 'png', label: 'PNG' },
+    exr: { ext: 'exr', label: 'EXR' },
+    tiff: { ext: 'tif', label: 'TIFF' },
+  };
 
   function pad(value, width) {
     var text = String(value);
@@ -25,7 +30,11 @@
   function safeSequenceBase(name, options) {
     var opts = options || {};
     var value = String(name == null ? '' : name);
-    try { value = value.normalize('NFC'); } catch (err) { /* 老运行时没有 normalize 时保持原样 */ }
+    try {
+      value = value.normalize('NFC');
+    } catch (err) {
+      /* 老运行时没有 normalize 时保持原样 */
+    }
     value = value.trim().replace(MEDIA_EXT, '');
     if (opts.stripFrameSuffix) value = value.replace(/[._\-\s]\d{3,}$/, '');
     value = value.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^[_.]+|[_.]+$/g, '');
@@ -34,10 +43,14 @@
     return value || opts.fallback || 'frame';
   }
 
-  function formatInfo(format) { return FORMATS[format] || FORMATS.png; }
+  function formatInfo(format) {
+    return FORMATS[format] || FORMATS.png;
+  }
 
   /** 目标字母数；格式不合法时回退 png。 */
-  function sequenceExtension(format) { return formatInfo(format).ext; }
+  function sequenceExtension(format) {
+    return formatInfo(format).ext;
+  }
 
   /**
    * 生成序列帧文件名列表（不含目录）。
@@ -81,7 +94,12 @@
   function sequenceFolderName(options) {
     var opts = options || {};
     var label = formatInfo(opts.format).label;
-    var project = String(opts.projectName == null ? '' : opts.projectName).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^[_.]+|[_.]+$/g, '').slice(0, 80) || 'sequence';
+    var project =
+      String(opts.projectName == null ? '' : opts.projectName)
+        .trim()
+        .replace(/[\\/:*?"<>|\s]+/g, '_')
+        .replace(/^[_.]+|[_.]+$/g, '')
+        .slice(0, 80) || 'sequence';
     var stamp = String(opts.stamp == null ? '' : opts.stamp).replace(/[^0-9A-Za-z_-]/g, '') || '0';
     return label + '_' + project + '_' + stamp;
   }

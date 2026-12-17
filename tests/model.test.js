@@ -35,12 +35,7 @@ test('纯数字命名', () => {
 });
 
 test('缺帧与重复帧号', () => {
-  const files = [
-    file('1', 'A0001.png'),
-    file('2', 'A0002.png'),
-    file('3', 'A0004.png'),
-    file('4', 'A0002.jpg'),
-  ];
+  const files = [file('1', 'A0001.png'), file('2', 'A0002.png'), file('3', 'A0004.png'), file('4', 'A0002.jpg')];
   const result = M.analyzeFiles(files, M.NAMING_RULES[0]);
   assert.equal(result.groups.length, 1);
   const g = result.groups[0];
@@ -51,11 +46,7 @@ test('缺帧与重复帧号', () => {
 });
 
 test('多图层分组', () => {
-  const files = [
-    file('1', 'A0001.png'),
-    file('2', 'B0001.tga'),
-    file('3', 'A0002.png'),
-  ];
+  const files = [file('1', 'A0001.png'), file('2', 'B0001.tga'), file('3', 'A0002.png')];
   const result = M.analyzeFiles(files, M.NAMING_RULES[0]);
   assert.equal(result.groups.length, 2);
   assert.equal(result.groups[0].prefix, 'A');

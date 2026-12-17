@@ -46,12 +46,21 @@ class SequentialFrameSource {
 
   _args() {
     const args = [
-      '-hide_banner', '-loglevel', 'error',
-      '-ss', String(this.startSec),
-      '-t', String(this.count / this.fps + 1),
-      '-i', this.source,
-      '-frames:v', String(this.count),
-      '-f', 'mjpeg', '-q:v', String(this.quality),
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-ss',
+      String(this.startSec),
+      '-t',
+      String(this.count / this.fps + 1),
+      '-i',
+      this.source,
+      '-frames:v',
+      String(this.count),
+      '-f',
+      'mjpeg',
+      '-q:v',
+      String(this.quality),
     ];
     if (this.width && this.height) args.push('-s', `${this.width}x${this.height}`);
     args.push('-');
@@ -83,8 +92,14 @@ class SequentialFrameSource {
   _applyBackpressure() {
     if (!this.child) return;
     const full = this.frames.length >= this.readAhead;
-    if (full && this.resumed) { this.child.stdout.pause(); this.resumed = false; }
-    if (!full && !this.resumed) { this.child.stdout.resume(); this.resumed = true; }
+    if (full && this.resumed) {
+      this.child.stdout.pause();
+      this.resumed = false;
+    }
+    if (!full && !this.resumed) {
+      this.child.stdout.resume();
+      this.resumed = true;
+    }
   }
 
   _wake() {
@@ -112,7 +127,11 @@ class SequentialFrameSource {
     this.closed = true;
     this.frames.length = 0;
     if (this.child && !this.child.killed) {
-      try { this.child.kill(); } catch { /* ignore */ }
+      try {
+        this.child.kill();
+      } catch {
+        /* ignore */
+      }
     }
     this._wake();
   }

@@ -3,7 +3,12 @@ import { useEditorStore } from '../store/editorStore';
 import { canEditTimeline } from './modePermissions';
 
 function findClip(clipId: string): Clip | null {
-  return useEditorStore.getState().project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId) || null;
+  return (
+    useEditorStore
+      .getState()
+      .project.tracks.flatMap((track) => track.clips)
+      .find((clip) => clip.id === clipId) || null
+  );
 }
 
 export async function separateClipAudio(clipId: string): Promise<string> {
@@ -14,12 +19,12 @@ export async function separateClipAudio(clipId: string): Promise<string> {
   const source = state.project.sources.find((item) => item.id === clip.sourceId);
   if (!source || source.type !== 'video') throw new Error('视频素材不存在');
   if (source.audioDetached) return '该视频已经分离过音频';
-  const result = await window.api!.p1.separateAudio({
+  const result = (await window.api!.p1.separateAudio({
     sourceId: source.id,
     path: source.path,
     duration: source.duration,
     fps: state.project.fpsValue,
-  }) as {
+  })) as {
     ok: boolean;
     source?: AudioSource;
     error?: { message: string; stderr?: string };
@@ -48,15 +53,15 @@ export async function replaceClipMedia(clipId: string): Promise<string> {
   if (clip.type === 'video') {
     const file = await window.api?.p1.pickVideo();
     if (!file) return '';
-    imported = await window.api!.p1.importVideo(file) as Source;
+    imported = (await window.api!.p1.importVideo(file)) as Source;
   } else if (clip.type === 'audio') {
     const file = await window.api?.p1.pickAudio();
     if (!file) return '';
-    imported = await window.api!.p1.importAudio({ path: file, fps: state.project.fpsValue }) as Source;
+    imported = (await window.api!.p1.importAudio({ path: file, fps: state.project.fpsValue })) as Source;
   } else {
     const file = await window.api?.p1.pickSingleImage();
     if (!file) return '';
-    imported = await window.api!.p1.importSingleImage(file) as Source;
+    imported = (await window.api!.p1.importSingleImage(file)) as Source;
   }
   if (!imported) return '';
   state.addSource(imported);
@@ -67,7 +72,7 @@ export async function replaceClipMedia(clipId: string): Promise<string> {
 export async function importAudioFromPath(filePath: string): Promise<AudioSource> {
   const state = useEditorStore.getState();
   if (!canEditTimeline(state.editorMode)) throw new Error('审片模式不改时间线；请切到「剪辑」后再导入音频');
-  const audio = await window.api!.p1.importAudio({ path: filePath, fps: state.project.fpsValue }) as AudioSource;
+  const audio = (await window.api!.p1.importAudio({ path: filePath, fps: state.project.fpsValue })) as AudioSource;
   state.addSource(audio);
   state.addClip(audio.id);
   return audio;
@@ -76,7 +81,7 @@ export async function importAudioFromPath(filePath: string): Promise<AudioSource
 /** T13：只读取音频素材，不直接入轨（由导入摆放面板决定落位或仅入库）。 */
 export async function loadAudioFromPath(filePath: string): Promise<AudioSource> {
   const state = useEditorStore.getState();
-  return await window.api!.p1.importAudio({ path: filePath, fps: state.project.fpsValue }) as AudioSource;
+  return (await window.api!.p1.importAudio({ path: filePath, fps: state.project.fpsValue })) as AudioSource;
 }
 
 export async function pickAndImportAudio(): Promise<AudioSource | null> {

@@ -104,7 +104,23 @@ export interface ClipTransform {
   flipY?: boolean;
 }
 
-export type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
+export type BlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity';
 
 /** 超级键（色键抠像）参数；独立于效果预设，随工程保存并可撤销。 */
 export interface ChromaKeySettings {
@@ -135,9 +151,19 @@ export type EditorMode = 'review' | 'edit' | 'effects';
 
 /** 时间线刻度/标注提示的显示方式：纯帧数 / SMPTE 时间码 / 秒+帧（律表式，如 1s+12f）。 */
 export type TimeDisplay = 'frames' | 'timecode' | 'secondsFrames';
-export type EffectPreset = 'none' | 'fadeIn' | 'fadeOut' | 'fadeInOut' | 'popIn' | 'pushIn' | 'slideUp' | 'darken' | 'blur' | 'grayscale' | 'sepia';
+export type EffectPreset =
+  | 'none'
+  | 'fadeIn'
+  | 'fadeOut'
+  | 'fadeInOut'
+  | 'popIn'
+  | 'pushIn'
+  | 'slideUp'
+  | 'darken'
+  | 'blur'
+  | 'grayscale'
+  | 'sepia';
 export type KeyframeProperty = 'opacity' | 'scale' | 'x' | 'y' | 'rotation';
-
 
 export interface CropWindowSource {
   id: string;
@@ -274,7 +300,10 @@ export interface Track {
 }
 
 /** 审片序列的一段：只引用时间线片段，不复制片段数据。 */
-export interface ReviewTransition { type: 'dissolve' | 'black' | 'slideLeft' | 'slideRight' | 'wipeLeft' | 'white'; duration: number; }
+export interface ReviewTransition {
+  type: 'dissolve' | 'black' | 'slideLeft' | 'slideRight' | 'wipeLeft' | 'white';
+  duration: number;
+}
 
 export type ReviewCompositeLayout = 'h2' | 'v2' | 'grid2x2' | 'grid3x3';
 export interface ReviewCompositeCell {
@@ -306,7 +335,8 @@ export interface ReviewSegment {
   /** 段内出点（不含），相对片段起点。 */
   out: number;
   /** 段名快照，仅用于 HUD/面板；片段改名后以片段为准。 */
-  name?: string;  transition?: ReviewTransition;
+  name?: string;
+  transition?: ReviewTransition;
   composite?: ReviewComposite;
 }
 
@@ -436,9 +466,15 @@ export interface MontageWindowPayload {
 
 export type AnnotationTool = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse';
 export type AnnotationLayer = 'foreground' | 'background';
-export interface AnnotationView { onion?: boolean; onionCount?: number; }
+export interface AnnotationView {
+  onion?: boolean;
+  onionCount?: number;
+}
 
-export interface AnnotationPoint { x: number; y: number; }
+export interface AnnotationPoint {
+  x: number;
+  y: number;
+}
 
 export interface Annotation {
   id: string;

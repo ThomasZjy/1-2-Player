@@ -135,7 +135,9 @@ function start(args, options) {
       }
       if (code === 0) resolve({ id, code, stderr: text });
       else {
-        const err = new Error('FFmpeg 执行失败（退出码 ' + code + (signal ? ', 信号 ' + signal : '') + '）\n' + text.slice(-4000));
+        const err = new Error(
+          'FFmpeg 执行失败（退出码 ' + code + (signal ? ', 信号 ' + signal : '') + '）\n' + text.slice(-4000),
+        );
         err.code = 'FFMPEG_FAILED';
         err.stderr = text;
         err.args = finalArgs;
@@ -184,7 +186,10 @@ async function capabilities() {
     child.stdout.on('data', (d) => (out += d));
     child.on('error', reject);
     child.on('close', (code) => {
-      if (code !== 0) { reject(new Error('无法读取 FFmpeg 编码器列表')); return; }
+      if (code !== 0) {
+        reject(new Error('无法读取 FFmpeg 编码器列表'));
+        return;
+      }
       const caps = {
         libx264: /libx264/.test(out),
         h264_nvenc: /h264_nvenc/.test(out),
@@ -202,7 +207,19 @@ async function capabilities() {
 async function nvencAvailable() {
   if (cachedNvenc != null) return cachedNvenc;
   try {
-    await run(['-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=24', '-frames:v', '1', '-c:v', 'h264_nvenc', '-f', 'null', '-']);
+    await run([
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=black:s=640x360:r=24',
+      '-frames:v',
+      '1',
+      '-c:v',
+      'h264_nvenc',
+      '-f',
+      'null',
+      '-',
+    ]);
     cachedNvenc = true;
   } catch {
     cachedNvenc = false;
@@ -219,7 +236,10 @@ async function countFrames(filePath) {
     child.on('error', () => resolve(null));
     child.on('close', () => {
       const matches = [...stderr.matchAll(/frame=\s*(\d+)/g)];
-      if (!matches.length) { resolve(null); return; }
+      if (!matches.length) {
+        resolve(null);
+        return;
+      }
       resolve(Number(matches[matches.length - 1][1]));
     });
   });
@@ -299,7 +319,23 @@ async function audioPeaks(filePath, buckets = 1200) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawnRaw(['-hide_banner', '-nostdin', '-v', 'error', '-i', filePath, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 's16le', '-']);
+      child = spawnRaw([
+        '-hide_banner',
+        '-nostdin',
+        '-v',
+        'error',
+        '-i',
+        filePath,
+        '-map',
+        '0:a:0',
+        '-ac',
+        '1',
+        '-ar',
+        String(rate),
+        '-f',
+        's16le',
+        '-',
+      ]);
     } catch (err) {
       reject(err);
       return;
@@ -312,7 +348,9 @@ async function audioPeaks(filePath, buckets = 1200) {
     const flush = () => {
       if (!count) return;
       peaks.push([Number(min.toFixed(4)), Number(max.toFixed(4))]);
-      min = 0; max = 0; count = 0;
+      min = 0;
+      max = 0;
+      count = 0;
     };
     child.stdout.on('data', (chunk) => {
       pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
@@ -329,11 +367,13 @@ async function audioPeaks(filePath, buckets = 1200) {
     });
     let stderr = '';
     child.stderr.setEncoding('utf8');
-    child.stderr.on('data', (d) => { stderr += d; });
+    child.stderr.on('data', (d) => {
+      stderr += d;
+    });
     child.on('error', reject);
     child.on('close', (code) => {
       if (code !== 0 && peaks.length === 0) {
-        reject(new Error(stderr || ('ffmpeg exited ' + code)));
+        reject(new Error(stderr || 'ffmpeg exited ' + code));
         return;
       }
       flush();

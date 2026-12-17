@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..').replace(/\\/g, '/');
 const OUT = process.env.T15_OUT || path.join(ROOT, 'demo/tools/out');
-const PORT = Number(process.env.T15_PORT || 9431);
-const EXE = path.join(ROOT, 'runtime/playbacktool.exe');
+const PORT = Number(process.env.PT_E2E_PORT || process.env.T15_PORT || 9431);
+const EXE = process.env.PT_E2E_EXE || path.join(ROOT, 'runtime/playbacktool.exe');
 const userData = path.join(OUT, 't15-userdata');
 const FIX = path.join(OUT, 't15-fixtures');
 const COPY_OUT = path.join(OUT, 't15-copy-out');
@@ -202,7 +202,10 @@ async function boot() {
   if (!fs.existsSync(EXE)) throw new Error('缺少 ' + EXE + '（先由 lead 构建 runtime）');
   const env = { ...process.env, PT_USER_DATA: userData, PT_APP_ROOT: ROOT };
   delete env.ELECTRON_RUN_AS_NODE;
-  child = spawn(EXE, ['--no-sandbox', '--remote-debugging-port=' + PORT, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], { cwd: ROOT, env, stdio: 'ignore' });
+  // P1：CI 没有未入库的 runtime。PT_E2E_EXE 指向标准 Electron 时，首个参数必须是应用根目录。
+  const appArg = process.env.PT_E2E_APP ? [process.env.PT_E2E_APP] : [];
+  delete env.ELECTRON_RUN_AS_NODE;
+  child = spawn(EXE, [...appArg, '--no-sandbox', '--remote-debugging-port=' + PORT, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], { cwd: ROOT, env, stdio: 'ignore' });
   main = await connectMain();
   await waitFor(() => main.ev("(()=>document.readyState==='complete' && !!window.api && !!window.api.p1)()"), 'main page ready', 30000);
 }

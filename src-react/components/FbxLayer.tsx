@@ -45,8 +45,11 @@ function findFbxClip(slot: number, clipId?: string | null): { clip: FbxClip; sou
   }
   const track = project.tracks.filter((item) => item.type === 'video')[slot];
   if (!track) return null;
-  return resolve(track.clips.find((clip) => clip.type === 'fbx' && !clip.disabled
-    && frame >= clip.start && frame < clip.start + clip.duration) as FbxClip | undefined || null);
+  return resolve(
+    (track.clips.find(
+      (clip) => clip.type === 'fbx' && !clip.disabled && frame >= clip.start && frame < clip.start + clip.duration,
+    ) as FbxClip | undefined) || null,
+  );
 }
 
 function makeCamera(preset: FbxClip['camera'], aspect: number, box: THREE.Box3): THREE.Camera {
@@ -192,7 +195,9 @@ export default function FbxLayer({ slot, clipId, visible = true }: Props) {
           // 只有骨骼动画的 FBX（没有网格）用骨骼点算包围盒，否则相机取景会落空。
           const bones: THREE.Bone[] = [];
           object.updateMatrixWorld(true);
-          object.traverse((child) => { if ((child as THREE.Bone).isBone) bones.push(child as THREE.Bone); });
+          object.traverse((child) => {
+            if ((child as THREE.Bone).isBone) bones.push(child as THREE.Bone);
+          });
           if (bones.length) {
             const boneBox = new THREE.Box3();
             for (const bone of bones) boneBox.expandByPoint(bone.getWorldPosition(new THREE.Vector3()));
@@ -208,7 +213,9 @@ export default function FbxLayer({ slot, clipId, visible = true }: Props) {
         mixer = new THREE.AnimationMixer(object);
         lastActionName = '';
         appliedDisplay = '';
-        console.info(`[fbx] loaded ${source.name}: ${parsed.meta.boneCount} bones, ${parsed.meta.meshCount} meshes, ${parsed.animations.length} clips`);
+        console.info(
+          `[fbx] loaded ${source.name}: ${parsed.meta.boneCount} bones, ${parsed.meta.meshCount} meshes, ${parsed.animations.length} clips`,
+        );
         rebuildCamera(findFbxClip(slot, clipId)?.clip.camera || 'persp');
       } catch (error) {
         console.warn('[fbx] 解析失败', source.path, error);
@@ -266,7 +273,10 @@ export default function FbxLayer({ slot, clipId, visible = true }: Props) {
       applyDisplay(clip.display);
 
       const fps = Math.max(1, useEditorStore.getState().project.fpsValue || 24);
-      const localFrame = Math.max(0, Math.min(clip.duration - 1, useEditorStore.getState().project.currentFrame - clip.start));
+      const localFrame = Math.max(
+        0,
+        Math.min(clip.duration - 1, useEditorStore.getState().project.currentFrame - clip.start),
+      );
       const time = (clip.inFrame + localFrame) / fps;
       mixer.setTime(Math.max(0, Math.min(time, Math.max(0, clip.duration / fps - 0.001))));
 
@@ -307,12 +317,14 @@ export default function FbxLayer({ slot, clipId, visible = true }: Props) {
     <div ref={hostRef} className={`fbx-layer${orbit ? ' orbit-active' : ''}`}>
       <canvas ref={canvasRef} />
       {hasActive && (
-      <button
-        type="button"
-        className={`fbx-orbit${orbit ? ' active' : ''}`}
-        title={orbit ? '退出 360° 环绕查看' : '360° 环绕查看 FBX'}
-        onClick={() => setOrbit((current) => !current)}
-      >360°</button>
+        <button
+          type="button"
+          className={`fbx-orbit${orbit ? ' active' : ''}`}
+          title={orbit ? '退出 360° 环绕查看' : '360° 环绕查看 FBX'}
+          onClick={() => setOrbit((current) => !current)}
+        >
+          360°
+        </button>
       )}
     </div>
   );

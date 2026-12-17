@@ -22,7 +22,8 @@ function assertRuleRoundTrip(result, sampleName) {
   assert.strictEqual(match[result.frameGroup], result.sampleFrameText);
 }
 
-function test(name, fn) {  try {
+function test(name, fn) {
+  try {
     fn();
     console.log('ok - ' + name);
   } catch (err) {
@@ -95,7 +96,10 @@ test('GC_10_C106.0001 切到倒数第二个数字：规则可复现前缀 GC_10_
 test('GC_10_C106.0001：多段数字可任选一段作为帧号', () => {
   const names = ['GC_10_C106.0001.jpg', 'GC_10_C106.0002.jpg'];
   const last = detect.detect(files(names), 0);
-  assert.deepStrictEqual(last.segments.map((item) => item.text), ['0001', '106', '10']);
+  assert.deepStrictEqual(
+    last.segments.map((item) => item.text),
+    ['0001', '106', '10'],
+  );
   assert.strictEqual(last.segmentIndex, 0);
   assert.strictEqual(last.mode, 'last');
   const middle = detect.detect(files(names), 1);

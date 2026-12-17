@@ -48,7 +48,8 @@ export class AudioEngine {
 
   constructor() {
     try {
-      const AudioCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtor =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       this.context = AudioCtor ? new AudioCtor() : null;
       if (this.context) {
         this.masterGain = this.context.createGain();
@@ -94,10 +95,18 @@ export class AudioEngine {
   }
 
   private disposeEntry(entry: AudioEntry): void {
-    try { entry.element.pause(); } catch {}
-    try { entry.element.remove(); } catch {}
-    try { entry.sourceNode?.disconnect(); } catch {}
-    try { entry.gain?.disconnect(); } catch {}
+    try {
+      entry.element.pause();
+    } catch {}
+    try {
+      entry.element.remove();
+    } catch {}
+    try {
+      entry.sourceNode?.disconnect();
+    } catch {}
+    try {
+      entry.gain?.disconnect();
+    } catch {}
   }
 
   /** 当前主输出电平（0–1），用于右侧音频标签页的电平表。 */
@@ -117,7 +126,19 @@ export class AudioEngine {
       this.masterGain.gain.setTargetAtTime(master, now, 0.03);
     }
     const items: AudioItem[] = [];
-    const addClip = (clip: Clip, source: Source, track: Track, localFrame: number, start: number, duration: number, gain: number, silenced: boolean, fadeIn: number, fadeOut: number, keyPrefix = '') => {
+    const addClip = (
+      clip: Clip,
+      source: Source,
+      track: Track,
+      localFrame: number,
+      start: number,
+      duration: number,
+      gain: number,
+      silenced: boolean,
+      fadeIn: number,
+      fadeOut: number,
+      keyPrefix = '',
+    ) => {
       if (clip.disabled) return;
       if (clip.type !== 'audio' && clip.type !== 'video') return;
       if (source.type !== 'audio' && source.type !== 'video') return;
@@ -146,11 +167,27 @@ export class AudioEngine {
           if (clip.type !== 'audio') continue;
           const source = project.sources.find((item) => item.id === clip.sourceId);
           if (!source) continue;
-          addClip(clip, source, track, frame, clip.start, clip.duration, (track.volume ?? 100) / 100,
-            trackSilenced, clip.fadeIn ?? 0, clip.fadeOut ?? 0);
+          addClip(
+            clip,
+            source,
+            track,
+            frame,
+            clip.start,
+            clip.duration,
+            (track.volume ?? 100) / 100,
+            trackSilenced,
+            clip.fadeIn ?? 0,
+            clip.fadeOut ?? 0,
+          );
         }
       }
-      const addSequence = (sequence: Sequence, localFrame: number, parentGain: number, parentSilenced: boolean, prefix: string) => {
+      const addSequence = (
+        sequence: Sequence,
+        localFrame: number,
+        parentGain: number,
+        parentSilenced: boolean,
+        prefix: string,
+      ) => {
         const seqSolo = sequence.tracks.some((item) => item.solo);
         for (const innerTrack of sequence.tracks) {
           const innerSilenced = parentSilenced || innerTrack.muted || (seqSolo && !innerTrack.solo);
@@ -160,16 +197,32 @@ export class AudioEngine {
               const child = (project.sequences || []).find((item) => item.id === inner.sequenceId);
               if (!child) continue;
               if (localFrame < inner.start || localFrame >= inner.start + inner.duration) continue;
-              addSequence(child, inner.inFrame + (localFrame - inner.start), trackGain, innerSilenced, `${prefix}${sequence.id}:`);
+              addSequence(
+                child,
+                inner.inFrame + (localFrame - inner.start),
+                trackGain,
+                innerSilenced,
+                `${prefix}${sequence.id}:`,
+              );
               continue;
             }
             const source = project.sources.find((item) => item.id === inner.sourceId);
             if (!source) continue;
             const region = sequence.montage?.regions?.find((item) => item.clipId === inner.id);
             const gain = trackGain * ((region?.volume ?? 100) / 100);
-            addClip(inner, source, innerTrack, localFrame, inner.start, inner.duration, gain,
-              innerSilenced, region?.fadeIn ?? inner.fadeIn ?? 0, region?.fadeOut ?? inner.fadeOut ?? 0,
-              `${prefix}${sequence.id}:`);
+            addClip(
+              inner,
+              source,
+              innerTrack,
+              localFrame,
+              inner.start,
+              inner.duration,
+              gain,
+              innerSilenced,
+              region?.fadeIn ?? inner.fadeIn ?? 0,
+              region?.fadeOut ?? inner.fadeOut ?? 0,
+              `${prefix}${sequence.id}:`,
+            );
           }
         }
       };
@@ -200,14 +253,18 @@ export class AudioEngine {
       if (playing) {
         if (this.context && this.context.state === 'suspended') void this.context.resume().catch(() => undefined);
         if (delta > 0.2) {
-          try { entry.element.currentTime = Math.max(0, target); } catch {}
+          try {
+            entry.element.currentTime = Math.max(0, target);
+          } catch {}
         }
         entry.element.playbackRate = Math.max(0.25, Math.min(4, rate || 1));
         if (entry.element.paused) entry.element.play().catch(() => undefined);
       } else {
         if (!entry.element.paused) entry.element.pause();
         if (delta > 0.04) {
-          try { entry.element.currentTime = Math.max(0, target); } catch {}
+          try {
+            entry.element.currentTime = Math.max(0, target);
+          } catch {}
         }
       }
     }

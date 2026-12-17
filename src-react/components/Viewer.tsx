@@ -11,7 +11,13 @@ import PaintOverlay from './PaintOverlay';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
 import { cropSize, timelineDuration } from '../lib/timeline';
-import { buildReviewPlan, compositeProjectForSegment, segmentAtSourceFrame, soloProjectForSegment, transitionProjectForSegments } from '../lib/reviewSequence';
+import {
+  buildReviewPlan,
+  compositeProjectForSegment,
+  segmentAtSourceFrame,
+  soloProjectForSegment,
+  transitionProjectForSegments,
+} from '../lib/reviewSequence';
 import { comboLabel } from '../lib/shortcuts';
 import { useEditorStore } from '../store/editorStore';
 import type { AnnotationLayer, AnnotationTool } from '../types';
@@ -21,7 +27,11 @@ import { compareModeLabel, type CompareMode } from '../lib/viewerCompare';
 const tx = translatePhrase;
 
 function loadBrushState(): Record<string, unknown> {
-  try { return JSON.parse(window.localStorage.getItem('p12.brushState') || '{}') as Record<string, unknown>; } catch { return {}; }
+  try {
+    return JSON.parse(window.localStorage.getItem('p12.brushState') || '{}') as Record<string, unknown>;
+  } catch {
+    return {};
+  }
 }
 
 interface Props {
@@ -95,10 +105,10 @@ function constrainCornerCrop(
   const anchorY = north ? 1 - start.bottom : start.top;
   const rawW = west
     ? clamp(anchorX - (start.left + dx), min, anchorX)
-    : clamp((1 - start.right) + dx - anchorX, min, 1 - anchorX);
+    : clamp(1 - start.right + dx - anchorX, min, 1 - anchorX);
   const rawH = north
     ? clamp(anchorY - (start.top + dy), min, anchorY)
-    : clamp((1 - start.bottom) + dy - anchorY, min, 1 - anchorY);
+    : clamp(1 - start.bottom + dy - anchorY, min, 1 - anchorY);
 
   let w = rawW;
   let h = w * k;
@@ -109,10 +119,22 @@ function constrainCornerCrop(
 
   const maxW = west ? anchorX : 1 - anchorX;
   const maxH = north ? anchorY : 1 - anchorY;
-  if (w > maxW) { w = maxW; h = w * k; }
-  if (h > maxH) { h = maxH; w = h / k; }
-  if (w < min) { w = min; h = w * k; }
-  if (h < min) { h = min; w = h / k; }
+  if (w > maxW) {
+    w = maxW;
+    h = w * k;
+  }
+  if (h > maxH) {
+    h = maxH;
+    w = h / k;
+  }
+  if (w < min) {
+    w = min;
+    h = w * k;
+  }
+  if (h < min) {
+    h = min;
+    w = h / k;
+  }
   if (w > maxW || h > maxH) {
     const scale = Math.min(maxW / Math.max(w, 1e-6), maxH / Math.max(h, 1e-6));
     w *= scale;
@@ -129,7 +151,25 @@ function constrainCornerCrop(
   };
 }
 
-export default function Viewer({ compositor, onExport, shortcuts, doubleClickSeekSeconds, showStats, onHideStats, onToggleStats, annotationDuration = 1, immersive = false, reviewMode = false, timelineVisible = true, inspectorVisible = true, onToggleTimeline, onToggleInspector, fbxVisible = true, onToggleFbx, onOpenMultiview }: Props) {
+export default function Viewer({
+  compositor,
+  onExport,
+  shortcuts,
+  doubleClickSeekSeconds,
+  showStats,
+  onHideStats,
+  onToggleStats,
+  annotationDuration = 1,
+  immersive = false,
+  reviewMode = false,
+  timelineVisible = true,
+  inspectorVisible = true,
+  onToggleTimeline,
+  onToggleInspector,
+  fbxVisible = true,
+  onToggleFbx,
+  onOpenMultiview,
+}: Props) {
   const tr = useT();
   const tx = translatePhrase;
   const project = useEditorStore((state) => state.project);
@@ -155,7 +195,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const setCropEditing = useEditorStore((state) => state.setCropEditing);
   const setClipCropEditing = useEditorStore((state) => state.setClipCropEditing);
   const selectedClipId = useEditorStore((state) => state.selectedClipId);
-  const selectedClip = useEditorStore((state) => state.selectedClipId ? state.project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === state.selectedClipId) || null : null);
+  const selectedClip = useEditorStore((state) =>
+    state.selectedClipId
+      ? state.project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === state.selectedClipId) || null
+      : null,
+  );
   const setCrop = useEditorStore((state) => state.setCrop);
   const setViewportLayout = useEditorStore((state) => state.setViewportLayout);
   const setViewportClip = useEditorStore((state) => state.setViewportClip);
@@ -168,7 +212,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const extraCanvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
-  const extraDragRef = useRef<{ slot: number; startX: number; startY: number; panX: number; panY: number } | null>(null);
+  const extraDragRef = useRef<{ slot: number; startX: number; startY: number; panX: number; panY: number } | null>(
+    null,
+  );
   const audioRef = useRef<AudioEngine | null>(null);
   const [frameText, setFrameText] = useState(String(project.currentFrame + 1));
   const [viewSize, setViewSize] = useState({ width: 1, height: 1 });
@@ -185,9 +231,14 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [comparePos, setComparePos] = useState<{ top: number; left: number; width: number } | null>(null);
   // T12 自审：浮层改为按视口 fixed 定位，避免 1000×640 小窗下被 .viewer-wrap 的 overflow:hidden 裁掉下半截。
   useEffect(() => {
-    if (!compareOpen) { setComparePos(null); return; }
+    if (!compareOpen) {
+      setComparePos(null);
+      return;
+    }
     const place = () => {
-      const anchor = compareControlRef.current ? compareControlRef.current.querySelector('[data-compare-toggle]') : null;
+      const anchor = compareControlRef.current
+        ? compareControlRef.current.querySelector('[data-compare-toggle]')
+        : null;
       const pop = comparePopoverRef.current;
       if (!anchor || !pop) return;
       const a = anchor.getBoundingClientRect();
@@ -206,7 +257,10 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     place();
     const raf = requestAnimationFrame(place);
     window.addEventListener('resize', place);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', place); };
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', place);
+    };
   }, [compareOpen, compareMode]);
   useEffect(() => {
     if (!compareOpen) return;
@@ -216,7 +270,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       const inPopover = !!(comparePopoverRef.current && comparePopoverRef.current.contains(target));
       if (!inControl && !inPopover) setCompareOpen(false);
     };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setCompareOpen(false); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCompareOpen(false);
+    };
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey);
     return () => {
@@ -229,11 +285,17 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [paintTool, setPaintTool] = useState<AnnotationTool>((brushDefaults.tool as AnnotationTool) || 'pen');
   const [paintColor, setPaintColor] = useState(String(brushDefaults.color || '#ff4d4f'));
   const [paintWidth, setPaintWidth] = useState(Number(brushDefaults.width) || 6);
-  const [paintLayer, setPaintLayer] = useState<AnnotationLayer>((brushDefaults.layer as AnnotationLayer) || 'foreground');
-  const [paintOpacity, setPaintOpacity] = useState(Number.isFinite(Number(brushDefaults.opacity)) ? Math.max(0, Math.min(100, Number(brushDefaults.opacity))) : 100);
+  const [paintLayer, setPaintLayer] = useState<AnnotationLayer>(
+    (brushDefaults.layer as AnnotationLayer) || 'foreground',
+  );
+  const [paintOpacity, setPaintOpacity] = useState(
+    Number.isFinite(Number(brushDefaults.opacity)) ? Math.max(0, Math.min(100, Number(brushDefaults.opacity))) : 100,
+  );
   const [paintDuration, setPaintDuration] = useState(Math.max(1, Number(brushDefaults.duration) || annotationDuration));
   const [paintOnion, setPaintOnion] = useState(!!(project.annotationView?.onion ?? brushDefaults.onion));
-  const [paintOnionCount, setPaintOnionCount] = useState(Math.max(1, Math.min(6, Number(project.annotationView?.onionCount ?? brushDefaults.onionCount) || 2)));
+  const [paintOnionCount, setPaintOnionCount] = useState(
+    Math.max(1, Math.min(6, Number(project.annotationView?.onionCount ?? brushDefaults.onionCount) || 2)),
+  );
   // T17：画笔只有独立置顶工具箱窗口这一种形态。主进程是窗口开关的唯一 owner，
   // 这里只镜像它广播的状态；加载成功前不点亮画笔层。
   const [brushError, setBrushError] = useState<string | null>(null);
@@ -242,7 +304,19 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const undoAnnotationAtFrame = useEditorStore((state) => state.undoAnnotationAtFrame);
 
   useEffect(() => {
-    window.localStorage.setItem('p12.brushState', JSON.stringify({ tool: paintTool, color: paintColor, width: paintWidth, layer: paintLayer, opacity: paintOpacity, duration: paintDuration, onion: paintOnion, onionCount: paintOnionCount }));
+    window.localStorage.setItem(
+      'p12.brushState',
+      JSON.stringify({
+        tool: paintTool,
+        color: paintColor,
+        width: paintWidth,
+        layer: paintLayer,
+        opacity: paintOpacity,
+        duration: paintDuration,
+        onion: paintOnion,
+        onionCount: paintOnionCount,
+      }),
+    );
   }, [paintTool, paintColor, paintWidth, paintLayer, paintOpacity, paintDuration, paintOnion, paintOnionCount]);
 
   useEffect(() => {
@@ -270,11 +344,14 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       return;
     }
     setBrushError(null);
-    void api.brushToggle().then((result) => {
-      if (!result?.ok) setBrushError(`画笔工具箱未能打开：${result?.message || '未知错误'}；可重试`);
-    }).catch((error) => {
-      setBrushError(`画笔工具箱未能打开：${error instanceof Error ? error.message : String(error)}；可重试`);
-    });
+    void api
+      .brushToggle()
+      .then((result) => {
+        if (!result?.ok) setBrushError(`画笔工具箱未能打开：${result?.message || '未知错误'}；可重试`);
+      })
+      .catch((error) => {
+        setBrushError(`画笔工具箱未能打开：${error instanceof Error ? error.message : String(error)}；可重试`);
+      });
   };
 
   useEffect(() => {
@@ -289,7 +366,10 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       setPaintActive(!!state?.active);
     };
     const off = window.api?.on('p1:brush-state', applyBrushState);
-    void window.api?.p1.getBrushState?.().then(applyBrushState).catch(() => {});
+    void window.api?.p1
+      .getBrushState?.()
+      .then(applyBrushState)
+      .catch(() => {});
     return off;
   }, []);
 
@@ -307,13 +387,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         const value = !!command.value;
         setPaintOnion(value);
         setAnnotationView({ onion: value });
-      }
-      else if (command?.type === 'onionCount') {
+      } else if (command?.type === 'onionCount') {
         const value = Math.max(1, Math.min(6, Number(command.value) || 2));
         setPaintOnionCount(value);
         setAnnotationView({ onionCount: value });
-      }
-      else if (command?.type === 'undo') undoAnnotationAtFrame(project.currentFrame, paintLayer);
+      } else if (command?.type === 'undo') undoAnnotationAtFrame(project.currentFrame, paintLayer);
     });
     return off;
   }, [undoAnnotationAtFrame, project.currentFrame, paintLayer]);
@@ -361,20 +439,17 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const viewportTransforms = project.viewportTransforms || [0, 1, 2, 3].map(() => ({ zoom: 1, panX: 0, panY: 0 }));
   const hasFbxClips = project.tracks.some((track) => track.clips.some((clip) => clip.type === 'fbx'));
   const videoTracksTop = project.tracks.filter((track) => track.type === 'video');
-  const mainClip = layout > 1
-    ? videoTracksTop[0]?.clips.find((clip) => clip.start <= project.currentFrame && project.currentFrame < clip.start + clip.duration) || null
-    : null;
-  const clipOptions = project.tracks
-    .flatMap((track) => track.clips)
-    .filter((clip) => clip.type !== 'audio');
+  const mainClip =
+    layout > 1
+      ? videoTracksTop[0]?.clips.find(
+          (clip) => clip.start <= project.currentFrame && project.currentFrame < clip.start + clip.duration,
+        ) || null
+      : null;
+  const clipOptions = project.tracks.flatMap((track) => track.clips).filter((clip) => clip.type !== 'audio');
   const clipChoices = project.tracks
     .filter((track) => track.type === 'video')
-    .flatMap((track) => track.clips
-      .filter((clip) => clip.type !== 'audio')
-      .map((clip) => ({ clip, track })));
-  const manualMainChoice = viewports[0]
-    ? clipChoices.find((entry) => entry.clip.id === viewports[0]) || null
-    : null;
+    .flatMap((track) => track.clips.filter((clip) => clip.type !== 'audio').map((clip) => ({ clip, track })));
+  const manualMainChoice = viewports[0] ? clipChoices.find((entry) => entry.clip.id === viewports[0]) || null : null;
   const mainLabelSuffix = manualMainChoice
     ? manualMainChoice.clip.name
     : layout > 1
@@ -405,7 +480,11 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     height: display.height * (1 - selectedClipCrop.top - selectedClipCrop.bottom),
   };
 
-  viewRef.current = { zoom: cropEditing || clipCropEditing ? 1 : viewZoom, panX: cropEditing || clipCropEditing ? 0 : pan.x, panY: cropEditing || clipCropEditing ? 0 : pan.y };
+  viewRef.current = {
+    zoom: cropEditing || clipCropEditing ? 1 : viewZoom,
+    panX: cropEditing || clipCropEditing ? 0 : pan.x,
+    panY: cropEditing || clipCropEditing ? 0 : pan.y,
+  };
 
   useEffect(() => {
     setFrameText(String(project.currentFrame + 1));
@@ -472,16 +551,24 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       const state = useEditorStore.getState();
-      const reviewActive = Boolean(state.project.reviewSequence?.length) || (state.queueEnabled && Boolean(state.project.playQueue?.length));
+      const reviewActive =
+        Boolean(state.project.reviewSequence?.length) ||
+        (state.queueEnabled && Boolean(state.project.playQueue?.length));
       const reviewPlanNow = reviewActive ? buildReviewPlan(state.project, false) : null;
       const activeReview = reviewPlanNow ? segmentAtSourceFrame(reviewPlanNow, state.project.currentFrame) : null;
       const composite = activeReview ? compositeProjectForSegment(state.project, activeReview.segment) : null;
-      const activeProject = composite?.project ?? (activeReview ? soloProjectForSegment(state.project, activeReview.segment) : state.project);
+      const activeProject =
+        composite?.project ??
+        (activeReview ? soloProjectForSegment(state.project, activeReview.segment) : state.project);
       let previewProject = activeProject;
       let previewFrame = composite ? activeReview!.local : state.project.currentFrame;
       if (!composite && activeReview && activeReview.index > 0 && activeReview.segment.transition) {
         previewProject = activeProject;
-        const transition = transitionProjectForSegments(state.project, reviewPlanNow!.segments[activeReview.index - 1], activeReview.segment);
+        const transition = transitionProjectForSegments(
+          state.project,
+          reviewPlanNow!.segments[activeReview.index - 1],
+          activeReview.segment,
+        );
         if (transition && activeReview.local < transition.duration) {
           previewProject = transition.project;
           previewFrame = transition.frame + activeReview.local;
@@ -507,13 +594,19 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           const slotsNow = state.project.viewportLayout === 4 ? 4 : state.project.viewportLayout === 2 ? 2 : 1;
           const videoTracks = state.project.tracks.filter((track) => track.type === 'video');
           const manualMain = state.project.viewports?.[0]
-            ? state.project.tracks.flatMap((track) => track.clips.map((clip) => ({ clip, track })))
-              .find((entry) => entry.clip.id === state.project.viewports?.[0]) || null
+            ? state.project.tracks
+                .flatMap((track) => track.clips.map((clip) => ({ clip, track })))
+                .find((entry) => entry.clip.id === state.project.viewports?.[0]) || null
             : null;
           const mainTrack = manualMain?.track || (slotsNow > 1 ? videoTracks[0] || null : null);
-          const soloClip = manualMain?.clip || (mainTrack
-            ? mainTrack.clips.find((clip) => clip.start <= state.project.currentFrame && state.project.currentFrame < clip.start + clip.duration) || null
-            : null);
+          const soloClip =
+            manualMain?.clip ||
+            (mainTrack
+              ? mainTrack.clips.find(
+                  (clip) =>
+                    clip.start <= state.project.currentFrame && state.project.currentFrame < clip.start + clip.duration,
+                ) || null
+              : null);
           if (activeReview) {
             await compositor.drawPreview(
               ctx,
@@ -554,14 +647,17 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           }
           const slots = slotsNow;
           const extraSizes = [1, 2, 3]
-            .map((slot) => { const el = extraCanvasRefs.current[slot]; return el ? `${el.width}x${el.height}` : ''; })
+            .map((slot) => {
+              const el = extraCanvasRefs.current[slot];
+              return el ? `${el.width}x${el.height}` : '';
+            })
             .join(',');
-          const extrasNeedDraw = slots > 1 && (
-            state.project !== extraCache.project
-            || state.project.currentFrame !== extraCache.frame
-            || state.project.viewportLayout !== extraCache.layout
-            || extraSizes !== extraCache.sizes
-          );
+          const extrasNeedDraw =
+            slots > 1 &&
+            (state.project !== extraCache.project ||
+              state.project.currentFrame !== extraCache.frame ||
+              state.project.viewportLayout !== extraCache.layout ||
+              extraSizes !== extraCache.sizes);
           for (let slot = 1; extrasNeedDraw && slot < slots; slot++) {
             const extra = extraCanvasRefs.current[slot];
             if (!extra) continue;
@@ -569,15 +665,23 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             if (!extraCtx) continue;
             const manualId = state.project.viewports?.[slot] || null;
             const manualClip = manualId
-              ? state.project.tracks.flatMap((track) => track.clips).find((item) => item.id === manualId && item.type !== 'audio') || null
+              ? state.project.tracks
+                  .flatMap((track) => track.clips)
+                  .find((item) => item.id === manualId && item.type !== 'audio') || null
               : null;
             const manualTrack = manualClip
               ? state.project.tracks.find((track) => track.clips.some((item) => item.id === manualClip.id)) || null
               : null;
             const foundTrack = manualTrack || videoTracks[slot] || null;
-            const clip = manualClip || (foundTrack
-              ? foundTrack.clips.find((item) => item.start <= state.project.currentFrame && state.project.currentFrame < item.start + item.duration) || null
-              : null);
+            const clip =
+              manualClip ||
+              (foundTrack
+                ? foundTrack.clips.find(
+                    (item) =>
+                      item.start <= state.project.currentFrame &&
+                      state.project.currentFrame < item.start + item.duration,
+                  ) || null
+                : null);
             if (!foundTrack || !clip) {
               extraCtx.fillStyle = '#0b0c0f';
               extraCtx.fillRect(0, 0, extra.width, extra.height);
@@ -591,11 +695,18 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               ...state.project,
               tracks: [{ ...foundTrack, muted: false, clips: [clip] }],
             };
-            const extraFull = await compositor.renderFull(tempProject, state.project.currentFrame, false, state.playing && state.playDirection === 'forward');
+            const extraFull = await compositor.renderFull(
+              tempProject,
+              state.project.currentFrame,
+              false,
+              state.playing && state.playDirection === 'forward',
+            );
             extraCtx.fillStyle = '#0b0c0f';
             extraCtx.fillRect(0, 0, extra.width, extra.height);
             const transform = state.project.viewportTransforms?.[slot] || { zoom: 1, panX: 0, panY: 0 };
-            const scale = Math.min(extra.width / extraFull.width, extra.height / extraFull.height) * Math.max(0.25, Math.min(8, transform.zoom || 1));
+            const scale =
+              Math.min(extra.width / extraFull.width, extra.height / extraFull.height) *
+              Math.max(0.25, Math.min(8, transform.zoom || 1));
             const dw = extraFull.width * scale;
             const dh = extraFull.height * scale;
             const dx = (extra.width - dw) / 2 + (transform.panX || 0);
@@ -695,7 +806,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     setPan({ x: drag.panX + event.clientX - drag.startX, y: drag.panY + event.clientY - drag.startY });
   };
 
-  const onWrapPointerUp = () => { panRef.current = null; };
+  const onWrapPointerUp = () => {
+    panRef.current = null;
+  };
 
   const startCropDrag = (event: React.PointerEvent<HTMLElement>, handle: CropHandle) => {
     event.stopPropagation();
@@ -718,7 +831,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         next.top = nextTop;
         next.bottom = Math.max(0, 1 - nextTop - boxHeight);
       } else if (cropRatio) {
-        setCrop(constrainCornerCrop(start.crop, handle, dx, dy, (project.width / Math.max(1, project.height)) / cropRatio));
+        setCrop(
+          constrainCornerCrop(start.crop, handle, dx, dy, project.width / Math.max(1, project.height) / cropRatio),
+        );
         return;
       } else {
         if (handle.includes('w')) next.left = clamp(start.crop.left + dx, 0, 1 - start.crop.right - min);
@@ -746,9 +861,10 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     const height = Math.max(1, display.height);
     const min = 0.03;
     const clipSource = project.sources.find((item) => item.id === selectedClip.sourceId);
-    const clipBaseRatio = clipSource && clipSource.width && clipSource.height
-      ? clipSource.width / clipSource.height
-      : project.width / Math.max(1, project.height);
+    const clipBaseRatio =
+      clipSource && clipSource.width && clipSource.height
+        ? clipSource.width / clipSource.height
+        : project.width / Math.max(1, project.height);
     const onMove = (moveEvent: PointerEvent) => {
       const dx = (moveEvent.clientX - start.x) / width;
       const dy = (moveEvent.clientY - start.y) / height;
@@ -799,7 +915,13 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     if (event.button !== 0) return;
     event.stopPropagation();
     const current = viewportTransforms[slot] || { zoom: 1, panX: 0, panY: 0 };
-    extraDragRef.current = { slot, startX: event.clientX, startY: event.clientY, panX: current.panX, panY: current.panY };
+    extraDragRef.current = {
+      slot,
+      startX: event.clientX,
+      startY: event.clientY,
+      panX: current.panX,
+      panY: current.panY,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -817,7 +939,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     if (!extraDragRef.current) return;
     event.stopPropagation();
     extraDragRef.current = null;
-    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch {}
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {}
   };
 
   const togglePlay = () => {
@@ -867,8 +991,13 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   return (
     <section className="viewer-pane">
       <div className="viewer-head">
-        <span className="viewer-title"><i className="dot" />{tx('主监视器')}</span>
-        <span className="viewer-meta">REC.709 · {project.fps} P · {tx('预览')}</span>
+        <span className="viewer-title">
+          <i className="dot" />
+          {tx('主监视器')}
+        </span>
+        <span className="viewer-meta">
+          REC.709 · {project.fps} P · {tx('预览')}
+        </span>
       </div>
       <div
         className={`viewer-wrap${viewMode ? ' pannable' : ''}`}
@@ -881,7 +1010,10 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       >
         <div
           className={`viewport-grid layout-${layout}`}
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
+          style={{
+            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+            gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+          }}
         >
           <div className="viewport-cell main">
             <canvas ref={canvasRef} />
@@ -898,16 +1030,18 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               width={paintWidth}
               duration={paintDuration}
               view={viewRef.current}
-              onCommit={(points) => addAnnotation({
-                tool: paintTool,
-                color: paintColor,
-                width: paintWidth,
-                frame: project.currentFrame,
-                duration: Math.max(1, Math.round(paintDuration || 1)),
-                layer: paintLayer,
-                opacity: paintOpacity,
-                points,
-              })}
+              onCommit={(points) =>
+                addAnnotation({
+                  tool: paintTool,
+                  color: paintColor,
+                  width: paintWidth,
+                  frame: project.currentFrame,
+                  duration: Math.max(1, Math.round(paintDuration || 1)),
+                  layer: paintLayer,
+                  opacity: paintOpacity,
+                  points,
+                })
+              }
             />
             {showStats && !reviewMode && <PerfOverlay compositor={compositor} onClose={onHideStats} />}
             <span className="viewport-label">
@@ -916,20 +1050,22 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             <button
               type="button"
               className="viewport-select viewport-main-btn"
-              title={tx("从检查器的多画面拼接选择主视口画面")}
+              title={tx('从检查器的多画面拼接选择主视口画面')}
               onClick={onOpenMultiview}
             >
               <span>{layout > 1 ? tx(`主 · ${mainLabelSuffix}`) : tx('主合成（全部轨道）')}</span>
               <span className="viewport-main-chevron">⌄</span>
             </button>
             {compareMode !== 'off' && (
-              <span className="compare-badge" data-compare-badge>{tx('对比')} · {tx(compareModeLabel(compareMode))} · {tx('上层 vs 其余层')}</span>
+              <span className="compare-badge" data-compare-badge>
+                {tx('对比')} · {tx(compareModeLabel(compareMode))} · {tx('上层 vs 其余层')}
+              </span>
             )}
             {project.sources.length === 0 && (
               <div className="viewer-empty">
                 <div className="viewer-icon">◫</div>
-                <h1>{tx("多轨审片工作台")}</h1>
-                <p>{tx("导入序列帧或视频，然后从右侧素材列表加入轨道。")}</p>
+                <h1>{tx('多轨审片工作台')}</h1>
+                <p>{tx('导入序列帧或视频，然后从右侧素材列表加入轨道。')}</p>
               </div>
             )}
             {cropEditing && (
@@ -938,21 +1074,40 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
                 style={{ left: cropBox.x, top: cropBox.y, width: cropBox.width, height: cropBox.height }}
                 onPointerDown={(event) => startCropDrag(event, 'move')}
               >
-                <span className="crop-size">{Math.round((1 - project.crop.left - project.crop.right) * 100)}% × {Math.round((1 - project.crop.top - project.crop.bottom) * 100)}%</span>
+                <span className="crop-size">
+                  {Math.round((1 - project.crop.left - project.crop.right) * 100)}% ×{' '}
+                  {Math.round((1 - project.crop.top - project.crop.bottom) * 100)}%
+                </span>
                 {(['nw', 'ne', 'sw', 'se'] as CropHandle[]).map((handle) => (
-                  <i key={handle} className={`crop-handle ${handle}`} onPointerDown={(event) => startCropDrag(event, handle)} />
+                  <i
+                    key={handle}
+                    className={`crop-handle ${handle}`}
+                    onPointerDown={(event) => startCropDrag(event, handle)}
+                  />
                 ))}
               </div>
             )}
             {clipCropEditing && selectedClip && selectedClip.type !== 'audio' && (
               <div
                 className="crop-overlay clip-crop-overlay"
-                style={{ left: clipCropBox.x, top: clipCropBox.y, width: clipCropBox.width, height: clipCropBox.height }}
+                style={{
+                  left: clipCropBox.x,
+                  top: clipCropBox.y,
+                  width: clipCropBox.width,
+                  height: clipCropBox.height,
+                }}
                 onPointerDown={(event) => startClipCropDrag(event, 'move')}
               >
-                <span className="crop-size">片段 {Math.round((1 - selectedClipCrop.left - selectedClipCrop.right) * 100)}% × {Math.round((1 - selectedClipCrop.top - selectedClipCrop.bottom) * 100)}%</span>
+                <span className="crop-size">
+                  片段 {Math.round((1 - selectedClipCrop.left - selectedClipCrop.right) * 100)}% ×{' '}
+                  {Math.round((1 - selectedClipCrop.top - selectedClipCrop.bottom) * 100)}%
+                </span>
                 {(['nw', 'ne', 'sw', 'se'] as CropHandle[]).map((handle) => (
-                  <i key={handle} className={`crop-handle ${handle}`} onPointerDown={(event) => startClipCropDrag(event, handle)} />
+                  <i
+                    key={handle}
+                    className={`crop-handle ${handle}`}
+                    onPointerDown={(event) => startClipCropDrag(event, handle)}
+                  />
                 ))}
               </div>
             )}
@@ -962,7 +1117,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             return (
               <div className="viewport-cell extra" key={slot}>
                 <canvas
-                  ref={(node) => { extraCanvasRefs.current[slot] = node; }}
+                  ref={(node) => {
+                    extraCanvasRefs.current[slot] = node;
+                  }}
                   onWheel={(event) => onExtraWheel(event, slot)}
                   onPointerDown={(event) => onExtraPointerDown(event, slot)}
                   onPointerMove={onExtraPointerMove}
@@ -976,26 +1133,37 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
                 )}
                 {!videoTracksTop[slot] && (
                   <div className="viewport-empty">
-                    {tx('无对应轨道')}<br />{tx('在检查器选择片段')}
+                    {tx('无对应轨道')}
+                    <br />
+                    {tx('在检查器选择片段')}
                   </div>
                 )}
                 {videoTracksTop[slot] && (
                   <>
-                    <span className="viewport-label">{tr('viewer.compare')} {slot} · {videoTracksTop[slot].name}</span>
+                    <span className="viewport-label">
+                      {tr('viewer.compare')} {slot} · {videoTracksTop[slot].name}
+                    </span>
                     <select
                       className="viewport-select"
                       value={viewports[slot] || ''}
-                      title={tx("手动指定这一格显示哪个片段；留空则按轨道顺序自动分配")}
+                      title={tx('手动指定这一格显示哪个片段；留空则按轨道顺序自动分配')}
                       onChange={(event) => setViewportClip(slot, event.target.value || null)}
                     >
                       <option value="">自动 · {videoTracksTop[slot].name}</option>
                       {clipChoices.map(({ clip, track }) => (
-                        <option key={clip.id} value={clip.id}>{track.name} · {clip.name}（{clip.start + 1}f）</option>
+                        <option key={clip.id} value={clip.id}>
+                          {track.name} · {clip.name}（{clip.start + 1}f）
+                        </option>
                       ))}
                     </select>
                     <div className="viewport-tools">
                       <span>{Math.round((viewportTransforms[slot]?.zoom || 1) * 100)}%</span>
-                      <button className="mini-btn" onClick={() => setViewportTransform(slot, { zoom: 1, panX: 0, panY: 0 })}>{tx('适配')}</button>
+                      <button
+                        className="mini-btn"
+                        onClick={() => setViewportTransform(slot, { zoom: 1, panX: 0, panY: 0 })}
+                      >
+                        {tx('适配')}
+                      </button>
                     </div>
                   </>
                 )}
@@ -1015,11 +1183,17 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               {value}
             </button>
           ))}
-          <button className={`mini-btn${viewMode ? ' active' : ''}`} onClick={toggleViewMode} title={tx("开启后滚轮缩放、左键拖动画面")}>
+          <button
+            className={`mini-btn${viewMode ? ' active' : ''}`}
+            onClick={toggleViewMode}
+            title={tx('开启后滚轮缩放、左键拖动画面')}
+          >
             {tx(viewMode ? '视图开' : '视图关')}
           </button>
           <span className="view-zoom">{Math.round(viewZoom * 100)}%</span>
-          <button className="mini-btn" onClick={resetView} title={tx("恢复 100% 并居中")}>{tr('viewer.fit')}</button>
+          <button className="mini-btn" onClick={resetView} title={tx('恢复 100% 并居中')}>
+            {tr('viewer.fit')}
+          </button>
           <span className="tool-sep" />
           <div
             className="compare-control"
@@ -1036,47 +1210,88 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               aria-pressed={compareMode !== 'off'}
               title={tx('查看器临时对比：叠画面 / 差值；只影响预览，不改工程、不导出')}
               onClick={() => setCompareOpen((value) => !value)}
-            >{tx('对比')}</button>
-            {compareOpen && createPortal((
-              <div
-                className="compare-popover"
-                role="dialog"
-                aria-label={tx('查看器临时对比')}
-                ref={comparePopoverRef}
-                style={comparePos ? { position: 'fixed', top: comparePos.top, left: comparePos.left, right: 'auto', width: comparePos.width } : { visibility: 'hidden' }}
-              >
-                <div className="compare-popover-title"><b>{tx('临时对比')}</b><span>{tx('仅查看器 · 不写入工程 · 不导出')}</span></div>
-                {(['off', 'overlay', 'difference'] as CompareMode[]).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    data-compare-mode={mode}
-                    className={`compare-option${compareMode === mode ? ' active' : ''}`}
-                    aria-pressed={compareMode === mode}
-                    onClick={() => { setCompareMode(mode); setCompareOpen(false); }}
-                  >
-                    <b>{tx(compareModeLabel(mode))}</b>
-                    <em>{mode === 'off' ? tx('恢复普通预览') : mode === 'overlay' ? tx('上层 50% + 下层 50% 叠在一起看') : tx('|上层 − 下层| × 4，相同处为纯黑')}</em>
-                  </button>
-                ))}
-                <p className="compare-popover-hint">{tx('上层 = 当前帧最上层可见画面，下层 = 其余可见层的合成（同源或不同源均可）。至少需要两层可见画面；FBX 与多画面拼接暂不参与。对比时暂不叠加标注，也不会改动工程或导出。')}</p>
-              </div>
-            ), document.body)}
+            >
+              {tx('对比')}
+            </button>
+            {compareOpen &&
+              createPortal(
+                <div
+                  className="compare-popover"
+                  role="dialog"
+                  aria-label={tx('查看器临时对比')}
+                  ref={comparePopoverRef}
+                  style={
+                    comparePos
+                      ? {
+                          position: 'fixed',
+                          top: comparePos.top,
+                          left: comparePos.left,
+                          right: 'auto',
+                          width: comparePos.width,
+                        }
+                      : { visibility: 'hidden' }
+                  }
+                >
+                  <div className="compare-popover-title">
+                    <b>{tx('临时对比')}</b>
+                    <span>{tx('仅查看器 · 不写入工程 · 不导出')}</span>
+                  </div>
+                  {(['off', 'overlay', 'difference'] as CompareMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      data-compare-mode={mode}
+                      className={`compare-option${compareMode === mode ? ' active' : ''}`}
+                      aria-pressed={compareMode === mode}
+                      onClick={() => {
+                        setCompareMode(mode);
+                        setCompareOpen(false);
+                      }}
+                    >
+                      <b>{tx(compareModeLabel(mode))}</b>
+                      <em>
+                        {mode === 'off'
+                          ? tx('恢复普通预览')
+                          : mode === 'overlay'
+                            ? tx('上层 50% + 下层 50% 叠在一起看')
+                            : tx('|上层 − 下层| × 4，相同处为纯黑')}
+                      </em>
+                    </button>
+                  ))}
+                  <p className="compare-popover-hint">
+                    {tx(
+                      '上层 = 当前帧最上层可见画面，下层 = 其余可见层的合成（同源或不同源均可）。至少需要两层可见画面；FBX 与多画面拼接暂不参与。对比时暂不叠加标注，也不会改动工程或导出。',
+                    )}
+                  </p>
+                </div>,
+                document.body,
+              )}
           </div>
           <span className="tool-sep" />
           {!reviewMode && (
             <button
               className={`mini-btn${showStats ? ' active' : ''}`}
               onClick={onToggleStats}
-              title={tx("显示/隐藏性能信息")}
-            >{tx('性能')}</button>
+              title={tx('显示/隐藏性能信息')}
+            >
+              {tx('性能')}
+            </button>
           )}
           {/* DEF-001：审片可标注（ADR-0001 不变量 2 / 原则 4）；只保留画笔，性能与 FBX 仍属剪辑工具。 */}
-          <button className={`mini-btn${paintActive ? ' active' : ''}`} aria-pressed={paintActive} onClick={togglePaint} title={tx("打开/收起独立置顶画笔工具箱（F8）；在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
+          <button
+            className={`mini-btn${paintActive ? ' active' : ''}`}
+            aria-pressed={paintActive}
+            onClick={togglePaint}
+            title={tx('打开/收起独立置顶画笔工具箱（F8）；在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销')}
+          >
             {tx('画笔')}
           </button>
           {!reviewMode && (
-            <button className={`mini-btn${fbxVisible ? ' active' : ''}`} onClick={onToggleFbx} title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}>
+            <button
+              className={`mini-btn${fbxVisible ? ' active' : ''}`}
+              onClick={onToggleFbx}
+              title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}
+            >
               FBX
             </button>
           )}
@@ -1093,9 +1308,21 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               {` · ${tx('段内')} ${reviewInfo.local}/${reviewInfo.length} · ${tx('序列')} ${reviewInfo.seq}/${reviewInfo.duration}`}
             </span>
           )}
-          <span>{tx(`第 ${project.currentFrame + 1} / ${total} 帧`)} · {formatTimecode(project.currentFrame, project.fpsValue)} / {formatTimecode(total, project.fpsValue)}</span>
-          <span>{project.width}×{project.height} · {project.fps} fps · {tx(`${project.tracks.filter((track) => track.clips.length).length} 条轨`)}{crop.width !== project.width || crop.height !== project.height ? ` · ${tx(`输出 ${crop.width}×${crop.height}`)}` : ''}</span>
-          <span className="speed-hud">{tx(playDirection === 'reverse' && playing ? '倒放' : playing ? '播放' : '暂停')} · {playbackRate.toFixed(2)}×</span>
+          <span>
+            {tx(`第 ${project.currentFrame + 1} / ${total} 帧`)} ·{' '}
+            {formatTimecode(project.currentFrame, project.fpsValue)} / {formatTimecode(total, project.fpsValue)}
+          </span>
+          <span>
+            {project.width}×{project.height} · {project.fps} fps ·{' '}
+            {tx(`${project.tracks.filter((track) => track.clips.length).length} 条轨`)}
+            {crop.width !== project.width || crop.height !== project.height
+              ? ` · ${tx(`输出 ${crop.width}×${crop.height}`)}`
+              : ''}
+          </span>
+          <span className="speed-hud">
+            {tx(playDirection === 'reverse' && playing ? '倒放' : playing ? '播放' : '暂停')} ·{' '}
+            {playbackRate.toFixed(2)}×
+          </span>
         </div>
       </div>
 
@@ -1112,7 +1339,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             setCurrentFrame(Number(event.target.value));
           }}
         />
-        <span className="timecode muted">{formatTimecode(total, project.fpsValue)} · {formatDuration(total / project.fpsValue)}</span>
+        <span className="timecode muted">
+          {formatTimecode(total, project.fpsValue)} · {formatDuration(total / project.fpsValue)}
+        </span>
       </div>
 
       <div className="immersive-scrub" aria-hidden={!immersive}>
@@ -1133,7 +1362,16 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
 
       <div className="transport">
         <div className="play-group">
-          <button className="mini-btn" title={tx(`跳到序列头 (${comboLabel(shortcuts.jumpStart)})`)} onClick={() => { setPlaying(false); setCurrentFrame(0); }}>⏮</button>
+          <button
+            className="mini-btn"
+            title={tx(`跳到序列头 (${comboLabel(shortcuts.jumpStart)})`)}
+            onClick={() => {
+              setPlaying(false);
+              setCurrentFrame(0);
+            }}
+          >
+            ⏮
+          </button>
           <button
             className={`mini-btn${playing && playDirection === 'reverse' ? ' active' : ''}`}
             title={tx(`倒放 / 加速 (${comboLabel(shortcuts.reverse)})`)}
@@ -1144,9 +1382,27 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           >
             J
           </button>
-          <button className="mini-btn" title={tx(`上一帧 (${comboLabel(shortcuts.framePrev)})，长按连续`)} onClick={() => stepFrame(-1)}>◀</button>
-          <button className="play-btn" title={tx(`播放 / 暂停 (${comboLabel(shortcuts.playPause)})`)} onClick={togglePlay}>{playing ? '❚❚' : '▶'}</button>
-          <button className="mini-btn" title={tx(`下一帧 (${comboLabel(shortcuts.frameNext)})，长按连续`)} onClick={() => stepFrame(1)}>▶</button>
+          <button
+            className="mini-btn"
+            title={tx(`上一帧 (${comboLabel(shortcuts.framePrev)})，长按连续`)}
+            onClick={() => stepFrame(-1)}
+          >
+            ◀
+          </button>
+          <button
+            className="play-btn"
+            title={tx(`播放 / 暂停 (${comboLabel(shortcuts.playPause)})`)}
+            onClick={togglePlay}
+          >
+            {playing ? '❚❚' : '▶'}
+          </button>
+          <button
+            className="mini-btn"
+            title={tx(`下一帧 (${comboLabel(shortcuts.frameNext)})，长按连续`)}
+            onClick={() => stepFrame(1)}
+          >
+            ▶
+          </button>
           <button
             className={`mini-btn${playing && playDirection === 'forward' ? ' active' : ''}`}
             title={tx(`正放 / 加速 (${comboLabel(shortcuts.forward)})`)}
@@ -1161,7 +1417,16 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           >
             L
           </button>
-          <button className="mini-btn" title={tx(`跳到序列尾 (${comboLabel(shortcuts.jumpEnd)})`)} onClick={() => { setPlaying(false); setCurrentFrame(total - 1); }}>⏭</button>
+          <button
+            className="mini-btn"
+            title={tx(`跳到序列尾 (${comboLabel(shortcuts.jumpEnd)})`)}
+            onClick={() => {
+              setPlaying(false);
+              setCurrentFrame(total - 1);
+            }}
+          >
+            ⏭
+          </button>
         </div>
         <div className="frame-group">
           <span className="muted">{tx('帧')}</span>
@@ -1183,27 +1448,40 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           className={`mini-btn loop-toggle${loopPlayback ? ' active' : ''}`}
           aria-label={tx('循环播放')}
           aria-pressed={loopPlayback}
-          title={tx(loopPlayback
-            ? `循环播放：开${project.exportRange ? `（导出范围 ${project.exportRange.start + 1}–${project.exportRange.end} 帧）` : '（整条时间线）'} · 点击关闭`
-            : `循环播放：关${project.exportRange ? ` · 点击循环导出范围 ${project.exportRange.start + 1}–${project.exportRange.end} 帧` : ' · 点击循环整条时间线'}`)}
+          title={tx(
+            loopPlayback
+              ? `循环播放：开${project.exportRange ? `（导出范围 ${project.exportRange.start + 1}–${project.exportRange.end} 帧）` : '（整条时间线）'} · 点击关闭`
+              : `循环播放：关${project.exportRange ? ` · 点击循环导出范围 ${project.exportRange.start + 1}–${project.exportRange.end} 帧` : ' · 点击循环整条时间线'}`,
+          )}
           onClick={toggleLoop}
-        >🔁</button>
-        <div className="speed-group" onWheel={(event) => {
-          const current = useEditorStore.getState().playbackRate;
-          setPlaybackRate(nextSpeed(current, event.deltaY < 0 ? 1 : -1));
-        }}>
+        >
+          🔁
+        </button>
+        <div
+          className="speed-group"
+          onWheel={(event) => {
+            const current = useEditorStore.getState().playbackRate;
+            setPlaybackRate(nextSpeed(current, event.deltaY < 0 ? 1 : -1));
+          }}
+        >
           <span className="muted">{tx('速度')}</span>
           <select
             className="speed-select"
             value={String(playbackRate)}
             onChange={(event) => setPlaybackRate(Number(event.target.value))}
-            title={tx("滚轮可直接调速")}
+            title={tx('滚轮可直接调速')}
           >
-            {SPEEDS.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
+            {SPEEDS.map((speed) => (
+              <option key={speed} value={speed}>
+                {speed}×
+              </option>
+            ))}
           </select>
         </div>
         <div className="volume-group" title={tx(`静音 (${comboLabel(shortcuts.mute)})`)}>
-          <button className="mini-btn" onClick={toggleAudioMute}>{muted || masterVolume === 0 ? '🔇' : '🔊'}</button>
+          <button className="mini-btn" onClick={toggleAudioMute}>
+            {muted || masterVolume === 0 ? '🔇' : '🔊'}
+          </button>
           <input
             type="range"
             className="volume-slider"
@@ -1219,15 +1497,25 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
           className={`mini-btn icon-btn${timelineVisible ? ' active' : ''}`}
           title={tx('显示/隐藏时间线')}
           onClick={onToggleTimeline}
-        >时</button>
+        >
+          时
+        </button>
         <button
           className={`mini-btn icon-btn${inspectorVisible ? ' active' : ''}`}
           title={tx('显示/隐藏检查器')}
           onClick={onToggleInspector}
-        >查</button>
-        <button className="primary-btn" onClick={onExport}>{tx('导出')}</button>
+        >
+          查
+        </button>
+        <button className="primary-btn" onClick={onExport}>
+          {tx('导出')}
+        </button>
       </div>
-      {brushError && <div className="toast error" role="alert" data-brush-error>{brushError}</div>}
+      {brushError && (
+        <div className="toast error" role="alert" data-brush-error>
+          {brushError}
+        </div>
+      )}
     </section>
   );
 }

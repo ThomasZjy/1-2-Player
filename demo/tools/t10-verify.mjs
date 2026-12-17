@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..').replace(/\\/g, '/');
 const OUT = process.env.T10_OUT || path.join(ROOT, 'demo/tools/out');
-const PORT = 9420; const EXE = path.join(ROOT, 'runtime/playbacktool.exe');
+const PORT = Number(process.env.PT_E2E_PORT || 9420), EXE = path.join(ROOT, 'runtime/playbacktool.exe');
 const userData = path.join(OUT, 't10-verify-userdata');
 const LOGFILE = path.join(OUT, 't10-verify-progress.log'); fs.writeFileSync(LOGFILE, '');
 const log = (m) => { try { fs.appendFileSync(LOGFILE, new Date().toISOString().slice(11, 23) + ' ' + m + '\n'); } catch {} };

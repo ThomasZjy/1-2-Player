@@ -13,7 +13,7 @@
   function clamp(value, min, max, fallback) {
     var n = Number(value);
     if (!isFinite(n)) return fallback;
-    return n < min ? min : (n > max ? max : n);
+    return n < min ? min : n > max ? max : n;
   }
 
   function parseHexColor(input) {
@@ -28,7 +28,10 @@
   function normalizeHexColor(input, fallback) {
     var parsed = parseHexColor(input);
     if (!parsed) return fallback || GREEN;
-    var to = function (n) { var s = n.toString(16).toUpperCase(); return s.length < 2 ? '0' + s : s; };
+    var to = function (n) {
+      var s = n.toString(16).toUpperCase();
+      return s.length < 2 ? '0' + s : s;
+    };
     return '#' + to(parsed.r) + to(parsed.g) + to(parsed.b);
   }
 
@@ -46,9 +49,16 @@
 
   /** 生成一份完整的新设置（不改入参）；默认启用。 */
   function defaultChromaKey(overrides) {
-    var merged = { enabled: true, color: GREEN, tolerance: DEFAULTS.tolerance, softness: DEFAULTS.softness, spill: DEFAULTS.spill };
+    var merged = {
+      enabled: true,
+      color: GREEN,
+      tolerance: DEFAULTS.tolerance,
+      softness: DEFAULTS.softness,
+      spill: DEFAULTS.spill,
+    };
     if (overrides && typeof overrides === 'object') {
-      for (var k in merged) if (Object.prototype.hasOwnProperty.call(overrides, k) && overrides[k] !== undefined) merged[k] = overrides[k];
+      for (var k in merged)
+        if (Object.prototype.hasOwnProperty.call(overrides, k) && overrides[k] !== undefined) merged[k] = overrides[k];
     }
     var out = normalizeChromaKey(merged);
     return out || { enabled: true, color: GREEN, tolerance: 44, softness: 14, spill: 60 };
@@ -62,14 +72,28 @@
     if (!c) return null;
     var sum = c.r + c.g + c.b;
     if (sum < 24) return null;
-    var kr = c.r / sum, kg = c.g / sum, kb = c.b / sum;
+    var kr = c.r / sum,
+      kg = c.g / sum,
+      kb = c.b / sum;
     var kLen = Math.sqrt(kr * kr + kg * kg + kb * kb);
     // 灰键的色度坐标接近 (1/3,1/3,1/3)，向量模约 0.577；留出余量拒绝近灰。
     if (kLen < 0.6) return null;
     var t0 = 0.05 + (s.tolerance / 100) * 0.8;
     var t1 = Math.min(1.5, t0 + (s.softness / 100) * 0.55);
-    var channel = (c.g >= c.r && c.g >= c.b) ? 1 : ((c.r >= c.g && c.r >= c.b) ? 0 : 2);
-    return { settings: s, r: c.r, g: c.g, b: c.b, kr: kr, kg: kg, kb: kb, t0: t0, t1: t1, channel: channel, spill: s.spill / 100 };
+    var channel = c.g >= c.r && c.g >= c.b ? 1 : c.r >= c.g && c.r >= c.b ? 0 : 2;
+    return {
+      settings: s,
+      r: c.r,
+      g: c.g,
+      b: c.b,
+      kr: kr,
+      kg: kg,
+      kb: kb,
+      t0: t0,
+      t1: t1,
+      channel: channel,
+      spill: s.spill / 100,
+    };
   }
 
   /**
@@ -79,42 +103,69 @@
   function applyChromaKey(data, settings) {
     var info = keyColorInfo(settings);
     var stats = { total: 0, keyed: 0, partial: 0, spillPixels: 0, skipped: false, t0: 0, t1: 0 };
-    if (!data || typeof data.length !== 'number') { stats.skipped = true; return stats; }
-    if (!info) { stats.skipped = true; stats.total = Math.floor(data.length / 4); return stats; }
+    if (!data || typeof data.length !== 'number') {
+      stats.skipped = true;
+      return stats;
+    }
+    if (!info) {
+      stats.skipped = true;
+      stats.total = Math.floor(data.length / 4);
+      return stats;
+    }
     var s = info.settings;
-    if (!s.enabled) { stats.skipped = true; stats.total = Math.floor(data.length / 4); return stats; }
-    var kr = info.kr, kg = info.kg, kb = info.kb;
-    var t0 = info.t0, t1 = info.t1, band = Math.max(1e-6, t1 - t0);
-    var t0sq = t0 * t0, t1sq = t1 * t1;
-    var spill = info.spill, channel = info.channel;
-    stats.t0 = t0; stats.t1 = t1;
+    if (!s.enabled) {
+      stats.skipped = true;
+      stats.total = Math.floor(data.length / 4);
+      return stats;
+    }
+    var kr = info.kr,
+      kg = info.kg,
+      kb = info.kb;
+    var t0 = info.t0,
+      t1 = info.t1,
+      band = Math.max(1e-6, t1 - t0);
+    var t0sq = t0 * t0,
+      t1sq = t1 * t1;
+    var spill = info.spill,
+      channel = info.channel;
+    stats.t0 = t0;
+    stats.t1 = t1;
     var n = data.length - 3;
     for (var i = 0; i < n; i += 4) {
       stats.total++;
       var a = data[i + 3];
       if (a === 0) continue;
-      var r = data[i], g = data[i + 1], b = data[i + 2];
+      var r = data[i],
+        g = data[i + 1],
+        b = data[i + 2];
       var sum = r + g + b;
       if (sum >= 8) {
         var inv = 1 / sum;
-        var dr = r * inv - kr, dg = g * inv - kg, db = b * inv - kb;
+        var dr = r * inv - kr,
+          dg = g * inv - kg,
+          db = b * inv - kb;
         var d2 = dr * dr + dg * dg + db * db;
         if (d2 <= t0sq) {
-          if (a > 2) { stats.keyed++; data[i + 3] = 0; }
+          if (a > 2) {
+            stats.keyed++;
+            data[i + 3] = 0;
+          }
         } else if (d2 < t1sq) {
           var t = (Math.sqrt(d2) - t0) / band;
-          if (t < 0) t = 0; else if (t > 1) t = 1;
+          if (t < 0) t = 0;
+          else if (t > 1) t = 1;
           var fac = t * t * (3 - 2 * t);
           var na = Math.round(a * fac);
           if (na < a) {
             data[i + 3] = na;
-            if (na < a * 0.5) stats.keyed++; else stats.partial++;
+            if (na < a * 0.5) stats.keyed++;
+            else stats.partial++;
           }
         }
       }
       if (spill > 0) {
-        var c = channel === 0 ? r : (channel === 1 ? g : b);
-        var m = channel === 0 ? (g > b ? g : b) : (channel === 1 ? (r > b ? r : b) : (r > g ? r : g));
+        var c = channel === 0 ? r : channel === 1 ? g : b;
+        var m = channel === 0 ? (g > b ? g : b) : channel === 1 ? (r > b ? r : b) : r > g ? r : g;
         var excess = c - m;
         if (excess > 0) {
           var nc = c - excess * spill;

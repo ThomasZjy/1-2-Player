@@ -63,7 +63,10 @@ export function buildComparePlan(project: Project, frame: number, mode: CompareM
     mode: mode === 'overlay' ? 'overlay' : 'difference',
     layerCount: active.length,
     topLabel: `${top.track.name} · ${top.clip.name}`,
-    bottomLabel: others.length === 1 && belowTop ? `${belowTop.track.name} · ${belowTop.clip.name}` : `其余 ${others.length} 层合成`,
+    bottomLabel:
+      others.length === 1 && belowTop
+        ? `${belowTop.track.name} · ${belowTop.clip.name}`
+        : `其余 ${others.length} 层合成`,
     topProject: { ...base, tracks: [topTrack] },
     bottomProject: { ...base, tracks: bottomTracks },
   };

@@ -45,7 +45,9 @@ function dirSize(dir) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) total += dirSize(full);
     else if (entry.isFile()) {
-      try { total += fs.statSync(full).size; } catch {}
+      try {
+        total += fs.statSync(full).size;
+      } catch {}
     }
   }
   return total;

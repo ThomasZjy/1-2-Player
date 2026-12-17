@@ -77,11 +77,20 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const enterSequence = useEditorStore((state) => state.enterSequence);
   const exitSequence = useEditorStore((state) => state.exitSequence);
   const scopeSequence = useMemo(
-    () => (scopeSequenceId ? (rootProject.sequences || []).find((sequence) => sequence.id === scopeSequenceId) : undefined),
+    () =>
+      scopeSequenceId ? (rootProject.sequences || []).find((sequence) => sequence.id === scopeSequenceId) : undefined,
     [rootProject.sequences, scopeSequenceId],
   );
   const project = useMemo(
-    () => (scopeSequence ? { ...rootProject, tracks: scopeSequence.tracks, currentFrame: scopeFrame, montage: scopeSequence.montage ?? null } : rootProject),
+    () =>
+      scopeSequence
+        ? {
+            ...rootProject,
+            tracks: scopeSequence.tracks,
+            currentFrame: scopeFrame,
+            montage: scopeSequence.montage ?? null,
+          }
+        : rootProject,
     [rootProject, scopeSequence, scopeFrame],
   );
   const currentFrame = project.currentFrame;
@@ -178,10 +187,25 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   }, []);
   const [audioHint, setAudioHint] = useState<{ x: number; y: number; text: string } | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const [dragGhosts, setDragGhosts] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
-  const marqueeRef = useRef<{ x: number; y: number; base: string[]; additive: boolean; active: boolean; rect: DOMRect } | null>(null);
+  const [dragGhosts, setDragGhosts] = useState<
+    { id: string; left: number; top: number; width: number; height: number }[]
+  >([]);
+  const marqueeRef = useRef<{
+    x: number;
+    y: number;
+    base: string[];
+    additive: boolean;
+    active: boolean;
+    rect: DOMRect;
+  } | null>(null);
   const kfClipboard = useRef<Keyframe | null>(null);
-  const navDrag = useRef<{ mode: 'move' | 'left' | 'right'; startX: number; startScroll: number; startZoom: number; navWidth: number } | null>(null);
+  const navDrag = useRef<{
+    mode: 'move' | 'left' | 'right';
+    startX: number;
+    startScroll: number;
+    startZoom: number;
+    navWidth: number;
+  } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
   const viewWidth = Math.max(1, scroll.width);
   // PR 式横向滚动条：zoom 表示每帧像素数，内容宽度严格等于总帧数×zoom，不留额外尾部。
@@ -190,7 +214,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const [halfFit, setHalfFit] = useState(() => window.localStorage.getItem('p12.timelineHalf') !== '0');
   const autoFitRef = useRef(true);
   const homeZoom = Math.max(0.002, Math.min(64, (halfFit ? laneWidth * 0.5 : laneWidth) / Math.max(1, total)));
-  useEffect(() => { if (autoFitRef.current) setZoom(homeZoom); }, [homeZoom, setZoom]);
+  useEffect(() => {
+    if (autoFitRef.current) setZoom(homeZoom);
+  }, [homeZoom, setZoom]);
   const minZoom = fitZoom;
   const contentWidth = Math.max(laneWidth, Math.ceil(total * zoom));
   const rowHeight = Math.max(24, Math.min(110, trackHeight || TRACK_HEIGHT));
@@ -203,7 +229,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   });
   const trackTops: number[] = [];
   let trackAcc = 0;
-  for (const value of trackHeights) { trackTops.push(trackAcc); trackAcc += value; }
+  for (const value of trackHeights) {
+    trackTops.push(trackAcc);
+    trackAcc += value;
+  }
   const tracksHeight = trackHeights.reduce((sum, value) => sum + value, 0);
   const topOf = (index: number) => (index < trackTops.length ? trackTops[index] : tracksHeight);
   const heightOf = (index: number) => trackHeights[index] ?? rowHeight;
@@ -296,7 +325,13 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       event.preventDefault();
       const current = useEditorStore.getState().zoom;
       const st = useEditorStore.getState();
-      const totalFrames = Math.max(1, st.project.tracks.reduce((max, track) => Math.max(max, ...track.clips.map((clip) => clip.start + clip.duration)), 0));
+      const totalFrames = Math.max(
+        1,
+        st.project.tracks.reduce(
+          (max, track) => Math.max(max, ...track.clips.map((clip) => clip.start + clip.duration)),
+          0,
+        ),
+      );
       const lane = Math.max(120, (element.clientWidth || 1) - HEADER_WIDTH);
       const fit = Math.max(0.002, Math.min(64, lane / Math.max(1, totalFrames)));
       // 以鼠标下方的帧为锚点缩放，避免缩放时内容整体从光标下跑掉。
@@ -323,7 +358,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     const close = (event: PointerEvent) => {
       if (!(event.target as HTMLElement | null)?.closest('.kf-menu')) setKfMenu(null);
     };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setKfMenu(null); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setKfMenu(null);
+    };
     window.addEventListener('pointerdown', close);
     window.addEventListener('keydown', onKey);
     return () => {
@@ -337,7 +374,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     const close = (event: PointerEvent) => {
       if (!(event.target as HTMLElement | null)?.closest('.kf-menu')) setLaneMenu(null);
     };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setLaneMenu(null); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLaneMenu(null);
+    };
     window.addEventListener('pointerdown', close);
     window.addEventListener('keydown', onKey);
     return () => {
@@ -407,12 +446,17 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     setCurrentFrame(frameFromClientX(event.clientX, event.currentTarget));
   };
 
-  const onRulerUp = () => { scrubbingRef.current = false; };
+  const onRulerUp = () => {
+    scrubbingRef.current = false;
+  };
 
   const onClipPointerDown = (event: React.PointerEvent<HTMLDivElement>, clip: Clip) => {
     event.stopPropagation();
     if (event.button !== 0) return;
-    if (editorMode !== 'edit') { useEditorStore.getState().selectClip(clip.id); return; }
+    if (editorMode !== 'edit') {
+      useEditorStore.getState().selectClip(clip.id);
+      return;
+    }
     setPlaying(false);
     const additive = event.ctrlKey || event.metaKey;
     const range = event.shiftKey && selectedClipId && selectedClipId !== clip.id;
@@ -433,7 +477,11 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     }
     if (!selectedClipIds.includes(clip.id)) selectClip(clip.id);
     const dragIds = selectedClipIds.includes(clip.id) ? selectedClipIds : [clip.id];
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* 合成事件无活动指针 */ }
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* 合成事件无活动指针 */
+    }
     const sourceTrack = project.tracks.find((track) => track.clips.some((item) => item.id === clip.id));
     selectTrack(sourceTrack?.id || selectedTrackId);
     const snapEdges = [0, currentFrame];
@@ -462,18 +510,26 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       el: event.currentTarget,
       previewStart: clip.start,
       previewTrackId: sourceTrack?.id || selectedTrackId,
-      members: dragIds.map((id) => {
-        const memberTrack = project.tracks.find((item) => item.clips.some((c) => c.id === id));
-        const memberClip = memberTrack?.clips.find((c) => c.id === id);
-        if (!memberTrack || !memberClip) return null;
-        return {
-          clipId: id,
-          start: memberClip.start,
-          duration: memberClip.duration,
-          trackIndex: project.tracks.indexOf(memberTrack),
-          el: document.querySelector<HTMLElement>(`[data-clip-id="${id}"]`),
-        };
-      }).filter(Boolean) as { clipId: string; start: number; duration: number; trackIndex: number; el: HTMLElement | null }[],
+      members: dragIds
+        .map((id) => {
+          const memberTrack = project.tracks.find((item) => item.clips.some((c) => c.id === id));
+          const memberClip = memberTrack?.clips.find((c) => c.id === id);
+          if (!memberTrack || !memberClip) return null;
+          return {
+            clipId: id,
+            start: memberClip.start,
+            duration: memberClip.duration,
+            trackIndex: project.tracks.indexOf(memberTrack),
+            el: document.querySelector<HTMLElement>(`[data-clip-id="${id}"]`),
+          };
+        })
+        .filter(Boolean) as {
+        clipId: string;
+        start: number;
+        duration: number;
+        trackIndex: number;
+        el: HTMLElement | null;
+      }[],
       primaryIndex: dragIds.indexOf(clip.id),
       trackDelta: 0,
     };
@@ -562,9 +618,13 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       drag.previewStart = nextStart;
       drag.previewTrackId = targetTrackId;
       drag.lastStart = nextStart;
-      const targetIndex = targetTrackId === NEW_TRACK_ID
-        ? project.tracks.length
-        : Math.max(0, project.tracks.findIndex((track) => track.id === targetTrackId));
+      const targetIndex =
+        targetTrackId === NEW_TRACK_ID
+          ? project.tracks.length
+          : Math.max(
+              0,
+              project.tracks.findIndex((track) => track.id === targetTrackId),
+            );
       const primaryIndex = drag.primaryIndex ?? 0;
       const primaryMember = drag.members?.[primaryIndex];
       const trackDelta = primaryMember ? targetIndex - primaryMember.trackIndex : 0;
@@ -576,7 +636,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           const memberStart = Math.max(0, member.start + deltaFrames);
           const memberIndex = Math.max(0, Math.min(project.tracks.length, member.trackIndex + trackDelta));
           const memberTrack = project.tracks[memberIndex];
-          const typeOk = memberIndex >= project.tracks.length || (!!memberTrack && (memberTrack.type === 'audio') === (drag.trackType === 'audio'));
+          const typeOk =
+            memberIndex >= project.tracks.length ||
+            (!!memberTrack && (memberTrack.type === 'audio') === (drag.trackType === 'audio'));
           const appliedIndex = typeOk ? memberIndex : member.trackIndex;
           if (member.el) member.el.style.transform = `translateX(${(memberStart - member.start) * zoom}px)`;
           ghosts.push({
@@ -591,13 +653,15 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       } else if (drag.el) {
         // 单个片段同样显示落点幽灵，落点轨道与多选保持一致。
         drag.el.style.transform = `translateX(${(nextStart - drag.originalStart) * zoom}px)`;
-        setDragGhosts([{
-          id: drag.clipId,
-          left: nextStart * zoom,
-          top: topOf(targetTrackId === NEW_TRACK_ID ? project.tracks.length : targetIndex) + 8,
-          width: Math.max(12, drag.duration * zoom),
-          height: clipHeightOf(targetTrackId === NEW_TRACK_ID ? project.tracks.length : targetIndex),
-        }]);
+        setDragGhosts([
+          {
+            id: drag.clipId,
+            left: nextStart * zoom,
+            top: topOf(targetTrackId === NEW_TRACK_ID ? project.tracks.length : targetIndex) + 8,
+            width: Math.max(12, drag.duration * zoom),
+            height: clipHeightOf(targetTrackId === NEW_TRACK_ID ? project.tracks.length : targetIndex),
+          },
+        ]);
       }
       drag.lastTrack = targetTrackId;
     } else {
@@ -622,7 +686,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         let createdTrackId: string | null = null;
         if (changed && drag.previewTrackId === NEW_TRACK_ID) {
           addTrack(drag.trackType as 'video' | 'audio');
-          const sameType = project.tracks.filter((track) => track.type === (drag.trackType === 'audio' ? 'audio' : 'video'));
+          const sameType = project.tracks.filter(
+            (track) => track.type === (drag.trackType === 'audio' ? 'audio' : 'video'),
+          );
           createdTrackId = sameType[sameType.length - 1]?.id || null;
         }
         if (changed && drag.members && drag.members.length > 1) {
@@ -634,7 +700,12 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
             const sameType = !!nextTrack && !!originalTrack && nextTrack.type === originalTrack.type;
             moves.push({
               clipId: member.clipId,
-              trackId: nextIndex >= project.tracks.length && createdTrackId ? createdTrackId : (sameType ? nextTrack.id : originalTrack.id),
+              trackId:
+                nextIndex >= project.tracks.length && createdTrackId
+                  ? createdTrackId
+                  : sameType
+                    ? nextTrack.id
+                    : originalTrack.id,
               start: Math.max(0, member.start + deltaFrames),
             });
             if (member.el) member.el.style.transform = '';
@@ -665,7 +736,11 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
       active: false,
       rect,
     };
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* 合成事件无活动指针 */ }
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* 合成事件无活动指针 */
+    }
     setPlaying(false);
   };
 
@@ -737,7 +812,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   const clipsVisible = useMemo(() => {
     const map = new Map<string, Clip[]>();
     for (const track of project.tracks) {
-      map.set(track.id, track.clips.filter((clip) => clip.start + clip.duration >= viewStart && clip.start <= viewEnd));
+      map.set(
+        track.id,
+        track.clips.filter((clip) => clip.start + clip.duration >= viewStart && clip.start <= viewEnd),
+      );
     }
     return map;
   }, [project.tracks, viewStart, viewEnd]);
@@ -749,7 +827,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   };
 
   const visibleStartFrame = Math.max(0, Math.min(total, scroll.left / Math.max(0.002, zoom)));
-  const visibleEndFrame = Math.max(visibleStartFrame, Math.min(total, (scroll.left + laneWidth) / Math.max(0.002, zoom)));
+  const visibleEndFrame = Math.max(
+    visibleStartFrame,
+    Math.min(total, (scroll.left + laneWidth) / Math.max(0.002, zoom)),
+  );
   // PR 滚动条：滑块宽度与位置严格按可视范围占序列总长的比例，不再有 10% 尾部或 2% 下限。
   const navWidth = Math.min(100, Math.max(0.3, ((visibleEndFrame - visibleStartFrame) / total) * 100));
   const navLeft = Math.min(100 - navWidth, Math.max(0, (visibleStartFrame / total) * 100));
@@ -821,13 +902,23 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     : null;
   const allClips = project.tracks.flatMap((track) => track.clips.map((clip) => ({ clip, track })));
   const anchorClip = linkMenu ? allClips.find((item) => item.clip.id === linkMenu.clipId)?.clip : null;
-  const linkCandidates = linkMenu && anchorClip
-    ? allClips
-        .filter((item) => item.clip.id !== anchorClip.id && item.clip.type !== 'sequence' && item.clip.type !== 'fbx' && item.clip.type !== anchorClip.type)
-        .sort((a, b) => Math.abs(a.clip.start - anchorClip.start) - Math.abs(b.clip.start - anchorClip.start))
-        .slice(0, 10)
-    : [];
-  const trackMenuClip = trackMenu && selectedClipId ? allClips.find((item) => item.clip.id === selectedClipId && item.track.id === trackMenu.trackId)?.clip || null : null;
+  const linkCandidates =
+    linkMenu && anchorClip
+      ? allClips
+          .filter(
+            (item) =>
+              item.clip.id !== anchorClip.id &&
+              item.clip.type !== 'sequence' &&
+              item.clip.type !== 'fbx' &&
+              item.clip.type !== anchorClip.type,
+          )
+          .sort((a, b) => Math.abs(a.clip.start - anchorClip.start) - Math.abs(b.clip.start - anchorClip.start))
+          .slice(0, 10)
+      : [];
+  const trackMenuClip =
+    trackMenu && selectedClipId
+      ? allClips.find((item) => item.clip.id === selectedClipId && item.track.id === trackMenu.trackId)?.clip || null
+      : null;
   const runClipAction = async (action: () => Promise<string> | string) => {
     setClipMenu(null);
     try {
@@ -839,7 +930,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   };
 
   return (
-    <section className={`timeline-pane mode-${editorMode}${scopeSequenceId ? ' scope-open' : ''}`} style={paneStyle}
+    <section
+      className={`timeline-pane mode-${editorMode}${scopeSequenceId ? ' scope-open' : ''}`}
+      style={paneStyle}
       onDragOver={(event) => {
         const types = Array.from(event.dataTransfer.types || []);
         if (!types.some((type) => type.includes('p12-effect') || type === 'text/x-p12-source')) return;
@@ -854,10 +947,19 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           event.preventDefault();
           event.stopPropagation();
           // T16/ADR-0002：审片不改时间线结构；拖入素材必须受 timeline.edit 门禁（UI+store 双重）。
-          if (!canEditTimeline(editorMode)) { onNotify?.(tx('审片模式不改时间线；请切到「剪辑」后再拖入素材'), 'error'); return; }
-          if (scopeSequenceId) { onNotify?.(tx('嵌套集合内暂不支持直接拖入素材，请先回到主时间线'), 'error'); return; }
+          if (!canEditTimeline(editorMode)) {
+            onNotify?.(tx('审片模式不改时间线；请切到「剪辑」后再拖入素材'), 'error');
+            return;
+          }
+          if (scopeSequenceId) {
+            onNotify?.(tx('嵌套集合内暂不支持直接拖入素材，请先回到主时间线'), 'error');
+            return;
+          }
           const source = project.sources.find((item) => item.id === sourceId);
-          if (!source) { onNotify?.(tx('找不到该素材，可能已被移除'), 'error'); return; }
+          if (!source) {
+            onNotify?.(tx('找不到该素材，可能已被移除'), 'error');
+            return;
+          }
           const dropTarget = event.target as HTMLElement;
           const dropTrackId = dropTarget.closest('[data-track-id]')?.getAttribute('data-track-id');
           const dropTrack = dropTrackId ? project.tracks.find((track) => track.id === dropTrackId) : null;
@@ -868,7 +970,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
               return;
             }
           }
-          const frame = dropTrack && contentRef.current ? frameFromClientX(event.clientX, contentRef.current) : project.currentFrame;
+          const frame =
+            dropTrack && contentRef.current
+              ? frameFromClientX(event.clientX, contentRef.current)
+              : project.currentFrame;
           const clipId = addClip(sourceId, dropTrack ? dropTrack.id : undefined, frame);
           if (clipId) onNotify?.(tx('已加入轨道：' + source.name), 'ok');
           else onNotify?.(tx('未能加入轨道：目标轨道类型不匹配或当前模式不可编辑'), 'error');
@@ -881,7 +986,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         const target = event.target as HTMLElement;
         const clipId = target.closest('[data-clip-id]')?.getAttribute('data-clip-id');
         const trackId = target.closest('[data-track-id]')?.getAttribute('data-track-id');
-        if (!clipId && !trackId) { onNotify?.(tx('请把效果拖到片段或轨道上'), 'error'); return; }
+        if (!clipId && !trackId) {
+          onNotify?.(tx('请把效果拖到片段或轨道上'), 'error');
+          return;
+        }
         if (visual) {
           if (clipId) applyClipEffect(clipId, visual as import('../types').EffectPreset, 70);
           else if (trackId) applyTrackEffect(trackId, visual as import('../types').EffectPreset, 70);
@@ -889,7 +997,14 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         if (audio) {
           const len = 12;
           if (clipId) {
-            setClipFade(clipId, audio === 'audioFadeIn' ? { fadeIn: len, fadeOut: 0 } : audio === 'audioFadeOut' ? { fadeIn: 0, fadeOut: len } : { fadeIn: len, fadeOut: len });
+            setClipFade(
+              clipId,
+              audio === 'audioFadeIn'
+                ? { fadeIn: len, fadeOut: 0 }
+                : audio === 'audioFadeOut'
+                  ? { fadeIn: 0, fadeOut: len }
+                  : { fadeIn: len, fadeOut: len },
+            );
           } else if (trackId) {
             applyTrackAudioFade(trackId, audio === 'audioFadeOut' ? 0 : len, audio === 'audioFadeIn' ? 0 : len);
           }
@@ -899,43 +1014,80 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
     >
       <div className="timeline-tools">
         <div className="timeline-tabs" role="tablist" aria-label={tx('时间线标签')}>
-          <button className={`timeline-tab${!scopeSequenceId ? ' active' : ''}`} role="tab" aria-selected={!scopeSequenceId} onClick={() => exitSequence(scopeStack.length)}>{tx('主时间线')}</button>
+          <button
+            className={`timeline-tab${!scopeSequenceId ? ' active' : ''}`}
+            role="tab"
+            aria-selected={!scopeSequenceId}
+            onClick={() => exitSequence(scopeStack.length)}
+          >
+            {tx('主时间线')}
+          </button>
           {scopeStack.map((entry, index) => {
             const active = index === scopeStack.length - 1;
-            const name = (rootProject.sequences || []).find((sequence) => sequence.id === entry.sequenceId)?.name || tx('未命名');
+            const name =
+              (rootProject.sequences || []).find((sequence) => sequence.id === entry.sequenceId)?.name || tx('未命名');
             return (
               <div
                 key={`${entry.sequenceId}-${entry.clipId}`}
                 className={`timeline-tab${active ? ' active' : ''}`}
                 role="tab"
                 aria-selected={active}
-                onClick={() => { if (!active) exitSequence(scopeStack.length - 1 - index); }}
+                onClick={() => {
+                  if (!active) exitSequence(scopeStack.length - 1 - index);
+                }}
               >
-                <span>{tx('集合')} · {name}</span>
+                <span>
+                  {tx('集合')} · {name}
+                </span>
                 {active && (
                   <button
                     className="timeline-tab-close"
                     title={tx('返回上一层')}
-                    onClick={(event) => { event.stopPropagation(); exitSequence(1); }}
-                  >×</button>
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      exitSequence(1);
+                    }}
+                  >
+                    ×
+                  </button>
                 )}
               </div>
             );
           })}
           <span className="spacer" />
         </div>
-        <span className="timeline-title">{tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 片段 · ${total} 帧`)}</span>
+        <span className="timeline-title">
+          {tx(`${project.tracks.reduce((sum, track) => sum + track.clips.length, 0)} 片段 · ${total} 帧`)}
+        </span>
         <div className="spacer" />
-        <button className="mini-btn timeline-undo" disabled={!undoable} onClick={undo} title={tx("撤销 Ctrl+Z")}>{tr('timeline.undo')}</button>
-        <button className="mini-btn orbit-extra" disabled={!redoable} onClick={redo} title={tx("重做 Ctrl+Shift+Z")}>{tr('timeline.redo')}</button>
+        <button className="mini-btn timeline-undo" disabled={!undoable} onClick={undo} title={tx('撤销 Ctrl+Z')}>
+          {tr('timeline.undo')}
+        </button>
+        <button className="mini-btn orbit-extra" disabled={!redoable} onClick={redo} title={tx('重做 Ctrl+Shift+Z')}>
+          {tr('timeline.redo')}
+        </button>
         <span className="tool-sep" />
-        <button className="mini-btn timeline-add-video" disabled={editorMode !== 'edit'} onClick={() => addTrack('video')} title={tx("在最上层新增视频轨")}>{tr('timeline.videoTrack')}</button>
-        <button className="mini-btn timeline-add-audio" disabled={editorMode !== 'edit'} onClick={() => addTrack('audio')} title={tx("在底部新增音频轨")}>{tr('timeline.audioTrack')}</button>
+        <button
+          className="mini-btn timeline-add-video"
+          disabled={editorMode !== 'edit'}
+          onClick={() => addTrack('video')}
+          title={tx('在最上层新增视频轨')}
+        >
+          {tr('timeline.videoTrack')}
+        </button>
+        <button
+          className="mini-btn timeline-add-audio"
+          disabled={editorMode !== 'edit'}
+          onClick={() => addTrack('audio')}
+          title={tx('在底部新增音频轨')}
+        >
+          {tr('timeline.audioTrack')}
+        </button>
         <button
           className="mini-btn orbit-extra timeline-delete-track"
           disabled={editorMode !== 'edit' || !selectedTrackId}
           onClick={() => selectedTrackId && removeTrack(selectedTrackId)}
-          title={tx("删除选中轨道（连同其上的片段，可撤销）")}
+          title={tx('删除选中轨道（连同其上的片段，可撤销）')}
         >
           {tx('删除轨道')}
         </button>
@@ -946,33 +1098,65 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
             className="mini-btn"
             title={tx('把当前帧设为入点')}
             onClick={() => setExportRange({ start: currentFrame, end: Math.max(currentFrame + 1, rangeEnd || total) })}
-          >{tx('入点')}</button>
+          >
+            {tx('入点')}
+          </button>
           <span className="zoom-label">{project.exportRange ? `${rangeStart}–${rangeEnd}` : tx('全部')}</span>
           <button
             className="mini-btn"
             title={tx('把当前帧设为出点')}
             onClick={() => setExportRange({ start: rangeStart ? rangeStart - 1 : 0, end: currentFrame + 1 })}
-          >{tx('出点')}</button>
-          <button className="mini-btn" disabled={!project.exportRange} onClick={() => setExportRange(null)}>{tx('清除')}</button>
+          >
+            {tx('出点')}
+          </button>
+          <button className="mini-btn" disabled={!project.exportRange} onClick={() => setExportRange(null)}>
+            {tx('清除')}
+          </button>
         </span>
         <span className="tool-sep range-sep" />
-        <button className={`mini-btn orbit-extra${halfFit ? ' active' : ''}`} title={tx('默认半宽：最长片段不超过时间线一半；关闭则整段适配')} onClick={() => {
-          const next = !halfFit;
-          setHalfFit(next);
-          autoFitRef.current = true;
-          window.localStorage.setItem('p12.timelineHalf', next ? '1' : '0');
-          setZoom(Math.max(0.002, Math.min(64, (next ? laneWidth * 0.5 : laneWidth) / Math.max(1, total))));
-        }}>{halfFit ? tx('半宽') : tx('全宽')}</button>
-        <span className="zoom-label orbit-extra" title={tx("滚轮 + Ctrl 缩放")}>{tx(`缩放 ${zoom.toFixed(1)}×`)}</span>
+        <button
+          className={`mini-btn orbit-extra${halfFit ? ' active' : ''}`}
+          title={tx('默认半宽：最长片段不超过时间线一半；关闭则整段适配')}
+          onClick={() => {
+            const next = !halfFit;
+            setHalfFit(next);
+            autoFitRef.current = true;
+            window.localStorage.setItem('p12.timelineHalf', next ? '1' : '0');
+            setZoom(Math.max(0.002, Math.min(64, (next ? laneWidth * 0.5 : laneWidth) / Math.max(1, total))));
+          }}
+        >
+          {halfFit ? tx('半宽') : tx('全宽')}
+        </button>
+        <span className="zoom-label orbit-extra" title={tx('滚轮 + Ctrl 缩放')}>
+          {tx(`缩放 ${zoom.toFixed(1)}×`)}
+        </span>
         <span className="zoom-label orbit-zoom">{tx(`缩放 ${zoom.toFixed(1)}×`)}</span>
         <span className="tool-sep" />
         <span className="muted small orbit-extra">{tx('轨高')}</span>
-        <button className="mini-btn orbit-extra" onClick={() => { resetTrackHeights(); onTrackHeightChange?.(rowHeight - 8); }} disabled={!onTrackHeightChange}>−</button>
+        <button
+          className="mini-btn orbit-extra"
+          onClick={() => {
+            resetTrackHeights();
+            onTrackHeightChange?.(rowHeight - 8);
+          }}
+          disabled={!onTrackHeightChange}
+        >
+          −
+        </button>
         <span className="zoom-label orbit-extra">{rowHeight}</span>
-        <button className="mini-btn orbit-extra" onClick={() => { resetTrackHeights(); onTrackHeightChange?.(rowHeight + 8); }} disabled={!onTrackHeightChange}>＋</button>
+        <button
+          className="mini-btn orbit-extra"
+          onClick={() => {
+            resetTrackHeights();
+            onTrackHeightChange?.(rowHeight + 8);
+          }}
+          disabled={!onTrackHeightChange}
+        >
+          ＋
+        </button>
         <button
           className={`mini-btn timeline-snap${snapEnabled ? ' active' : ''}`}
-          title={tx("吸附到播放头、片段边缘和入出点")}
+          title={tx('吸附到播放头、片段边缘和入出点')}
           onClick={() => {
             setSnapEnabled((current) => {
               const next = !current;
@@ -994,7 +1178,9 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         <button
           className="mini-btn danger timeline-delete"
           disabled={editorMode !== 'edit' || selectedClipIds.length === 0}
-          onClick={() => { for (const id of [...selectedClipIds]) removeClip(id); }}
+          onClick={() => {
+            for (const id of [...selectedClipIds]) removeClip(id);
+          }}
         >
           {tx('删除')}
         </button>
@@ -1011,7 +1197,10 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                   track={track}
                   rowHeight={heightOf(index)}
                   active={selectedTrackId === track.id}
-                  onSelect={() => { selectTrack(track.id); selectClip(null); }}
+                  onSelect={() => {
+                    selectTrack(track.id);
+                    selectClip(null);
+                  }}
                   onMute={() => toggleMute(track.id)}
                   onSolo={() => toggleSolo(track.id)}
                   onResize={(event) => startTrackResize(event, track)}
@@ -1019,19 +1208,18 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                     event.preventDefault();
                     event.stopPropagation();
                     selectTrack(track.id);
-                    setTrackMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 240)), trackId: track.id });
+                    setTrackMenu({
+                      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)),
+                      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 240)),
+                      trackId: track.id,
+                    });
                   }}
                 />
               ))}
             </div>
 
             <div className="timeline-content" ref={contentRef} style={{ width: contentWidth }}>
-              <div
-                className="ruler"
-                onPointerDown={onRulerDown}
-                onPointerMove={onRulerMove}
-                onPointerUp={onRulerUp}
-              >
+              <div className="ruler" onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerUp={onRulerUp}>
                 {minorTicks.map((frame) => (
                   <i key={`m${frame}`} className="ruler-minor" style={{ left: frame * zoom }} />
                 ))}
@@ -1075,103 +1263,139 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                       const clipSource = project.sources.find((source) => source.id === clip.sourceId);
                       const audioSource = clipSource && clipSource.type === 'audio' ? clipSource : null;
                       // 序列帧片段：把「张数 / 帧数 / 秒数」直接显示出来，解释一拍二导致的换算。
-                      const clipStats = clipSource && clipSource.type === 'images'
-                        ? (() => {
-                            const count = Math.max(1, (clip.outFrame || clip.inFrame + 1) - clip.inFrame + 1);
-                            const seconds = clip.duration / (project.fpsValue || 24);
-                            return `${clip.name} · ${count} 张 / ${clip.duration} 帧 / ${seconds.toFixed(1)}s`;
-                          })()
-                        : clip.name;
+                      const clipStats =
+                        clipSource && clipSource.type === 'images'
+                          ? (() => {
+                              const count = Math.max(1, (clip.outFrame || clip.inFrame + 1) - clip.inFrame + 1);
+                              const seconds = clip.duration / (project.fpsValue || 24);
+                              return `${clip.name} · ${count} 张 / ${clip.duration} 帧 / ${seconds.toFixed(1)}s`;
+                            })()
+                          : clip.name;
                       return (
-                      <div
-                        key={clip.id}
-                        data-clip-id={clip.id}
-                        className={`timeline-clip ${selectedClipIds.includes(clip.id) ? 'selected' : ''} ${clip.type}${clip.disabled ? ' disabled' : ''}`}
-                        style={{
-                          left: clip.start * zoom,
-                          width: Math.max(12, clip.duration * zoom),
-                          top: orbitLayout ? 4 : 8,
-                          height: clipHeightOf(trackIndex),
-                          lineHeight: `${clipHeightOf(trackIndex)}px`,
-
-                        }}
-                        onPointerDown={(event) => onClipPointerDown(event, clip)}
-                        onPointerMove={onClipPointerMove}
-                        onPointerUp={onClipPointerUp}
-                        onPointerCancel={onClipPointerUp}
-                        onDoubleClick={() => { if (clip.type === 'sequence') enterSequence(clip.id); }}
-                        title={clip.type === 'audio' ? '按住 Alt 上下拖动调节音量；直接拖动移动片段' : undefined}
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          selectClip(clip.id);
-                          setClipMenu({
-                            x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)),
-                            y: Math.max(8, Math.min(event.clientY, window.innerHeight - 300)),
-                            clipId: clip.id,
-                          });
-                        }}
-                      >
-                        {clip.type === 'audio' && audioSource && 'outFrame' in clip && (
-                          <WaveformCanvas
-                            path={audioSource.path}
-                            width={Math.max(12, clip.duration * zoom)}
-                            height={Math.max(12, clipHeightOf(trackIndex))}
-                            start={Math.max(0, clip.inFrame / Math.max(1, audioSource.durationFrames || 1))}
-                            end={Math.min(1, (clip.outFrame + 1) / Math.max(1, audioSource.durationFrames || 1))}
-                          />
-                        )}
-                        {clip.type === 'audio' && (
-                          <>
-                            <span className="audio-centerline" />
-                            <span className="audio-vol-line" style={{ bottom: `${Math.max(0, Math.min(100, track.volume / 2))}%` }} onPointerDown={(event) => startAudioVolumeDrag(event, track)} title={tx('上下拖动调节轨道音量')} />
-                            <span className="audio-vol-tag">{track.volume}%</span>
-                          </>
-                        )}
-                        {clip.disabled && <span className="clip-badge disabled">{tx("停用")}</span>}
-                        {clip.type === 'fbx' && <span className="clip-badge fbx">FBX</span>}
-                        {clip.type === 'sequence' && <span className="clip-badge sequence" title={tx(`嵌套序列 · ${clip.name}`)}>{tx("嵌套")}</span>}
-                        {clip.reverse && <span className="clip-badge reverse">{tx("倒放")}</span>}
-                        {clip.freezeFrame && <span className="clip-badge freeze">{tx("定格")}</span>}
-                        {clip.transitionIn && <span className="clip-badge transition" title={tx(`入点转场 · ${clip.transitionIn.type} · ${clip.transitionIn.duration} 帧`)}>{tx("转场")}</span>}
-                        {clip.blendMode && clip.blendMode !== 'normal' && <span className="clip-badge blend">{clip.blendMode}</span>}
                         <div
-                          className="trim-handle left"
-                          onPointerDown={(event) => onTrimPointerDown(event, clip, 'trim-left')}
-                          onPointerMove={(event) => { event.stopPropagation(); onClipPointerMove(event); }}
-                          onPointerUp={(event) => { event.stopPropagation(); onClipPointerUp(); }}
-                        />
-                        <span className="clip-label" title={clipStats}>{clipStats}</span>
-                        {selectedClipId === clip.id && clip.keyframes.length > 0 && (
-                          <div className="clip-kf-row">
-                            {clip.keyframes.map((keyframe) => (
-                              <i
-                                key={keyframe.id}
-                                className={`clip-kf-dot${keyframe.easing !== 'linear' ? ' eased' : ''}`}
-                                style={{ left: `${clip.duration ? Math.min(99.5, (keyframe.frame / clip.duration) * 100) : 0}%` }}
-                                title={tx(`关键帧 ${clip.start + keyframe.frame + 1} · ${keyframe.easing}`)}
-                                onPointerDown={(event) => startKeyframeDrag(event, clip, keyframe)}
-                                onContextMenu={(event) => {
-                                  event.preventDefault();
-                                  event.stopPropagation();
-                                  setKfMenu({
-                                    x: Math.max(8, Math.min(event.clientX, window.innerWidth - 190)),
-                                    y: Math.max(8, Math.min(event.clientY, window.innerHeight - 230)),
-                                    clipId: clip.id,
-                                    keyframeId: keyframe.id,
-                                  });
-                                }}
+                          key={clip.id}
+                          data-clip-id={clip.id}
+                          className={`timeline-clip ${selectedClipIds.includes(clip.id) ? 'selected' : ''} ${clip.type}${clip.disabled ? ' disabled' : ''}`}
+                          style={{
+                            left: clip.start * zoom,
+                            width: Math.max(12, clip.duration * zoom),
+                            top: orbitLayout ? 4 : 8,
+                            height: clipHeightOf(trackIndex),
+                            lineHeight: `${clipHeightOf(trackIndex)}px`,
+                          }}
+                          onPointerDown={(event) => onClipPointerDown(event, clip)}
+                          onPointerMove={onClipPointerMove}
+                          onPointerUp={onClipPointerUp}
+                          onPointerCancel={onClipPointerUp}
+                          onDoubleClick={() => {
+                            if (clip.type === 'sequence') enterSequence(clip.id);
+                          }}
+                          title={clip.type === 'audio' ? '按住 Alt 上下拖动调节音量；直接拖动移动片段' : undefined}
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            selectClip(clip.id);
+                            setClipMenu({
+                              x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)),
+                              y: Math.max(8, Math.min(event.clientY, window.innerHeight - 300)),
+                              clipId: clip.id,
+                            });
+                          }}
+                        >
+                          {clip.type === 'audio' && audioSource && 'outFrame' in clip && (
+                            <WaveformCanvas
+                              path={audioSource.path}
+                              width={Math.max(12, clip.duration * zoom)}
+                              height={Math.max(12, clipHeightOf(trackIndex))}
+                              start={Math.max(0, clip.inFrame / Math.max(1, audioSource.durationFrames || 1))}
+                              end={Math.min(1, (clip.outFrame + 1) / Math.max(1, audioSource.durationFrames || 1))}
+                            />
+                          )}
+                          {clip.type === 'audio' && (
+                            <>
+                              <span className="audio-centerline" />
+                              <span
+                                className="audio-vol-line"
+                                style={{ bottom: `${Math.max(0, Math.min(100, track.volume / 2))}%` }}
+                                onPointerDown={(event) => startAudioVolumeDrag(event, track)}
+                                title={tx('上下拖动调节轨道音量')}
                               />
-                            ))}
-                          </div>
-                        )}
-                        <div
-                          className="trim-handle right"
-                          onPointerDown={(event) => onTrimPointerDown(event, clip, 'trim-right')}
-                          onPointerMove={(event) => { event.stopPropagation(); onClipPointerMove(event); }}
-                          onPointerUp={(event) => { event.stopPropagation(); onClipPointerUp(); }}
-                        />
-                      </div>
+                              <span className="audio-vol-tag">{track.volume}%</span>
+                            </>
+                          )}
+                          {clip.disabled && <span className="clip-badge disabled">{tx('停用')}</span>}
+                          {clip.type === 'fbx' && <span className="clip-badge fbx">FBX</span>}
+                          {clip.type === 'sequence' && (
+                            <span className="clip-badge sequence" title={tx(`嵌套序列 · ${clip.name}`)}>
+                              {tx('嵌套')}
+                            </span>
+                          )}
+                          {clip.reverse && <span className="clip-badge reverse">{tx('倒放')}</span>}
+                          {clip.freezeFrame && <span className="clip-badge freeze">{tx('定格')}</span>}
+                          {clip.transitionIn && (
+                            <span
+                              className="clip-badge transition"
+                              title={tx(`入点转场 · ${clip.transitionIn.type} · ${clip.transitionIn.duration} 帧`)}
+                            >
+                              {tx('转场')}
+                            </span>
+                          )}
+                          {clip.blendMode && clip.blendMode !== 'normal' && (
+                            <span className="clip-badge blend">{clip.blendMode}</span>
+                          )}
+                          <div
+                            className="trim-handle left"
+                            onPointerDown={(event) => onTrimPointerDown(event, clip, 'trim-left')}
+                            onPointerMove={(event) => {
+                              event.stopPropagation();
+                              onClipPointerMove(event);
+                            }}
+                            onPointerUp={(event) => {
+                              event.stopPropagation();
+                              onClipPointerUp();
+                            }}
+                          />
+                          <span className="clip-label" title={clipStats}>
+                            {clipStats}
+                          </span>
+                          {selectedClipId === clip.id && clip.keyframes.length > 0 && (
+                            <div className="clip-kf-row">
+                              {clip.keyframes.map((keyframe) => (
+                                <i
+                                  key={keyframe.id}
+                                  className={`clip-kf-dot${keyframe.easing !== 'linear' ? ' eased' : ''}`}
+                                  style={{
+                                    left: `${clip.duration ? Math.min(99.5, (keyframe.frame / clip.duration) * 100) : 0}%`,
+                                  }}
+                                  title={tx(`关键帧 ${clip.start + keyframe.frame + 1} · ${keyframe.easing}`)}
+                                  onPointerDown={(event) => startKeyframeDrag(event, clip, keyframe)}
+                                  onContextMenu={(event) => {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    setKfMenu({
+                                      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 190)),
+                                      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 230)),
+                                      clipId: clip.id,
+                                      keyframeId: keyframe.id,
+                                    });
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          )}
+                          <div
+                            className="trim-handle right"
+                            onPointerDown={(event) => onTrimPointerDown(event, clip, 'trim-right')}
+                            onPointerMove={(event) => {
+                              event.stopPropagation();
+                              onClipPointerMove(event);
+                            }}
+                            onPointerUp={(event) => {
+                              event.stopPropagation();
+                              onClipPointerUp();
+                            }}
+                          />
+                        </div>
                       );
                     })}
                   </div>
@@ -1179,15 +1403,22 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
                 <div
                   className={`lane drop-zone${dragGhosts.some((ghost) => ghost.top >= tracksHeight) ? ' active' : ''}`}
                   style={{ height: 44 }}
-                  title={tx("拖到这里会自动新建一条同类型轨道")}
+                  title={tx('拖到这里会自动新建一条同类型轨道')}
                 >
-                  <span>{tx("拖到此处新建轨道")}</span>
+                  <span>{tx('拖到此处新建轨道')}</span>
                 </div>
                 {marquee && (
-                  <div className="marquee-box" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />
+                  <div
+                    className="marquee-box"
+                    style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }}
+                  />
                 )}
                 {dragGhosts.map((ghost) => (
-                  <div key={ghost.id} className="drag-ghost" style={{ left: ghost.left, top: ghost.top, width: ghost.width, height: ghost.height }} />
+                  <div
+                    key={ghost.id}
+                    className="drag-ghost"
+                    style={{ left: ghost.left, top: ghost.top, width: ghost.width, height: ghost.height }}
+                  />
                 ))}
                 <div className="playhead" style={{ left: currentFrame * zoom }} />
                 {snapFrame != null && <div className="snap-guide" style={{ left: snapFrame * zoom }} />}
@@ -1205,31 +1436,57 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
           </div>
         </div>
       </div>
-      <div className="timeline-nav" title={tx("PR 式滚动条：拖两端缩放可视范围，拖中间平移；上方刻度跟随可视范围")}>
+      <div className="timeline-nav" title={tx('PR 式滚动条：拖两端缩放可视范围，拖中间平移；上方刻度跟随可视范围')}>
         <div className="timeline-nav-rail">
           <div className="timeline-nav-track" />
           {navWidth < 96 && (
             <>
-              <span className="nav-range-label start" style={{ left: `${navLeft}%` }}>{Math.max(1, Math.round(visibleStartFrame) + 1)}</span>
-              <span className="nav-range-label end" style={{ left: `${Math.min(100, navLeft + navWidth)}%` }}>{Math.max(1, Math.round(visibleEndFrame))}</span>
+              <span className="nav-range-label start" style={{ left: `${navLeft}%` }}>
+                {Math.max(1, Math.round(visibleStartFrame) + 1)}
+              </span>
+              <span className="nav-range-label end" style={{ left: `${Math.min(100, navLeft + navWidth)}%` }}>
+                {Math.max(1, Math.round(visibleEndFrame))}
+              </span>
             </>
           )}
           <div className="timeline-nav-thumb" style={{ left: `${navLeft}%`, width: `${navWidth}%` }}>
             <i className="timeline-nav-handle left" onPointerDown={(event) => startNavDrag(event, 'left')} />
             <div className="timeline-nav-body" onPointerDown={(event) => startNavDrag(event, 'move')}>
-              <span className="nav-grip" aria-hidden="true">⋮⋮</span>
+              <span className="nav-grip" aria-hidden="true">
+                ⋮⋮
+              </span>
             </div>
             <i className="timeline-nav-handle right" onPointerDown={(event) => startNavDrag(event, 'right')} />
           </div>
         </div>
       </div>
       {audioHint && (
-        <div className="audio-hint" style={{ left: audioHint.x, top: audioHint.y }}>{audioHint.text}</div>
+        <div className="audio-hint" style={{ left: audioHint.x, top: audioHint.y }}>
+          {audioHint.text}
+        </div>
       )}
       {kfMenu && menuKeyframe && (
-        <div className="kf-menu" style={{ left: kfMenu.x, top: kfMenu.y }} onContextMenu={(event) => event.preventDefault()}>
-          <button onClick={() => { setCurrentFrame(menuKeyframe.clip.start + menuKeyframe.keyframe.frame); setKfMenu(null); }}>{tx("跳到关键帧")}</button>
-          <button onClick={() => { kfClipboard.current = menuKeyframe.keyframe; setKfMenu(null); }}>{tx("复制")}</button>
+        <div
+          className="kf-menu"
+          style={{ left: kfMenu.x, top: kfMenu.y }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <button
+            onClick={() => {
+              setCurrentFrame(menuKeyframe.clip.start + menuKeyframe.keyframe.frame);
+              setKfMenu(null);
+            }}
+          >
+            {tx('跳到关键帧')}
+          </button>
+          <button
+            onClick={() => {
+              kfClipboard.current = menuKeyframe.keyframe;
+              setKfMenu(null);
+            }}
+          >
+            {tx('复制')}
+          </button>
           <button
             disabled={!kfClipboard.current}
             onClick={() => {
@@ -1237,12 +1494,19 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
               setKfMenu(null);
             }}
           >
-            {tx("粘贴到当前帧")}
+            {tx('粘贴到当前帧')}
           </button>
-          <button onClick={() => { removeKeyframe(menuKeyframe.clip.id, menuKeyframe.keyframe.id); setKfMenu(null); }}>{tx("删除")}</button>
+          <button
+            onClick={() => {
+              removeKeyframe(menuKeyframe.clip.id, menuKeyframe.keyframe.id);
+              setKfMenu(null);
+            }}
+          >
+            {tx('删除')}
+          </button>
           <div className="kf-menu-sep" />
           <div className="kf-sub">
-            <span>{tx("补间曲线 ▸")}</span>
+            <span>{tx('补间曲线 ▸')}</span>
             <div className="kf-submenu">
               {EASING_OPTIONS.map(([value, label]) => (
                 <button
@@ -1260,55 +1524,152 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         </div>
       )}
       {clipMenu && menuClip && (
-        <div className="kf-menu clip-menu" style={{ left: clipMenu.x, top: clipMenu.y }} onContextMenu={(event) => event.preventDefault()}>
+        <div
+          className="kf-menu clip-menu"
+          style={{ left: clipMenu.x, top: clipMenu.y }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
           {menuClip.type === 'video' && (
-            <button onClick={() => void runClipAction(() => separateClipAudio(menuClip.id))}>{tr('clip.separateAudio')}</button>
+            <button onClick={() => void runClipAction(() => separateClipAudio(menuClip.id))}>
+              {tr('clip.separateAudio')}
+            </button>
           )}
-          <button onClick={() => { copyClip(menuClip.id); setClipMenu(null); onNotify?.('已复制片段', 'ok'); }}>{tr('common.copy')}</button>
-          <button onClick={() => { cutClip(menuClip.id); setClipMenu(null); onNotify?.('已剪切片段', 'ok'); }}>{tr('common.cut')}</button>
-          <button disabled={!clipboard} onClick={() => { pasteClip(); setClipMenu(null); }}>{tr('clip.pasteAtPlayhead')}</button>
+          <button
+            onClick={() => {
+              copyClip(menuClip.id);
+              setClipMenu(null);
+              onNotify?.('已复制片段', 'ok');
+            }}
+          >
+            {tr('common.copy')}
+          </button>
+          <button
+            onClick={() => {
+              cutClip(menuClip.id);
+              setClipMenu(null);
+              onNotify?.('已剪切片段', 'ok');
+            }}
+          >
+            {tr('common.cut')}
+          </button>
+          <button
+            disabled={!clipboard}
+            onClick={() => {
+              pasteClip();
+              setClipMenu(null);
+            }}
+          >
+            {tr('clip.pasteAtPlayhead')}
+          </button>
           <div className="kf-menu-sep" />
           {menuClip.linkGroupId ? (
-            <button onClick={() => { unlinkClip(menuClip.id); setClipMenu(null); }}>{tx('解除音视频链接')}</button>
+            <button
+              onClick={() => {
+                unlinkClip(menuClip.id);
+                setClipMenu(null);
+              }}
+            >
+              {tx('解除音视频链接')}
+            </button>
           ) : (
-            <button onClick={() => {
-              setLinkMenu({ x: clipMenu.x + 8, y: clipMenu.y + 8, clipId: menuClip.id });
-              setClipMenu(null);
-            }}>{tx('链接音视频…')}</button>
+            <button
+              onClick={() => {
+                setLinkMenu({ x: clipMenu.x + 8, y: clipMenu.y + 8, clipId: menuClip.id });
+                setClipMenu(null);
+              }}
+            >
+              {tx('链接音视频…')}
+            </button>
           )}
           {selectedClipIds.length >= 2 && !scopeSequenceId && (
-            <button onClick={() => { const id = nestClips(selectedClipIds); setClipMenu(null); if (id) onNotify?.(tx('已合并为集合单轨'), 'ok'); }}>{tx('合并为集合单轨')}</button>
+            <button
+              onClick={() => {
+                const id = nestClips(selectedClipIds);
+                setClipMenu(null);
+                if (id) onNotify?.(tx('已合并为集合单轨'), 'ok');
+              }}
+            >
+              {tx('合并为集合单轨')}
+            </button>
           )}
           {menuClip.type === 'sequence' && (
-            <button onClick={() => { enterSequence(menuClip.id); setClipMenu(null); }}>{tx('进入集合单轨')}</button>
+            <button
+              onClick={() => {
+                enterSequence(menuClip.id);
+                setClipMenu(null);
+              }}
+            >
+              {tx('进入集合单轨')}
+            </button>
           )}
           {menuClip.type === 'sequence' && (
-            <button onClick={() => { const ok = dissolveNestedSequence(menuClip.id); setClipMenu(null); if (ok) onNotify?.(tx('已解散集合单轨'), 'ok'); }}>{tx('解散集合单轨')}</button>
+            <button
+              onClick={() => {
+                const ok = dissolveNestedSequence(menuClip.id);
+                setClipMenu(null);
+                if (ok) onNotify?.(tx('已解散集合单轨'), 'ok');
+              }}
+            >
+              {tx('解散集合单轨')}
+            </button>
           )}
-          <button onClick={() => { toggleClipDisabled(menuClip.id); setClipMenu(null); }}>
+          <button
+            onClick={() => {
+              toggleClipDisabled(menuClip.id);
+              setClipMenu(null);
+            }}
+          >
             {menuClip.disabled ? tr('clip.enable') : tr('clip.disable')}
           </button>
           <button onClick={() => void runClipAction(() => replaceClipMedia(menuClip.id))}>{tr('clip.replace')}</button>
           {menuClip.type === 'video' && (
             <>
-              <button onClick={() => { setClipFreeze(menuClip.id, !menuClip.freezeFrame, currentFrame); setClipMenu(null); }}>
+              <button
+                onClick={() => {
+                  setClipFreeze(menuClip.id, !menuClip.freezeFrame, currentFrame);
+                  setClipMenu(null);
+                }}
+              >
                 {menuClip.freezeFrame ? tr('clip.unfreeze') : tr('clip.freeze')}
               </button>
-              <button onClick={() => { setClipReverse(menuClip.id, !menuClip.reverse); setClipMenu(null); }}>
+              <button
+                onClick={() => {
+                  setClipReverse(menuClip.id, !menuClip.reverse);
+                  setClipMenu(null);
+                }}
+              >
                 {menuClip.reverse ? tr('clip.unreverse') : tr('clip.reverse')}
               </button>
             </>
           )}
           <div className="kf-menu-sep" />
-          <button className="danger" onClick={() => { removeClip(menuClip.id); setClipMenu(null); }}>{tr('clip.delete')}</button>
+          <button
+            className="danger"
+            onClick={() => {
+              removeClip(menuClip.id);
+              setClipMenu(null);
+            }}
+          >
+            {tr('clip.delete')}
+          </button>
         </div>
       )}
       {linkMenu && (
-        <div className="kf-menu clip-menu" style={{ left: linkMenu.x, top: linkMenu.y }} onContextMenu={(event) => event.preventDefault()}>
+        <div
+          className="kf-menu clip-menu"
+          style={{ left: linkMenu.x, top: linkMenu.y }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
           <div className="menu-caption">{tx('选择要链接的片段')}</div>
           {linkCandidates.length === 0 && <div className="menu-hint">{tx('没有可链接的反向类型片段')}</div>}
           {linkCandidates.map(({ clip, track }) => (
-            <button key={clip.id} onClick={() => { linkClips([linkMenu.clipId, clip.id]); setLinkMenu(null); }}>
+            <button
+              key={clip.id}
+              onClick={() => {
+                linkClips([linkMenu.clipId, clip.id]);
+                setLinkMenu(null);
+              }}
+            >
               {track.name} · {clip.name} · {clip.start + 1}
             </button>
           ))}
@@ -1317,32 +1678,92 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
         </div>
       )}
       {trackMenu && (
-        <div className="kf-menu clip-menu" style={{ left: trackMenu.x, top: trackMenu.y }} onContextMenu={(event) => event.preventDefault()}>
-          <div className="menu-caption">{project.tracks.find((track) => track.id === trackMenu.trackId)?.name || trackMenu.trackId}</div>
-          {trackMenuClip && (trackMenuClip.type === 'video' || trackMenuClip.type === 'audio') && (
-            trackMenuClip.linkGroupId ? (
-              <button onClick={() => { unlinkClip(trackMenuClip.id); setTrackMenu(null); setClipMenu(null); }}>解除音视频链接</button>
+        <div
+          className="kf-menu clip-menu"
+          style={{ left: trackMenu.x, top: trackMenu.y }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <div className="menu-caption">
+            {project.tracks.find((track) => track.id === trackMenu.trackId)?.name || trackMenu.trackId}
+          </div>
+          {trackMenuClip &&
+            (trackMenuClip.type === 'video' || trackMenuClip.type === 'audio') &&
+            (trackMenuClip.linkGroupId ? (
+              <button
+                onClick={() => {
+                  unlinkClip(trackMenuClip.id);
+                  setTrackMenu(null);
+                  setClipMenu(null);
+                }}
+              >
+                解除音视频链接
+              </button>
             ) : (
-              <button onClick={() => { setLinkMenu({ x: trackMenu.x + 8, y: trackMenu.y + 8, clipId: trackMenuClip.id }); setTrackMenu(null); }}>链接音视频…</button>
-            )
-          )}
-          <button onClick={() => { const ids = project.tracks.find((track) => track.id === trackMenu.trackId)?.clips.map((clip) => clip.id) || []; setSelectedClips(ids); setTrackMenu(null); }}>选择该轨全部片段</button>
-          <button onClick={() => { const ids = selectedClipIds.length > 1 ? selectedClipIds : []; if (!scopeSequenceId && ids.length >= 2) { nestClips(ids); } setTrackMenu(null); }} disabled={selectedClipIds.length < 2 || !!scopeSequenceId}>合并选中片段为集合单轨</button>
+              <button
+                onClick={() => {
+                  setLinkMenu({ x: trackMenu.x + 8, y: trackMenu.y + 8, clipId: trackMenuClip.id });
+                  setTrackMenu(null);
+                }}
+              >
+                链接音视频…
+              </button>
+            ))}
+          <button
+            onClick={() => {
+              const ids =
+                project.tracks.find((track) => track.id === trackMenu.trackId)?.clips.map((clip) => clip.id) || [];
+              setSelectedClips(ids);
+              setTrackMenu(null);
+            }}
+          >
+            选择该轨全部片段
+          </button>
+          <button
+            onClick={() => {
+              const ids = selectedClipIds.length > 1 ? selectedClipIds : [];
+              if (!scopeSequenceId && ids.length >= 2) {
+                nestClips(ids);
+              }
+              setTrackMenu(null);
+            }}
+            disabled={selectedClipIds.length < 2 || !!scopeSequenceId}
+          >
+            合并选中片段为集合单轨
+          </button>
         </div>
       )}
 
       {laneMenu && (
-        <div className="kf-menu clip-menu" style={{ left: laneMenu.x, top: laneMenu.y }} onContextMenu={(event) => event.preventDefault()}>
+        <div
+          className="kf-menu clip-menu"
+          style={{ left: laneMenu.x, top: laneMenu.y }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
           <div className="menu-caption">
             {tx(`第 ${laneMenu.frame + 1} 帧`)} · {laneTrack?.name || ''}
           </div>
           {clipboard && laneTrack && !canPasteHere && (
-            <div className="menu-hint">剪贴板是{clipboard.type === 'audio' ? '音频' : '视频'}片段，不能粘贴到{laneTrack.type === 'audio' ? '音频' : '视频'}轨</div>
+            <div className="menu-hint">
+              剪贴板是{clipboard.type === 'audio' ? '音频' : '视频'}片段，不能粘贴到
+              {laneTrack.type === 'audio' ? '音频' : '视频'}轨
+            </div>
           )}
-          <button disabled={!canPasteHere} onClick={() => { pasteClip(laneMenu.trackId, laneMenu.frame); setLaneMenu(null); }}>
-            {tx("粘贴到此位置")}
+          <button
+            disabled={!canPasteHere}
+            onClick={() => {
+              pasteClip(laneMenu.trackId, laneMenu.frame);
+              setLaneMenu(null);
+            }}
+          >
+            {tx('粘贴到此位置')}
           </button>
-          <button disabled={!canPasteHere} onClick={() => { pasteClip(laneMenu.trackId, currentFrame); setLaneMenu(null); }}>
+          <button
+            disabled={!canPasteHere}
+            onClick={() => {
+              pasteClip(laneMenu.trackId, currentFrame);
+              setLaneMenu(null);
+            }}
+          >
             {tr('clip.pasteAtPlayhead')}
           </button>
         </div>
@@ -1351,9 +1772,33 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
   );
 }
 
-function TrackHeader({ track, rowHeight, active, onSelect, onMute, onSolo, onResize, onMenu }: { track: Track; rowHeight: number; active: boolean; onSelect: () => void; onMute: () => void; onSolo: () => void; onResize: (event: React.PointerEvent) => void; onMenu: (event: React.MouseEvent) => void }) {
+function TrackHeader({
+  track,
+  rowHeight,
+  active,
+  onSelect,
+  onMute,
+  onSolo,
+  onResize,
+  onMenu,
+}: {
+  track: Track;
+  rowHeight: number;
+  active: boolean;
+  onSelect: () => void;
+  onMute: () => void;
+  onSolo: () => void;
+  onResize: (event: React.PointerEvent) => void;
+  onMenu: (event: React.MouseEvent) => void;
+}) {
   return (
-    <div className={`track-header ${track.type}${active ? ' active' : ''}`} data-track-id={track.id} style={{ height: rowHeight }} onClick={onSelect} onContextMenu={onMenu}>
+    <div
+      className={`track-header ${track.type}${active ? ' active' : ''}`}
+      data-track-id={track.id}
+      style={{ height: rowHeight }}
+      onClick={onSelect}
+      onContextMenu={onMenu}
+    >
       <span className="track-kind">{track.type === 'video' ? 'V' : 'A'}</span>
       <span className="track-name">{tx(track.name)}</span>
       {track.type === 'audio' && (
@@ -1362,19 +1807,35 @@ function TrackHeader({ track, rowHeight, active, onSelect, onMute, onSolo, onRes
           title={tx(track.solo ? '取消独奏：恢复其它音频轨' : '独奏：其他轨道静音')}
           aria-label={tx('独奏')}
           aria-pressed={!!track.solo}
-          onClick={(event) => { event.stopPropagation(); onSolo(); }}
-        >S</button>
+          onClick={(event) => {
+            event.stopPropagation();
+            onSolo();
+          }}
+        >
+          S
+        </button>
       )}
       <button
         className={`mute-btn${track.muted ? ' muted' : ''}`}
-        title={tx(track.type === 'audio'
-          ? (track.muted ? '取消静音：恢复这条音频轨' : '静音：这条音频轨不出声，导出同样生效')
-          : (track.muted ? '恢复该轨画面与内嵌声音' : '静音：隐藏该轨画面并静音内嵌音频，导出同样生效'))}
+        title={tx(
+          track.type === 'audio'
+            ? track.muted
+              ? '取消静音：恢复这条音频轨'
+              : '静音：这条音频轨不出声，导出同样生效'
+            : track.muted
+              ? '恢复该轨画面与内嵌声音'
+              : '静音：隐藏该轨画面并静音内嵌音频，导出同样生效',
+        )}
         aria-label={tx('静音')}
         aria-pressed={!!track.muted}
-        onClick={(event) => { event.stopPropagation(); onMute(); }}
-      >M</button>
-      <span className="track-resize" title={tx("拖动调整这条轨道的高度")} onPointerDown={onResize} />
+        onClick={(event) => {
+          event.stopPropagation();
+          onMute();
+        }}
+      >
+        M
+      </button>
+      <span className="track-resize" title={tx('拖动调整这条轨道的高度')} onPointerDown={onResize} />
     </div>
   );
 }

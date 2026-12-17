@@ -89,13 +89,17 @@ export class SequentialFrameProvider {
     if (want < stream.consumed) return null; // 需要回退：交给兜底路径
     let skipped = 0;
     while (stream.consumed < want && skipped < MAX_SKIP) {
-      const dropped = await (window.api as unknown as { seqNext: (id: string) => Promise<ArrayBuffer | null> }).seqNext(stream.apiId);
+      const dropped = await (window.api as unknown as { seqNext: (id: string) => Promise<ArrayBuffer | null> }).seqNext(
+        stream.apiId,
+      );
       if (!dropped) return null;
       stream.consumed += 1;
       skipped += 1;
     }
     if (stream.consumed !== want) return null;
-    const jpeg = await (window.api as unknown as { seqNext: (id: string) => Promise<ArrayBuffer | null> }).seqNext(stream.apiId);
+    const jpeg = await (window.api as unknown as { seqNext: (id: string) => Promise<ArrayBuffer | null> }).seqNext(
+      stream.apiId,
+    );
     if (!jpeg) return null;
     stream.consumed += 1;
     try {

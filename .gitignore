@@ -27,3 +27,6 @@ NVIDIA Corporation/
 dist-dryrun/
 # 调试脚本在 out 下重复生成 demo/demo 的残留（不入库）
 demo/demo/
+
+# P1: 覆盖率报告（本地产物，CI 以 artifacts 存档）
+coverage/

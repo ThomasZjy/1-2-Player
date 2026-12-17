@@ -10,12 +10,16 @@
     for (var i = 0; i < line.length; i += 1) {
       var ch = line[i];
       if (quoted) {
-        if (ch === '"' && line[i + 1] === '"') { value += '"'; i += 1; }
-        else if (ch === '"') quoted = false;
+        if (ch === '"' && line[i + 1] === '"') {
+          value += '"';
+          i += 1;
+        } else if (ch === '"') quoted = false;
         else value += ch;
       } else if (ch === '"') quoted = true;
-      else if (ch === ',') { cells.push(value.trim()); value = ''; }
-      else value += ch;
+      else if (ch === ',') {
+        cells.push(value.trim());
+        value = '';
+      } else value += ch;
     }
     cells.push(value.trim());
     return cells;
@@ -31,10 +35,14 @@
 
   function parse(text) {
     var source = String(text == null ? '' : text).replace(/^\ufeff/, '');
-    var lines = source.split(/\r?\n/).filter(function (line) { return line.trim() !== '' && line.trim().charAt(0) !== '#'; });
+    var lines = source.split(/\r?\n/).filter(function (line) {
+      return line.trim() !== '' && line.trim().charAt(0) !== '#';
+    });
     if (!lines.length) return { rows: [], skipped: 0, header: false };
     var first = parseLine(lines[0]);
-    var hasHeader = first.some(function (cell) { return /帧|frame|hold|持续|exposure|一拍/i.test(String(cell)); });
+    var hasHeader = first.some(function (cell) {
+      return /帧|frame|hold|持续|exposure|一拍/i.test(String(cell));
+    });
     var frameCol = 0;
     var holdCol = first.length > 1 ? 1 : -1;
     var noteCol = -1;
@@ -51,9 +59,15 @@
     body.forEach(function (line) {
       var cells = parseLine(line);
       var frame = Number(cells[frameCol]);
-      if (!Number.isFinite(frame) || frame < 0) { skipped += 1; return; }
+      if (!Number.isFinite(frame) || frame < 0) {
+        skipped += 1;
+        return;
+      }
       var hold = holdCol >= 0 ? Number(cells[holdCol]) : 1;
-      if (!Number.isFinite(hold)) { skipped += 1; return; }
+      if (!Number.isFinite(hold)) {
+        skipped += 1;
+        return;
+      }
       var key = Math.round(frame);
       map[key] = {
         frame: key,
@@ -61,7 +75,13 @@
         note: noteCol >= 0 ? String(cells[noteCol] || '') : '',
       };
     });
-    var rows = Object.keys(map).map(function (key) { return map[key]; }).sort(function (a, b) { return a.frame - b.frame; });
+    var rows = Object.keys(map)
+      .map(function (key) {
+        return map[key];
+      })
+      .sort(function (a, b) {
+        return a.frame - b.frame;
+      });
     return { rows: rows, skipped: skipped, header: hasHeader };
   }
 

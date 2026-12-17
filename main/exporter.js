@@ -11,18 +11,28 @@ const cache = require('./cache');
 const active = new Map();
 
 function sanitize(name) {
-  return String(name)
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .replace(/\s+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_|_$/g, '')
-    .slice(0, 80) || 'sequence';
+  return (
+    String(name)
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/\s+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 80) || 'sequence'
+  );
 }
 
 function timestamp() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
-  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+  return (
+    d.getFullYear() +
+    pad(d.getMonth() + 1) +
+    pad(d.getDate()) +
+    '_' +
+    pad(d.getHours()) +
+    pad(d.getMinutes()) +
+    pad(d.getSeconds())
+  );
 }
 
 function ensureDir(dir) {
@@ -36,8 +46,17 @@ function even(n) {
 
 async function makeBlackPng(filePath, width, height) {
   await ffmpeg.run([
-    '-f', 'lavfi', '-i', 'color=c=black:s=' + width + 'x' + height + ':r=1',
-    '-frames:v', '1', '-c:v', 'png', '-pix_fmt', 'rgb24', filePath,
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=black:s=' + width + 'x' + height + ':r=1',
+    '-frames:v',
+    '1',
+    '-c:v',
+    'png',
+    '-pix_fmt',
+    'rgb24',
+    filePath,
   ]);
 }
 
@@ -62,27 +81,84 @@ async function exportMov(job, sequence, plan, fps, outputPath, options, send) {
   await makeBlackPng(blackPath, width, height);
   buildList(listPath, plan, fps, blackPath);
   const crf = Math.max(0, Math.min(51, Number(options.crf) || 18));
-  const preset = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow'].includes(options.preset)
-    ? options.preset : 'medium';
-  const filter = '[0:v]scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease,' +
-    'pad=' + width + ':' + height + ':(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba[fg];' +
+  const preset = [
+    'ultrafast',
+    'superfast',
+    'veryfast',
+    'faster',
+    'fast',
+    'medium',
+    'slow',
+    'slower',
+    'veryslow',
+  ].includes(options.preset)
+    ? options.preset
+    : 'medium';
+  const filter =
+    '[0:v]scale=' +
+    width +
+    ':' +
+    height +
+    ':force_original_aspect_ratio=decrease,' +
+    'pad=' +
+    width +
+    ':' +
+    height +
+    ':(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba[fg];' +
     '[1:v][fg]overlay=format=auto,format=yuv420p[v]';
   const args = [
-    '-f', 'concat', '-safe', '0', '-i', listPath,
-    '-f', 'lavfi', '-i', 'color=c=black:s=' + width + 'x' + height + ':r=' + fps.arg,
-    '-filter_complex', filter,
-    '-map', '[v]',
-    '-c:v', 'libx264', '-preset', preset, '-crf', String(crf),
-    '-r', fps.arg, '-fps_mode', 'cfr', '-frames:v', String(plan.length),
-    '-movflags', '+faststart', '-an', '-tag:v', 'avc1',
-    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-f', 'mov', partPath,
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    listPath,
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=black:s=' + width + 'x' + height + ':r=' + fps.arg,
+    '-filter_complex',
+    filter,
+    '-map',
+    '[v]',
+    '-c:v',
+    'libx264',
+    '-preset',
+    preset,
+    '-crf',
+    String(crf),
+    '-r',
+    fps.arg,
+    '-fps_mode',
+    'cfr',
+    '-frames:v',
+    String(plan.length),
+    '-movflags',
+    '+faststart',
+    '-an',
+    '-tag:v',
+    'avc1',
+    '-colorspace',
+    'bt709',
+    '-color_primaries',
+    'bt709',
+    '-color_trc',
+    'bt709',
+    '-f',
+    'mov',
+    partPath,
   ];
   try {
     const ffJob = ffmpeg.start(args, {
       id: job.id,
       onProgress: (p) => {
-        if (p.frame != null) send('export:progress', { jobId: job.id, frame: p.frame, total: plan.length, percent: Math.min(100, Math.round(p.frame / plan.length * 100)) });
+        if (p.frame != null)
+          send('export:progress', {
+            jobId: job.id,
+            frame: p.frame,
+            total: plan.length,
+            percent: Math.min(100, Math.round((p.frame / plan.length) * 100)),
+          });
       },
     });
     await ffJob.promise;
@@ -96,15 +172,26 @@ async function exportMov(job, sequence, plan, fps, outputPath, options, send) {
       outputPath,
       frames: count,
       expected: plan.length,
-      warning: count != null && count !== plan.length ? '导出帧数与时间线不一致：期望 ' + plan.length + '，实际 ' + count : null,
+      warning:
+        count != null && count !== plan.length
+          ? '导出帧数与时间线不一致：期望 ' + plan.length + '，实际 ' + count
+          : null,
     });
   } catch (err) {
-    try { fs.unlinkSync(partPath); } catch {}
+    try {
+      fs.unlinkSync(partPath);
+    } catch {}
     throw err;
   } finally {
-    try { fs.unlinkSync(listPath); } catch {}
-    try { fs.unlinkSync(blackPath); } catch {}
-    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    try {
+      fs.unlinkSync(listPath);
+    } catch {}
+    try {
+      fs.unlinkSync(blackPath);
+    } catch {}
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {}
   }
 }
 
@@ -140,21 +227,45 @@ async function exportPng(job, sequence, plan, fps, outputPath, options, send) {
   const startNumber = plan.length ? plan[0].timelineFrame : 1;
   const pattern = path.join(outDir, 'frame_%06d.png');
   const args = [
-    '-f', 'concat', '-safe', '0', '-i', listPath,
-    '-fps_mode', 'passthrough', '-frames:v', String(plan.length),
-    '-c:v', 'png', '-pix_fmt', 'rgba',
-    '-f', 'image2', '-start_number', String(startNumber), pattern,
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    listPath,
+    '-fps_mode',
+    'passthrough',
+    '-frames:v',
+    String(plan.length),
+    '-c:v',
+    'png',
+    '-pix_fmt',
+    'rgba',
+    '-f',
+    'image2',
+    '-start_number',
+    String(startNumber),
+    pattern,
   ];
   try {
     const ffJob = ffmpeg.start(args, {
       id: job.id,
       onProgress: (p) => {
-        if (p.frame != null) send('export:progress', { jobId: job.id, frame: p.frame, total: plan.length, percent: Math.min(100, Math.round(p.frame / plan.length * 100)) });
+        if (p.frame != null)
+          send('export:progress', {
+            jobId: job.id,
+            frame: p.frame,
+            total: plan.length,
+            percent: Math.min(100, Math.round((p.frame / plan.length) * 100)),
+          });
       },
     });
     await ffJob.promise;
     if (job.cancelled) throw Object.assign(new Error('已取消'), { code: 'CANCELLED' });
-    let files = fs.readdirSync(outDir).filter((n) => /^frame_\d+\.png$/.test(n)).sort();
+    let files = fs
+      .readdirSync(outDir)
+      .filter((n) => /^frame_\d+\.png$/.test(n))
+      .sort();
     if (files.length !== plan.length) {
       throw new Error('PNG 导出帧数不符：期望 ' + plan.length + '，实际 ' + files.length);
     }
@@ -165,12 +276,28 @@ async function exportPng(job, sequence, plan, fps, outputPath, options, send) {
         const item = plan[i];
         const to = targetName(item, i, plan, used);
         fs.renameSync(path.join(outDir, files[i]), path.join(outDir, to));
-        manifest.push([to, item.timelineFrame, item.asset ? item.asset.name : '（缺帧）', item.slot.frameNumber, item.slot.hold].join(','));
+        manifest.push(
+          [
+            to,
+            item.timelineFrame,
+            item.asset ? item.asset.name : '（缺帧）',
+            item.slot.frameNumber,
+            item.slot.hold,
+          ].join(','),
+        );
       }
     } else {
       for (let i = 0; i < files.length; i++) {
         const item = plan[i];
-        manifest.push([files[i], item.timelineFrame, item.asset ? item.asset.name : '（缺帧）', item.slot.frameNumber, item.slot.hold].join(','));
+        manifest.push(
+          [
+            files[i],
+            item.timelineFrame,
+            item.asset ? item.asset.name : '（缺帧）',
+            item.slot.frameNumber,
+            item.slot.hold,
+          ].join(','),
+        );
       }
     }
     const manifestPath = path.join(outDir, 'frame_map.csv');
@@ -184,9 +311,15 @@ async function exportPng(job, sequence, plan, fps, outputPath, options, send) {
       warning: null,
     });
   } finally {
-    try { fs.unlinkSync(listPath); } catch {}
-    try { fs.unlinkSync(blackPath); } catch {}
-    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    try {
+      fs.unlinkSync(listPath);
+    } catch {}
+    try {
+      fs.unlinkSync(blackPath);
+    } catch {}
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {}
   }
 }
 

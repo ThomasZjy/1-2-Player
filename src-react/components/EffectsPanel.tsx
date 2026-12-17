@@ -16,9 +16,12 @@ const AUDIO_PRESETS: { id: AudioPreset; label: string; hint: string }[] = [
   { id: 'audioFadeOutIn', label: '音频淡出淡入', hint: '中间低、两端高' },
 ];
 const TRANSITIONS: { id: TransitionPreset; label: string }[] = [
-  { id: 'dissolve', label: '叠化' }, { id: 'black', label: '黑场' },
-  { id: 'slideLeft', label: '左滑' }, { id: 'slideRight', label: '右滑' },
-  { id: 'wipeLeft', label: '划像' }, { id: 'white', label: '白场' },
+  { id: 'dissolve', label: '叠化' },
+  { id: 'black', label: '黑场' },
+  { id: 'slideLeft', label: '左滑' },
+  { id: 'slideRight', label: '右滑' },
+  { id: 'wipeLeft', label: '划像' },
+  { id: 'white', label: '白场' },
 ];
 
 function MirrorIcon({ axis }: { axis: MirrorAxis }) {
@@ -60,21 +63,31 @@ export default function EffectsPanel() {
   const [notice, setNotice] = useState('');
   const [targetMode, setTargetMode] = useState<'auto' | 'clip' | 'track'>('auto');
   // 切换片段/轨道/目标时清掉上一次操作的提示，避免在音频轨上还显示“整轨关闭水平镜像”等旧文案。
-  useEffect(() => { setNotice(''); }, [selectedClipId, selectedTrackId, targetMode]);
+  useEffect(() => {
+    setNotice('');
+  }, [selectedClipId, selectedTrackId, targetMode]);
   const autoTrack = !!selectedTrack && (!selected || selected.track.id !== selectedTrack.id);
   const useTrack = targetMode === 'track' || (targetMode === 'auto' && autoTrack);
   const canApply = category === 'transition' ? false : useTrack ? !!selectedTrack : !!selected;
   // 镜像按当前“效果目标”（自动/片段/整轨）求值；音频片段与音频轨没有画面可镜像。
   const visualClips = useTrack
-    ? (selectedTrack ? selectedTrack.clips.filter((clip) => clip.type !== 'audio') : [])
-    : (selected && selected.clip.type !== 'audio' ? [selected.clip] : []);
+    ? selectedTrack
+      ? selectedTrack.clips.filter((clip) => clip.type !== 'audio')
+      : []
+    : selected && selected.clip.type !== 'audio'
+      ? [selected.clip]
+      : [];
   const canMirror = category === 'visual' && visualClips.length > 0 && canEditEffects(editorMode);
-  const mirrorOn = (axis: MirrorAxis) => visualClips.length > 0 && visualClips.every((clip) => !!clip.transform?.[mirrorKey(axis)]);
+  const mirrorOn = (axis: MirrorAxis) =>
+    visualClips.length > 0 && visualClips.every((clip) => !!clip.transform?.[mirrorKey(axis)]);
   const mirrorX = mirrorOn('x');
   const mirrorY = mirrorOn('y');
 
   const toggleMirror = (axis: MirrorAxis) => {
-    if (!canMirror) { setNotice(tx('先选择带画面的片段或轨道')); return; }
+    if (!canMirror) {
+      setNotice(tx('先选择带画面的片段或轨道'));
+      return;
+    }
     const nextOn = !mirrorOn(axis);
     const label = `${useTrack ? '整轨' : '片段'}${nextOn ? '开启' : '关闭'}${axis === 'x' ? '水平' : '垂直'}镜像`;
     if (useTrack) {
@@ -90,9 +103,18 @@ export default function EffectsPanel() {
 
   const apply = (id: string) => {
     if (useTrack) {
-      if (!selectedTrack) { setNotice(tx('先在时间线选择轨道')); return; }
-      if (category === 'transition') { setNotice(tx('转场在审片序列的段间设置，不在轨道上')); return; }
-      if (category === 'visual' && selectedTrack.type === 'audio') { setNotice(tx('音频轨道没有画面效果')); return; }
+      if (!selectedTrack) {
+        setNotice(tx('先在时间线选择轨道'));
+        return;
+      }
+      if (category === 'transition') {
+        setNotice(tx('转场在审片序列的段间设置，不在轨道上'));
+        return;
+      }
+      if (category === 'visual' && selectedTrack.type === 'audio') {
+        setNotice(tx('音频轨道没有画面效果'));
+        return;
+      }
       if (category === 'audio') {
         const len = 12;
         const fadeIn = id === 'audioFadeOut' ? 0 : len;
@@ -105,14 +127,26 @@ export default function EffectsPanel() {
       setNotice(tx('已应用到整条轨道'));
       return;
     }
-    if (!selected) { setNotice(tx('先在时间线选择片段或轨道')); return; }
-    if (category === 'transition') { setNotice(tx('转场在审片序列的段间设置，不在单个片段上')); return; }
+    if (!selected) {
+      setNotice(tx('先在时间线选择片段或轨道'));
+      return;
+    }
+    if (category === 'transition') {
+      setNotice(tx('转场在审片序列的段间设置，不在单个片段上'));
+      return;
+    }
     if (category === 'audio') {
-      if (selected.clip.type === 'images') { setNotice(tx('图片片段没有音频')); return; }
+      if (selected.clip.type === 'images') {
+        setNotice(tx('图片片段没有音频'));
+        return;
+      }
       const len = Math.min(12, Math.max(1, selected.clip.duration));
-      const patch = id === 'audioFadeIn' ? { fadeIn: len, fadeOut: 0 }
-        : id === 'audioFadeOut' ? { fadeIn: 0, fadeOut: len }
-        : { fadeIn: len, fadeOut: len };
+      const patch =
+        id === 'audioFadeIn'
+          ? { fadeIn: len, fadeOut: 0 }
+          : id === 'audioFadeOut'
+            ? { fadeIn: 0, fadeOut: len }
+            : { fadeIn: len, fadeOut: len };
       setClipFade(selected.clip.id, patch);
       setNotice(tx('已应用到所选片段'));
       return;
@@ -131,7 +165,16 @@ export default function EffectsPanel() {
       </div>
       <div className="effects-cats">
         {(['visual', 'audio', 'transition'] as Category[]).map((item) => (
-          <button key={item} className={category === item ? 'active' : ''} onClick={() => { setCategory(item); setTargetMode('auto'); setActive(''); setNotice(''); }}>
+          <button
+            key={item}
+            className={category === item ? 'active' : ''}
+            onClick={() => {
+              setCategory(item);
+              setTargetMode('auto');
+              setActive('');
+              setNotice('');
+            }}
+          >
             {tx(item === 'visual' ? '画面' : item === 'audio' ? '音频' : '转场')}
           </button>
         ))}
@@ -145,16 +188,27 @@ export default function EffectsPanel() {
                 key={mode}
                 className={targetMode === mode ? 'active' : ''}
                 disabled={(mode === 'clip' && !selected) || (mode === 'track' && !selectedTrack)}
-                onClick={() => { setTargetMode(mode); setNotice(''); }}
+                onClick={() => {
+                  setTargetMode(mode);
+                  setNotice('');
+                }}
               >
                 {tx(mode === 'auto' ? '自动' : mode === 'clip' ? '片段' : '整轨')}
               </button>
             ))}
           </div>
         )}
-        <b>{useTrack ? (selectedTrack?.name || tx('未选择轨道')) : (selected?.clip.name || tx('未选择片段'))}</b>
-        {useTrack && selectedTrack && <span className="muted small">{selectedTrack.clips.length} {tx('片段')}</span>}
-        {!useTrack && selected && <span className="muted small">{selected.track.name} · {selected.clip.duration} {tx('帧')}</span>}
+        <b>{useTrack ? selectedTrack?.name || tx('未选择轨道') : selected?.clip.name || tx('未选择片段')}</b>
+        {useTrack && selectedTrack && (
+          <span className="muted small">
+            {selectedTrack.clips.length} {tx('片段')}
+          </span>
+        )}
+        {!useTrack && selected && (
+          <span className="muted small">
+            {selected.track.name} · {selected.clip.duration} {tx('帧')}
+          </span>
+        )}
         <span className="effects-target-hint muted small">{useTrack ? tx('整轨 · 一次撤销') : tx('仅当前片段')}</span>
       </div>
       {category === 'visual' && (
@@ -174,9 +228,11 @@ export default function EffectsPanel() {
                   aria-pressed={on}
                   className={`mirror-btn${on ? ' active' : ''}`}
                   disabled={!canMirror}
-                  title={tx(axis === 'x'
-                    ? '水平镜像：左右翻转当前目标，围绕画面中心；与预设、旋转、裁剪叠加生效'
-                    : '垂直镜像：上下翻转当前目标，围绕画面中心；与预设、旋转、裁剪叠加生效')}
+                  title={tx(
+                    axis === 'x'
+                      ? '水平镜像：左右翻转当前目标，围绕画面中心；与预设、旋转、裁剪叠加生效'
+                      : '垂直镜像：上下翻转当前目标，围绕画面中心；与预设、旋转、裁剪叠加生效',
+                  )}
                   onClick={() => toggleMirror(axis)}
                 >
                   <MirrorIcon axis={axis} />
@@ -189,32 +245,64 @@ export default function EffectsPanel() {
         </div>
       )}
       <div className="effects-grid">
-        {category === 'visual' && EFFECT_PRESETS.filter((item) => item.id !== 'none').map((item) => (
-          <button key={item.id} draggable data-effect={item.id} className={`effect-card${active === item.id ? ' active' : ''}`}
-            onDragStart={(e) => e.dataTransfer.setData('text/x-p12-effect', item.id)}
-            onClick={() => setActive(item.id)} onDoubleClick={() => apply(item.id)}>
-            <b>{tx(item.label)}</b><span>{tx(item.hint)}</span>
-          </button>
-        ))}
-        {category === 'audio' && AUDIO_PRESETS.map((item) => (
-          <button key={item.id} draggable data-effect={item.id} className={`effect-card${active === item.id ? ' active' : ''}`}
-            onDragStart={(e) => e.dataTransfer.setData('text/x-p12-audio-effect', item.id)}
-            onClick={() => setActive(item.id)} onDoubleClick={() => apply(item.id)}>
-            <b>{tx(item.label)}</b><span>{tx(item.hint)}</span>
-          </button>
-        ))}
-        {category === 'transition' && TRANSITIONS.map((item) => (
-          <button key={item.id} className="effect-card" onClick={() => apply(item.id)}>
-            <b>{tx(item.label)}</b><span>{tx('在审片序列段间应用')}</span>
-          </button>
-        ))}
+        {category === 'visual' &&
+          EFFECT_PRESETS.filter((item) => item.id !== 'none').map((item) => (
+            <button
+              key={item.id}
+              draggable
+              data-effect={item.id}
+              className={`effect-card${active === item.id ? ' active' : ''}`}
+              onDragStart={(e) => e.dataTransfer.setData('text/x-p12-effect', item.id)}
+              onClick={() => setActive(item.id)}
+              onDoubleClick={() => apply(item.id)}
+            >
+              <b>{tx(item.label)}</b>
+              <span>{tx(item.hint)}</span>
+            </button>
+          ))}
+        {category === 'audio' &&
+          AUDIO_PRESETS.map((item) => (
+            <button
+              key={item.id}
+              draggable
+              data-effect={item.id}
+              className={`effect-card${active === item.id ? ' active' : ''}`}
+              onDragStart={(e) => e.dataTransfer.setData('text/x-p12-audio-effect', item.id)}
+              onClick={() => setActive(item.id)}
+              onDoubleClick={() => apply(item.id)}
+            >
+              <b>{tx(item.label)}</b>
+              <span>{tx(item.hint)}</span>
+            </button>
+          ))}
+        {category === 'transition' &&
+          TRANSITIONS.map((item) => (
+            <button key={item.id} className="effect-card" onClick={() => apply(item.id)}>
+              <b>{tx(item.label)}</b>
+              <span>{tx('在审片序列段间应用')}</span>
+            </button>
+          ))}
       </div>
       {category === 'visual' && (
-        <label className="effects-strength">{tx('强度')} <input type="range" min={10} max={100} value={strength} onChange={(e) => setStrength(Number(e.target.value))} /> <span>{strength}%</span></label>
+        <label className="effects-strength">
+          {tx('强度')}{' '}
+          <input
+            type="range"
+            min={10}
+            max={100}
+            value={strength}
+            onChange={(e) => setStrength(Number(e.target.value))}
+          />{' '}
+          <span>{strength}%</span>
+        </label>
       )}
       <div className="effects-panel-foot">
-        <span className="muted small" title={notice || tx('双击预设应用；镜像单击切换；也能拖到片段')}>{notice || tx('双击预设应用；镜像单击切换；也能拖到片段')}</span>
-        <button className="primary-btn" disabled={!canApply || !active} onClick={() => apply(active)}>{useTrack ? tx('应用到整轨') : tx('应用到片段')}</button>
+        <span className="muted small" title={notice || tx('双击预设应用；镜像单击切换；也能拖到片段')}>
+          {notice || tx('双击预设应用；镜像单击切换；也能拖到片段')}
+        </span>
+        <button className="primary-btn" disabled={!canApply || !active} onClick={() => apply(active)}>
+          {useTrack ? tx('应用到整轨') : tx('应用到片段')}
+        </button>
       </div>
     </div>
   );

@@ -53,7 +53,10 @@ function resizeRatio(start: CropRect, handle: Handle, dx: number, dy: number, k:
       : clamp(start.right + width0 - dx - anchorX, min, 1 - anchorX);
     let w = rawW;
     let h = w * k;
-    if (h > 1) { h = 1; w = h / k; }
+    if (h > 1) {
+      h = 1;
+      w = h / k;
+    }
     const left = west ? anchorX - w : anchorX;
     const top = clamp(start.top + (height0 - h) / 2, 0, 1 - h);
     return { left, top, right: 1 - left - w, bottom: 1 - top - h };
@@ -65,7 +68,10 @@ function resizeRatio(start: CropRect, handle: Handle, dx: number, dy: number, k:
     : clamp(start.bottom + height0 - dy - anchorY, min, 1 - anchorY);
   let h = rawH;
   let w = h / k;
-  if (w > 1) { w = 1; h = w * k; }
+  if (w > 1) {
+    w = 1;
+    h = w * k;
+  }
   const top = north ? anchorY - h : anchorY;
   const left = clamp(start.left + (width0 - w) / 2, 0, 1 - w);
   return { left, top, right: 1 - left - w, bottom: 1 - top - h };
@@ -77,7 +83,10 @@ function applyRatio(crop: CropRect, target: number, baseRatio: number): CropRect
   const k = baseRatio / target;
   let w = width;
   let h = w * k;
-  if (h > height) { h = height; w = h / k; }
+  if (h > height) {
+    h = height;
+    w = h / k;
+  }
   const left = clamp(crop.left + (width - w) / 2, 0, 1 - w);
   const top = clamp(crop.top + (height - h) / 2, 0, 1 - h);
   return { left, top, right: 1 - left - w, bottom: 1 - top - h };
@@ -94,7 +103,16 @@ interface Props {
   fps?: number;
 }
 
-export default function CropDialog({ clip, source, onClose, onApply, onPreview, standalone = false, frame: frameOverride, fps = 24 }: Props) {
+export default function CropDialog({
+  clip,
+  source,
+  onClose,
+  onApply,
+  onPreview,
+  standalone = false,
+  frame: frameOverride,
+  fps = 24,
+}: Props) {
   const [crop, setCrop] = useState<CropRect>({ ...clip.crop });
   const [ratioId, setRatioId] = useState('free');
   const [pos, setPos] = useState(() => ({
@@ -110,7 +128,13 @@ export default function CropDialog({ clip, source, onClose, onApply, onPreview, 
   const baseRatio = baseWidth / Math.max(1, baseHeight);
   const target = RATIOS.find((item) => item.id === ratioId)?.ratio || 0;
   const videoRef = useRef<HTMLVideoElement>(null);
-  const clipFrame = frameOverride ?? (clip.type === 'images' || clip.type === 'video' || clip.type === 'fbx' ? ('inFrame' in clip ? clip.inFrame : 0) : 0);
+  const clipFrame =
+    frameOverride ??
+    (clip.type === 'images' || clip.type === 'video' || clip.type === 'fbx'
+      ? 'inFrame' in clip
+        ? clip.inFrame
+        : 0
+      : 0);
 
   useEffect(() => {
     if (!onPreview) return;
@@ -141,9 +165,16 @@ export default function CropDialog({ clip, source, onClose, onApply, onPreview, 
       if (!drag) return;
       const dx = (event.clientX - drag.x) / Math.max(1, drag.rect.width);
       const dy = (event.clientY - drag.y) / Math.max(1, drag.rect.height);
-      setCrop(target > 0 ? resizeRatio(drag.crop, drag.handle, dx, dy, baseRatio / target) : resizeFree(drag.crop, drag.handle, dx, dy));
+      setCrop(
+        target > 0
+          ? resizeRatio(drag.crop, drag.handle, dx, dy, baseRatio / target)
+          : resizeFree(drag.crop, drag.handle, dx, dy),
+      );
     };
-    const onUp = () => { dragRef.current = null; winDrag.current = null; };
+    const onUp = () => {
+      dragRef.current = null;
+      winDrag.current = null;
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     return () => {
@@ -166,74 +197,112 @@ export default function CropDialog({ clip, source, onClose, onApply, onPreview, 
   };
 
   const frame = clipFrame;
-  const imageUrl = source.type === 'images' ? (source.assets[0]?.thumbUrl || source.assets[0]?.originalUrl || null) : null;
+  const imageUrl =
+    source.type === 'images' ? source.assets[0]?.thumbUrl || source.assets[0]?.originalUrl || null : null;
 
   const body = (
-      <div className={standalone ? 'crop-dialog standalone' : 'crop-dialog'} role="dialog" style={standalone ? undefined : { left: pos.x, top: pos.y }}>
-        <header onPointerDown={standalone ? undefined : startWindowDrag} title={standalone ? undefined : '拖动标题栏移动窗口'}>
-          <h2>精调裁剪 · {clip.name}</h2>
-          <span className="crop-window-hint">{tx(standalone ? '独立窗口 · 可拖到第二块屏幕' : '拖动窗口标题可移动')}</span>
-          <button className="icon-btn" onClick={onClose}>×</button>
-        </header>
-        <div className="crop-dialog-body">
-          <div className="crop-fields">
-            {(['left', 'top', 'right', 'bottom'] as const).map((edge) => (
-              <label key={edge}>
-                <span>{tx(edge === 'left' ? '左' : edge === 'top' ? '上' : edge === 'right' ? '右' : '下')}</span>
-                <input
-                  type="number" min={0} max={96} step={1}
-                  value={Math.round(crop[edge] * 100)}
-                  onChange={(event) => {
-                    const value = clamp(Number(event.target.value) || 0, 0, 96) / 100;
-                    const next = { ...crop, [edge]: value };
-                    setCrop(target > 0 ? applyRatio(next, target, baseRatio) : next);
-                  }}
-                />
-                <span>%</span>
-              </label>
-            ))}
-            <label>
-              <span>{tx("比例")}</span>
-              <select value={ratioId} onChange={(event) => {
+    <div
+      className={standalone ? 'crop-dialog standalone' : 'crop-dialog'}
+      role="dialog"
+      style={standalone ? undefined : { left: pos.x, top: pos.y }}
+    >
+      <header
+        onPointerDown={standalone ? undefined : startWindowDrag}
+        title={standalone ? undefined : '拖动标题栏移动窗口'}
+      >
+        <h2>精调裁剪 · {clip.name}</h2>
+        <span className="crop-window-hint">
+          {tx(standalone ? '独立窗口 · 可拖到第二块屏幕' : '拖动窗口标题可移动')}
+        </span>
+        <button className="icon-btn" onClick={onClose}>
+          ×
+        </button>
+      </header>
+      <div className="crop-dialog-body">
+        <div className="crop-fields">
+          {(['left', 'top', 'right', 'bottom'] as const).map((edge) => (
+            <label key={edge}>
+              <span>{tx(edge === 'left' ? '左' : edge === 'top' ? '上' : edge === 'right' ? '右' : '下')}</span>
+              <input
+                type="number"
+                min={0}
+                max={96}
+                step={1}
+                value={Math.round(crop[edge] * 100)}
+                onChange={(event) => {
+                  const value = clamp(Number(event.target.value) || 0, 0, 96) / 100;
+                  const next = { ...crop, [edge]: value };
+                  setCrop(target > 0 ? applyRatio(next, target, baseRatio) : next);
+                }}
+              />
+              <span>%</span>
+            </label>
+          ))}
+          <label>
+            <span>{tx('比例')}</span>
+            <select
+              value={ratioId}
+              onChange={(event) => {
                 const id = event.target.value;
                 setRatioId(id);
                 const ratio = RATIOS.find((item) => item.id === id)?.ratio || 0;
                 if (ratio > 0) setCrop((current) => applyRatio(current, ratio, baseRatio));
-              }}>
-                {RATIOS.map((item) => <option key={item.id} value={item.id}>{tx(item.label)}</option>)}
-              </select>
-            </label>
-            <button className="mini-btn" onClick={() => setCrop({ left: 0, top: 0, right: 0, bottom: 0 })}>{tx("重置")}</button>
-            <p className="muted small">{tx("裁剪框内拖动可平移；拖四边或四角调整大小；选比例后保持比例。")}</p>
-          </div>
-          <div className="crop-preview" ref={previewRef}>
-            {imageUrl
-              ? <img src={imageUrl} alt="" draggable={false} />
-              : source.type === 'video' && source.url
-                ? <video ref={videoRef} src={source.url} muted preload="auto" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                : <div className="crop-preview-empty">{source.name}</div>}
-            <div
-              className="crop-box"
-              style={{
-                left: `${crop.left * 100}%`,
-                top: `${crop.top * 100}%`,
-                width: `${Math.max(0, 1 - crop.left - crop.right) * 100}%`,
-                height: `${Math.max(0, 1 - crop.top - crop.bottom) * 100}%`,
               }}
             >
-              <div className="crop-thirds" onPointerDown={(event) => startDrag(event, 'move')} />
-              {(['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w'] as const).map((handle) => (
-                <div key={handle} className={`crop-handle ${handle}`} onPointerDown={(event) => startDrag(event, handle)} />
+              {RATIOS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {tx(item.label)}
+                </option>
               ))}
-            </div>
-            <span className="crop-frame-tag">{tx(`第 ${frame + 1} 帧`)}</span>
-          </div>
+            </select>
+          </label>
+          <button className="mini-btn" onClick={() => setCrop({ left: 0, top: 0, right: 0, bottom: 0 })}>
+            {tx('重置')}
+          </button>
+          <p className="muted small">{tx('裁剪框内拖动可平移；拖四边或四角调整大小；选比例后保持比例。')}</p>
         </div>
-        <footer>
-          <button onClick={onClose}>{tx("取消")}</button>
-          <button className="primary" onClick={() => onApply(crop)}>{tx("应用裁剪")}</button>
-        </footer>
+        <div className="crop-preview" ref={previewRef}>
+          {imageUrl ? (
+            <img src={imageUrl} alt="" draggable={false} />
+          ) : source.type === 'video' && source.url ? (
+            <video
+              ref={videoRef}
+              src={source.url}
+              muted
+              preload="auto"
+              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+            />
+          ) : (
+            <div className="crop-preview-empty">{source.name}</div>
+          )}
+          <div
+            className="crop-box"
+            style={{
+              left: `${crop.left * 100}%`,
+              top: `${crop.top * 100}%`,
+              width: `${Math.max(0, 1 - crop.left - crop.right) * 100}%`,
+              height: `${Math.max(0, 1 - crop.top - crop.bottom) * 100}%`,
+            }}
+          >
+            <div className="crop-thirds" onPointerDown={(event) => startDrag(event, 'move')} />
+            {(['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w'] as const).map((handle) => (
+              <div
+                key={handle}
+                className={`crop-handle ${handle}`}
+                onPointerDown={(event) => startDrag(event, handle)}
+              />
+            ))}
+          </div>
+          <span className="crop-frame-tag">{tx(`第 ${frame + 1} 帧`)}</span>
+        </div>
       </div>
+      <footer>
+        <button onClick={onClose}>{tx('取消')}</button>
+        <button className="primary" onClick={() => onApply(crop)}>
+          {tx('应用裁剪')}
+        </button>
+      </footer>
+    </div>
   );
 
   if (standalone) return <div className="crop-window-root">{body}</div>;

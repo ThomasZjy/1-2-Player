@@ -11,7 +11,9 @@ export default function CropWindow() {
     const off = window.api?.on('p1:crop-payload', (data) => {
       setPayload(data as CropWindowPayload);
     });
-    return () => { off?.(); };
+    return () => {
+      off?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -19,7 +21,7 @@ export default function CropWindow() {
   }, [payload]);
 
   if (!payload) {
-    return <div className="crop-window-loading">{tx("正在打开裁剪窗口…")}</div>;
+    return <div className="crop-window-loading">{tx('正在打开裁剪窗口…')}</div>;
   }
 
   return (

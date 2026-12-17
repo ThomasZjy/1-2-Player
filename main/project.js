@@ -62,7 +62,11 @@ async function save(project) {
     project: stripRuntime(project, baseDir),
   };
   fs.writeFileSync(filePath, JSON.stringify(payload, null, 2), 'utf8');
-  logger.info('project.save', { filePath, bytes: Buffer.byteLength(JSON.stringify(payload)), sources: (project?.sources || []).length });
+  logger.info('project.save', {
+    filePath,
+    bytes: Buffer.byteLength(JSON.stringify(payload)),
+    sources: (project?.sources || []).length,
+  });
   return { canceled: false, filePath };
 }
 

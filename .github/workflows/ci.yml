@@ -11,21 +11,41 @@ permissions:
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
-          version: 11
+          version: 11.28.5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - name: Install
+      - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Lint (Biome)
+        run: pnpm lint
+      - name: Format check (Biome)
+        run: pnpm format:check
       - name: Typecheck
         run: pnpm typecheck
-      - name: Tests
+      - name: Unit tests
         run: pnpm test
+      - name: Unit coverage baseline gate
+        run: pnpm test:coverage
       - name: Build renderer
         run: pnpm build:react
+      - name: E2E smoke (dynamic port, real Electron + CDP)
+        run: pnpm e2e:smoke
+      - name: Upload quality-gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-gate-evidence
+          path: |
+            demo/tools/out/e2e-smoke.log
+            demo/tools/out/e2e-smoke-result.json
+            demo/tools/out/e2e-smoke/
+            coverage/
+          if-no-files-found: ignore
+          retention-days: 14

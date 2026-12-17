@@ -19,4 +19,7 @@ async function main() {
   console.log('imageMeta: 6 assertions passed');
 }
 
-main().catch((error) => { console.error(error); process.exit(1); });
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

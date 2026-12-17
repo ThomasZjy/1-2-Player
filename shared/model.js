@@ -101,7 +101,9 @@
         if (frames.has(e.frameNumber)) duplicates.push(e.frameNumber);
         else frames.set(e.frameNumber, e);
       }
-      var numbers = g.entries.map(function (x) { return x.frameNumber; });
+      var numbers = g.entries.map(function (x) {
+        return x.frameNumber;
+      });
       var firstFrame = numbers.length ? Math.min.apply(null, numbers) : 0;
       var lastFrame = numbers.length ? Math.max.apply(null, numbers) : 0;
       var span = lastFrame - firstFrame + 1;
@@ -118,7 +120,9 @@
       groups.push({
         prefix: g.prefix,
         entries: g.entries,
-        files: g.entries.map(function (x) { return x.file; }),
+        files: g.entries.map(function (x) {
+          return x.file;
+        }),
         count: g.entries.length,
         firstFrame: firstFrame,
         lastFrame: lastFrame,
@@ -139,7 +143,9 @@
     if (errors.length) warnings.push(errors[0]);
     for (var n = 0; n < groups.length; n++) {
       if (groups[n].duplicates.length) {
-        warnings.push('层 ' + (groups[n].prefix || '（无前缀）') + ' 有重复帧号：' + groups[n].duplicates.slice(0, 10).join(', '));
+        warnings.push(
+          '层 ' + (groups[n].prefix || '（无前缀）') + ' 有重复帧号：' + groups[n].duplicates.slice(0, 10).join(', '),
+        );
       }
       if (groups[n].missingCount) {
         warnings.push('层 ' + (groups[n].prefix || '（无前缀）') + ' 有 ' + groups[n].missingCount + ' 个缺帧');
@@ -165,10 +171,10 @@
     }
     var text = String(value == null ? '24' : value).trim();
     var known = {
-      '23.976': [24000, 1001],
-      '23.98': [24000, 1001],
-      '29.97': [30000, 1001],
-      '59.94': [60000, 1001],
+      23.976: [24000, 1001],
+      23.98: [24000, 1001],
+      29.97: [30000, 1001],
+      59.94: [60000, 1001],
     };
     if (known[text]) {
       var k = known[text];
@@ -199,9 +205,7 @@
     var total = 0;
     for (var f = Number(sequence.firstFrame); f <= Number(sequence.lastFrame); f++) {
       var asset = assetByFrame.get(f) || null;
-      var hold = asset
-        ? Math.max(1, parseInt(holds[asset.id] || defaultHold, 10) || defaultHold)
-        : defaultHold;
+      var hold = asset ? Math.max(1, parseInt(holds[asset.id] || defaultHold, 10) || defaultHold) : defaultHold;
       var slot = {
         index: slots.length,
         frameNumber: f,
@@ -216,7 +220,9 @@
       total += hold;
       slots.push(slot);
     }
-    var imageSlots = slots.filter(function (s) { return !s.missing; });
+    var imageSlots = slots.filter(function (s) {
+      return !s.missing;
+    });
 
     function slotAt(frame) {
       if (!total) return null;

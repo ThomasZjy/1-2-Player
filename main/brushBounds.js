@@ -10,8 +10,19 @@ const GAP = 12;
 function areasOf(displays) {
   return (Array.isArray(displays) ? displays : [])
     .map((display) => (display && display.workArea ? display.workArea : display))
-    .filter((area) => area && [area.x, area.y, area.width, area.height].every((value) => Number.isFinite(Number(value))) && Number(area.width) > 0 && Number(area.height) > 0)
-    .map((area) => ({ x: Math.round(Number(area.x)), y: Math.round(Number(area.y)), width: Math.round(Number(area.width)), height: Math.round(Number(area.height)) }));
+    .filter(
+      (area) =>
+        area &&
+        [area.x, area.y, area.width, area.height].every((value) => Number.isFinite(Number(value))) &&
+        Number(area.width) > 0 &&
+        Number(area.height) > 0,
+    )
+    .map((area) => ({
+      x: Math.round(Number(area.x)),
+      y: Math.round(Number(area.y)),
+      width: Math.round(Number(area.width)),
+      height: Math.round(Number(area.height)),
+    }));
 }
 
 function pickArea(rect, areas) {
@@ -21,7 +32,10 @@ function pickArea(rect, areas) {
     const overlapWidth = Math.max(0, Math.min(rect.x + rect.width, area.x + area.width) - Math.max(rect.x, area.x));
     const overlapHeight = Math.max(0, Math.min(rect.y + rect.height, area.y + area.height) - Math.max(rect.y, area.y));
     const overlap = overlapWidth * overlapHeight;
-    if (overlap > bestOverlap) { best = area; bestOverlap = overlap; }
+    if (overlap > bestOverlap) {
+      best = area;
+      bestOverlap = overlap;
+    }
   }
   if (best) return best;
   const cx = rect.x + rect.width / 2;
@@ -32,7 +46,10 @@ function pickArea(rect, areas) {
     const px = Math.max(area.x, Math.min(cx, area.x + area.width));
     const py = Math.max(area.y, Math.min(cy, area.y + area.height));
     const distance = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-    if (distance < nearestDistance) { nearest = area; nearestDistance = distance; }
+    if (distance < nearestDistance) {
+      nearest = area;
+      nearestDistance = distance;
+    }
   }
   return nearest;
 }
@@ -61,8 +78,19 @@ function fitBrushBounds(candidate, displays) {
 function defaultBrushBounds(mainBounds, displays) {
   const areas = areasOf(displays);
   if (!areas.length) return null;
-  const validMain = mainBounds && ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(Number(mainBounds[key]))) && Number(mainBounds.width) > 0 && Number(mainBounds.height) > 0;
-  const main = validMain ? { x: Number(mainBounds.x), y: Number(mainBounds.y), width: Number(mainBounds.width), height: Number(mainBounds.height) } : areas[0];
+  const validMain =
+    mainBounds &&
+    ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(Number(mainBounds[key]))) &&
+    Number(mainBounds.width) > 0 &&
+    Number(mainBounds.height) > 0;
+  const main = validMain
+    ? {
+        x: Number(mainBounds.x),
+        y: Number(mainBounds.y),
+        width: Number(mainBounds.width),
+        height: Number(mainBounds.height),
+      }
+    : areas[0];
   const area = pickArea(main, areas);
   const width = Math.min(DEFAULT_WIDTH, area.width);
   const height = Math.min(DEFAULT_HEIGHT, area.height);

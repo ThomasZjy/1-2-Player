@@ -29,11 +29,25 @@ function sessionPath() {
 function timestamp() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
-  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+  return (
+    d.getFullYear() +
+    pad(d.getMonth() + 1) +
+    pad(d.getDate()) +
+    '_' +
+    pad(d.getHours()) +
+    pad(d.getMinutes()) +
+    pad(d.getSeconds())
+  );
 }
 
 function safeName(name) {
-  return String(name || 'sequence').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').slice(0, 80) || 'sequence';
+  return (
+    String(name || 'sequence')
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/\s+/g, '_')
+      .replace(/_+/g, '_')
+      .slice(0, 80) || 'sequence'
+  );
 }
 
 function normalizeFsPath(input) {
@@ -56,7 +70,9 @@ function assertWritableTarget(target, isDirectory) {
     fs.unlinkSync(probe);
   } catch (err) {
     const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
-    const error = new Error(`目标文件夹不可写：${directory}\n${reason}\n请检查 Windows 受控文件夹访问、文件夹权限或改用“文档/视频”目录。`);
+    const error = new Error(
+      `目标文件夹不可写：${directory}\n${reason}\n请检查 Windows 受控文件夹访问、文件夹权限或改用“文档/视频”目录。`,
+    );
     error.code = err && err.code ? err.code : 'WRITE_DENIED';
     throw error;
   }
@@ -133,7 +149,10 @@ function parseVideoInfo(text) {
 
 function probeVideo(filePath) {
   return new Promise((resolve) => {
-    const child = spawn(ffmpeg.ffmpegPath(), ['-hide_banner', '-i', filePath], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(ffmpeg.ffmpegPath(), ['-hide_banner', '-i', filePath], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let text = '';
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk) => (text += chunk));
@@ -173,7 +192,11 @@ async function importVideo(filePath) {
 async function importSingleImage(filePath) {
   if (!filePath || !fs.existsSync(filePath)) throw new Error('图片文件不存在');
   const settings = settingsStore.get();
-  const sequence = await sequences.commitSingle(filePath, settings.import.singleImageHold ?? settings.import.defaultHold, settings.import.fps);
+  const sequence = await sequences.commitSingle(
+    filePath,
+    settings.import.singleImageHold ?? settings.import.defaultHold,
+    settings.import.fps,
+  );
   const internal = sequences.get(sequence.id);
   if (internal) proxy.start(internal, settings, notify).catch(() => {});
   return sourceFromSequence(sequence);
@@ -201,13 +224,15 @@ async function separateAudio(payload) {
   const waveformPath = path.join(dir, 'waveform.png');
   if (!fs.existsSync(wavPath) || fs.statSync(wavPath).size === 0) {
     try {
-      await ffmpeg.run([
-        '-i', videoPath,
-        '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le',
-        wavPath,
-      ], { id: 'separate-audio-' + videoSourceId });
+      await ffmpeg.run(['-i', videoPath, '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', wavPath], {
+        id: 'separate-audio-' + videoSourceId,
+      });
     } catch (err) {
-      if (/does not contain any stream|matches no streams|Output file .* does not contain/i.test(err.stderr || err.message || '')) {
+      if (
+        /does not contain any stream|matches no streams|Output file .* does not contain/i.test(
+          err.stderr || err.message || '',
+        )
+      ) {
         throw new Error('该视频没有可分离的音频轨');
       }
       throw err;
@@ -216,11 +241,18 @@ async function separateAudio(payload) {
   let waveformUrl = null;
   try {
     if (!fs.existsSync(waveformPath) || fs.statSync(waveformPath).size === 0) {
-      await ffmpeg.run([
-        '-i', wavPath,
-        '-filter_complex', "aformat=channel_layouts=mono,showwavespic=s=1600x180:colors=#6fbf8f,format=rgba,colorkey=0x000000:0.2:0.1",
-        '-frames:v', '1', waveformPath,
-      ], { id: 'waveform-' + videoSourceId });
+      await ffmpeg.run(
+        [
+          '-i',
+          wavPath,
+          '-filter_complex',
+          'aformat=channel_layouts=mono,showwavespic=s=1600x180:colors=#6fbf8f,format=rgba,colorkey=0x000000:0.2:0.1',
+          '-frames:v',
+          '1',
+          waveformPath,
+        ],
+        { id: 'waveform-' + videoSourceId },
+      );
     }
     waveformUrl = media.registerFile(waveformPath).url;
   } catch {
@@ -265,11 +297,18 @@ async function importAudio(filePath, fpsValue) {
   const waveformPath = path.join(dir, 'waveform.png');
   let waveformUrl = null;
   try {
-    await ffmpeg.run([
-      '-i', audioPath,
-      '-filter_complex', "aformat=channel_layouts=mono,showwavespic=s=1600x180:colors=#6fbf8f,format=rgba,colorkey=0x000000:0.2:0.1",
-      '-frames:v', '1', waveformPath,
-    ], { id: 'waveform-import-' + id });
+    await ffmpeg.run(
+      [
+        '-i',
+        audioPath,
+        '-filter_complex',
+        'aformat=channel_layouts=mono,showwavespic=s=1600x180:colors=#6fbf8f,format=rgba,colorkey=0x000000:0.2:0.1',
+        '-frames:v',
+        '1',
+        waveformPath,
+      ],
+      { id: 'waveform-import-' + id },
+    );
     waveformUrl = media.registerFile(waveformPath).url;
   } catch {}
   const file = media.registerFile(audioPath);
@@ -296,7 +335,10 @@ async function waveform(filePath) {
   const target = normalizeFsPath(filePath);
   if (!target || !fs.existsSync(target)) throw new Error('音频文件不存在');
   const stat = fs.statSync(target);
-  const key = crypto.createHash('sha1').update(target + '|' + stat.size + '|' + stat.mtimeMs).digest('hex');
+  const key = crypto
+    .createHash('sha1')
+    .update(target + '|' + stat.size + '|' + stat.mtimeMs)
+    .digest('hex');
   const dir = path.join(app.getPath('userData'), 'waveforms');
   fs.mkdirSync(dir, { recursive: true });
   const cachePath = path.join(dir, key + '.json');
@@ -309,7 +351,9 @@ async function waveform(filePath) {
   if (waveformJobs.has(key)) return waveformJobs.get(key);
   const job = (async () => {
     const data = await ffmpeg.audioPeaks(target, 1200);
-    try { fs.writeFileSync(cachePath, JSON.stringify(data)); } catch {}
+    try {
+      fs.writeFileSync(cachePath, JSON.stringify(data));
+    } catch {}
     return data;
   })().finally(() => waveformJobs.delete(key));
   waveformJobs.set(key, job);
@@ -322,24 +366,62 @@ async function makeVideoDerivatives(source) {
   const dir = cache.ensure('videos-' + source.id);
   try {
     const thumbPath = path.join(dir, 'thumb.webp');
-    await ffmpeg.run(['-ss', '0', '-i', source.path, '-frames:v', '1', '-vf', "scale=w='min(320,iw)':h=-2", '-c:v', 'libwebp', '-quality', '75', thumbPath]);
+    await ffmpeg.run([
+      '-ss',
+      '0',
+      '-i',
+      source.path,
+      '-frames:v',
+      '1',
+      '-vf',
+      "scale=w='min(320,iw)':h=-2",
+      '-c:v',
+      'libwebp',
+      '-quality',
+      '75',
+      thumbPath,
+    ]);
     const thumb = media.registerFile(thumbPath);
     source.thumbPath = thumbPath;
     source.thumbUrl = thumb.url;
-    notify('video:derivative', { sourceId: source.id, thumbUrl: source.thumbUrl, thumbPath, proxyUrl: null, proxyPath: null });
+    notify('video:derivative', {
+      sourceId: source.id,
+      thumbUrl: source.thumbUrl,
+      thumbPath,
+      proxyUrl: null,
+      proxyPath: null,
+    });
 
     if (source.width > 1920 || source.height > 1920) {
       const proxyPath = path.join(dir, 'proxy.mp4');
       await ffmpeg.run([
-        '-i', source.path,
-        '-vf', "scale=w='min(1920,iw)':h=-2",
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
-        '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', proxyPath,
+        '-i',
+        source.path,
+        '-vf',
+        "scale=w='min(1920,iw)':h=-2",
+        '-c:v',
+        'libx264',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '23',
+        '-pix_fmt',
+        'yuv420p',
+        '-an',
+        '-movflags',
+        '+faststart',
+        proxyPath,
       ]);
       const proxyMedia = media.registerFile(proxyPath);
       source.proxyPath = proxyPath;
       source.proxyUrl = proxyMedia.url;
-      notify('video:derivative', { sourceId: source.id, thumbUrl: source.thumbUrl, thumbPath, proxyUrl: source.proxyUrl, proxyPath });
+      notify('video:derivative', {
+        sourceId: source.id,
+        thumbUrl: source.thumbUrl,
+        thumbPath,
+        proxyUrl: source.proxyUrl,
+        proxyPath,
+      });
     }
   } finally {
     videoJobs.delete(source.id);
@@ -359,11 +441,14 @@ function rehydrateProject(project) {
       }
     } else if (source.type === 'video') {
       if (source.path && fs.existsSync(source.path)) source.url = media.registerFile(source.path).url;
-      if (source.proxyPath && fs.existsSync(source.proxyPath)) source.proxyUrl = media.registerFile(source.proxyPath).url;
-      if (source.thumbPath && fs.existsSync(source.thumbPath)) source.thumbUrl = media.registerFile(source.thumbPath).url;
+      if (source.proxyPath && fs.existsSync(source.proxyPath))
+        source.proxyUrl = media.registerFile(source.proxyPath).url;
+      if (source.thumbPath && fs.existsSync(source.thumbPath))
+        source.thumbUrl = media.registerFile(source.thumbPath).url;
     } else if (source.type === 'audio') {
       if (source.path && fs.existsSync(source.path)) source.url = media.registerFile(source.path).url;
-      if (source.waveformPath && fs.existsSync(source.waveformPath)) source.waveformUrl = media.registerFile(source.waveformPath).url;
+      if (source.waveformPath && fs.existsSync(source.waveformPath))
+        source.waveformUrl = media.registerFile(source.waveformPath).url;
       else source.waveformUrl = null;
     }
   }
@@ -376,7 +461,10 @@ function saveSession(project) {
   const dir = path.dirname(sessionPath());
   fs.mkdirSync(dir, { recursive: true });
   const cleanProject = project && typeof project === 'object' ? { ...project } : project;
-  if (cleanProject && typeof cleanProject === 'object') { delete cleanProject.playQueue; delete cleanProject.queueEnabled; }
+  if (cleanProject && typeof cleanProject === 'object') {
+    delete cleanProject.playQueue;
+    delete cleanProject.queueEnabled;
+  }
   const tmp = sessionPath() + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify({ version: 1, savedAt: Date.now(), project: cleanProject }, null, 2), 'utf8');
   fs.renameSync(tmp, sessionPath());
@@ -398,7 +486,9 @@ function loadSession() {
 
 function clearSession() {
   sessionActive = false;
-  try { fs.rmSync(path.dirname(sessionPath()), { recursive: true, force: true }); } catch {}
+  try {
+    fs.rmSync(path.dirname(sessionPath()), { recursive: true, force: true });
+  } catch {}
   return true;
 }
 
@@ -419,14 +509,24 @@ function resolveSequenceExportPlan(payload) {
   const count = Math.max(1, Math.floor(Number(payload.totalFrames) || 0) || originalNames.length || 1);
   const naming = payload.sequenceNaming
     ? sequenceNaming.normalizeSequenceNaming(payload.sequenceNaming)
-    : (originalNames.length ? 'original' : 'legacy');
+    : originalNames.length
+      ? 'original'
+      : 'legacy';
   const base = sequenceNaming.safeSequenceBase(payload.base || payload.name || '');
   const names = sequenceNaming.buildSequenceFilenames({ mode: naming, base, originalNames, count, format });
   const layout = payload.sequenceLayout === 'subfolder' ? 'subfolder' : 'direct';
   const baseDir = path.resolve(String(payload.outputPath || ''));
-  const outDir = layout === 'subfolder'
-    ? path.join(baseDir, sequenceNaming.sequenceFolderName({ format, projectName: payload.name || 'sequence', stamp: payload.folderStamp ? String(payload.folderStamp) : timestamp() }))
-    : baseDir;
+  const outDir =
+    layout === 'subfolder'
+      ? path.join(
+          baseDir,
+          sequenceNaming.sequenceFolderName({
+            format,
+            projectName: payload.name || 'sequence',
+            stamp: payload.folderStamp ? String(payload.folderStamp) : timestamp(),
+          }),
+        )
+      : baseDir;
   const conflicts = names.filter((name) => fs.existsSync(path.join(outDir, name)));
   return { format, naming, layout, base, names, count, outDir, conflicts, writeCsv: payload.sequenceCsv === true };
 }
@@ -451,13 +551,25 @@ function previewSequenceExport(payload) {
 function beginFrameExport(payload) {
   const id = crypto.randomUUID();
   const sequence = payload.format === 'png' || payload.format === 'exr' || payload.format === 'tiff';
-  const format = sequence ? payload.format : payload.format === 'mp4' ? 'mp4' : payload.format === 'dnxhr' ? 'dnxhr' : 'mov';
+  const format = sequence
+    ? payload.format
+    : payload.format === 'mp4'
+      ? 'mp4'
+      : payload.format === 'dnxhr'
+        ? 'dnxhr'
+        : 'mov';
   const outputPath = assertWritableTarget(payload.outputPath, sequence);
   let plan = null;
   if (sequence) {
     plan = resolveSequenceExportPlan({ ...payload, outputPath });
     if (plan.conflicts.length) {
-      const error = new Error('目标目录已存在 ' + plan.conflicts.length + ' 个同名序列帧（例如 ' + plan.conflicts[0] + '）。为避免覆盖已取消，请更换目录、命名方式或改用“新建子文件夹”。');
+      const error = new Error(
+        '目标目录已存在 ' +
+          plan.conflicts.length +
+          ' 个同名序列帧（例如 ' +
+          plan.conflicts[0] +
+          '）。为避免覆盖已取消，请更换目录、命名方式或改用“新建子文件夹”。',
+      );
       error.code = 'SEQUENCE_CONFLICT';
       throw error;
     }
@@ -477,14 +589,16 @@ function beginFrameExport(payload) {
     width: Number(payload.width) || 1920,
     height: Number(payload.height) || 1080,
     fps: payload.fps || '24',
-    audioItems: Array.isArray(payload.audioPlan) ? payload.audioPlan.map((item) => ({
-      path: item.path,
-      kind: item.kind,
-      delay: item.delaySeconds,
-      duration: item.durationSeconds,
-      start: item.sourceStartSeconds,
-      gain: item.gain,
-    })) : [],
+    audioItems: Array.isArray(payload.audioPlan)
+      ? payload.audioPlan.map((item) => ({
+          path: item.path,
+          kind: item.kind,
+          delay: item.delaySeconds,
+          duration: item.durationSeconds,
+          start: item.sourceStartSeconds,
+          gain: item.gain,
+        }))
+      : [],
   });
   activeExports.set(id, {
     id,
@@ -528,15 +642,25 @@ function writeFrame(jobId, index, data) {
 async function finishFrameExport(jobId, count) {
   const job = activeExports.get(jobId);
   if (!job) throw new Error('导出任务不存在');
-  const frames = fs.readdirSync(job.framesDir).filter((n) => /^frame_\d+\.png$/.test(n)).sort();
+  const frames = fs
+    .readdirSync(job.framesDir)
+    .filter((n) => /^frame_\d+\.png$/.test(n))
+    .sort();
   if (!frames.length) throw new Error('没有收到任何帧');
   const total = Number(count) || frames.length;
   if (frames.length !== total) throw new Error('导出帧数不完整：期望 ' + total + '，实际 ' + frames.length);
-  logger.info('export.finish.start', { jobId, total, format: job.format, outputPath: job.outputPath, audioItems: job.audioPlan.length });
+  logger.info('export.finish.start', {
+    jobId,
+    total,
+    format: job.format,
+    outputPath: job.outputPath,
+    audioItems: job.audioPlan.length,
+  });
   try {
     if (job.format === 'mov' || job.format === 'mp4' || job.format === 'dnxhr') {
       let output = job.outputPath;
-      if (!/\.(mov|mp4|mxf)$/i.test(output)) output += job.format === 'mp4' ? '.mp4' : job.format === 'dnxhr' ? '.mxf' : '.mov';
+      if (!/\.(mov|mp4|mxf)$/i.test(output))
+        output += job.format === 'mp4' ? '.mp4' : job.format === 'dnxhr' ? '.mxf' : '.mov';
       fs.mkdirSync(path.dirname(output), { recursive: true });
       // FFmpeg 写缓存目录会被 Windows 拦截；临时文件放到目标目录，成功后由 Node 改名。
       const partName = `.p12-tmp-${job.id}.${job.format === 'mp4' ? 'mp4' : job.format === 'dnxhr' ? 'mxf' : 'mov'}`;
@@ -544,30 +668,42 @@ async function finishFrameExport(jobId, count) {
       if (fs.existsSync(part)) fs.unlinkSync(part);
       const totalSeconds = Math.max(0.001, total / Math.max(1, job.fpsValue || 24));
       let audioPlan = Array.isArray(job.audioPlan) ? job.audioPlan.slice() : [];
-      const checks = await Promise.all(audioPlan.map(async (item) => {
-        if (!item.path || !fs.existsSync(item.path)) return false;
-        if (item.kind === 'video') {
-          const info = await ffmpeg.probe(item.path);
-          return !!info.hasAudio;
-        }
-        return true;
-      }));
+      const checks = await Promise.all(
+        audioPlan.map(async (item) => {
+          if (!item.path || !fs.existsSync(item.path)) return false;
+          if (item.kind === 'video') {
+            const info = await ffmpeg.probe(item.path);
+            return !!info.hasAudio;
+          }
+          return true;
+        }),
+      );
       audioPlan = audioPlan.filter((_, index) => checks[index]);
 
-      const args = [
-        '-framerate', String(job.fps),
-        '-i', path.join(job.framesDir, 'frame_%06d.png'),
-      ];
+      const args = ['-framerate', String(job.fps), '-i', path.join(job.framesDir, 'frame_%06d.png')];
       if (!job.includeAudio) audioPlan = [];
       for (const item of audioPlan) args.push('-i', item.path);
       const silentInputIndex = audioPlan.length + 1;
       if (job.includeAudio && !audioPlan.length) {
-        args.push('-f', 'lavfi', '-t', totalSeconds.toFixed(6), '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+        args.push(
+          '-f',
+          'lavfi',
+          '-t',
+          totalSeconds.toFixed(6),
+          '-i',
+          'anullsrc=channel_layout=stereo:sample_rate=48000',
+        );
       }
 
       const prores = job.codec === 'prores';
       const dnxhr = job.codec === 'dnxhr';
-      const pixelFormat = prores ? (job.proresProfile === '4444' ? 'yuv444p10le' : 'yuv422p10le') : dnxhr ? 'yuv422p10le' : 'yuv420p';
+      const pixelFormat = prores
+        ? job.proresProfile === '4444'
+          ? 'yuv444p10le'
+          : 'yuv422p10le'
+        : dnxhr
+          ? 'yuv422p10le'
+          : 'yuv420p';
       const filters = [`[0:v]pad=ceil(iw/2)*2:ceil(ih/2)*2,format=${pixelFormat}[v]`];
       const labels = [];
       let maxGain = 0;
@@ -587,8 +723,10 @@ async function finishFrameExport(jobId, count) {
           'asetpts=PTS-STARTPTS,' +
           'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,' +
           `volume=${gain.toFixed(4)},`;
-        if (fadeIn > 0.001) chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)}${item.fadeInCurve === 'qsin' ? ':curve=qsin' : ''},`;
-        if (fadeOut > 0.001) chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)}${item.fadeOutCurve === 'qsin' ? ':curve=qsin' : ''},`;
+        if (fadeIn > 0.001)
+          chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)}${item.fadeInCurve === 'qsin' ? ':curve=qsin' : ''},`;
+        if (fadeOut > 0.001)
+          chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)}${item.fadeOutCurve === 'qsin' ? ':curve=qsin' : ''},`;
         chain += `adelay=delays=${delayMs}:all=1[a${index}]`;
         filters.push(chain);
         labels.push(`[a${index}]`);
@@ -603,11 +741,11 @@ async function finishFrameExport(jobId, count) {
       } else if (labels.length === 1) {
         const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95,` : labels[0];
         filters.push(`${head}apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
-          audioOut = '[aout]';
+        audioOut = '[aout]';
       } else {
         filters.push(
           `${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,` +
-          `alimiter=limit=0.95,apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`,
+            `alimiter=limit=0.95,apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`,
         );
         audioOut = '[aout]';
       }
@@ -625,32 +763,78 @@ async function finishFrameExport(jobId, count) {
         }
         if (prores) {
           return [
-            '-c:v', 'prores_ks', '-profile:v',
-            job.proresProfile === 'proxy' ? '0' : job.proresProfile === 'lt' ? '1' : job.proresProfile === 'standard' ? '2' : job.proresProfile === '4444' ? '4' : '3',
+            '-c:v',
+            'prores_ks',
+            '-profile:v',
+            job.proresProfile === 'proxy'
+              ? '0'
+              : job.proresProfile === 'lt'
+                ? '1'
+                : job.proresProfile === 'standard'
+                  ? '2'
+                  : job.proresProfile === '4444'
+                    ? '4'
+                    : '3',
           ];
         }
         if (useNvenc) {
           return [
-            '-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr',
-            '-cq', String(job.crf == null ? 18 : job.crf), '-b:v', '0', '-spatial-aq', '1', '-threads', '0',
+            '-c:v',
+            'h264_nvenc',
+            '-preset',
+            'p5',
+            '-tune',
+            'hq',
+            '-rc',
+            'vbr',
+            '-cq',
+            String(job.crf == null ? 18 : job.crf),
+            '-b:v',
+            '0',
+            '-spatial-aq',
+            '1',
+            '-threads',
+            '0',
           ];
         }
-        return ['-c:v', 'libx264', '-preset', job.preset || 'medium', '-crf', String(job.crf == null ? 18 : job.crf), '-threads', '0'];
+        return [
+          '-c:v',
+          'libx264',
+          '-preset',
+          job.preset || 'medium',
+          '-crf',
+          String(job.crf == null ? 18 : job.crf),
+          '-threads',
+          '0',
+        ];
       };
       const runEncode = async (useNvenc) => {
         const encodedArgs = [
           ...args,
-          '-filter_complex', filters.join(';'),
-          '-map', '[v]',
+          '-filter_complex',
+          filters.join(';'),
+          '-map',
+          '[v]',
           ...(audioOut ? ['-map', audioOut] : []),
-          '-frames:v', String(total),
-          '-t', totalSeconds.toFixed(6),
+          '-frames:v',
+          String(total),
+          '-t',
+          totalSeconds.toFixed(6),
           ...buildCodec(useNvenc),
-          '-pix_fmt', pixelFormat,
+          '-pix_fmt',
+          pixelFormat,
           ...(job.format === 'mov' || job.format === 'mp4' ? ['-movflags', '+faststart'] : []),
           ...audioArgs,
-          ...tagArgs, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-          '-f', job.format === 'mp4' ? 'mp4' : job.format === 'dnxhr' ? 'mxf' : 'mov', part,
+          ...tagArgs,
+          '-colorspace',
+          'bt709',
+          '-color_primaries',
+          'bt709',
+          '-color_trc',
+          'bt709',
+          '-f',
+          job.format === 'mp4' ? 'mp4' : job.format === 'dnxhr' ? 'mxf' : 'mov',
+          part,
         ];
         await ffmpeg.run(encodedArgs, { id: 'p1-export-' + job.id });
       };
@@ -659,30 +843,42 @@ async function finishFrameExport(jobId, count) {
         await runEncode(usedNvenc);
       } catch (err) {
         if (!usedNvenc) throw err;
-        logger.info('export.nvenc.fallback', { jobId, reason: err && err.message ? String(err.message).slice(0, 400) : String(err) });
-        try { fs.rmSync(part, { force: true }); } catch {}
+        logger.info('export.nvenc.fallback', {
+          jobId,
+          reason: err && err.message ? String(err.message).slice(0, 400) : String(err),
+        });
+        try {
+          fs.rmSync(part, { force: true });
+        } catch {}
         usedNvenc = false;
         await runEncode(false);
       }
-      logger.info('export.encoder', { jobId, codec: prores ? 'prores' : dnxhr ? 'dnxhr' : usedNvenc ? 'h264_nvenc' : 'libx264' });
+      logger.info('export.encoder', {
+        jobId,
+        codec: prores ? 'prores' : dnxhr ? 'dnxhr' : usedNvenc ? 'h264_nvenc' : 'libx264',
+      });
       try {
         fs.copyFileSync(part, output);
         logger.info('export.copy.ok', { from: part, to: output });
       } catch (err) {
         const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
         logger.error('export.copy', err, { from: part, to: output });
-        const error = new Error(`无法写入导出路径：${output}\n${reason}\n请确认目标文件夹可写；Windows“受控文件夹访问”可能拦截未签名程序，请允许 1-2-Player 或改存到文档/视频文件夹。`);
+        const error = new Error(
+          `无法写入导出路径：${output}\n${reason}\n请确认目标文件夹可写；Windows“受控文件夹访问”可能拦截未签名程序，请允许 1-2-Player 或改存到文档/视频文件夹。`,
+        );
         error.code = err && err.code ? err.code : 'COPY_FAILED';
         throw error;
       } finally {
-        try { fs.unlinkSync(part); } catch {}
+        try {
+          fs.unlinkSync(part);
+        } catch {}
       }
 
       const actual = await ffmpeg.countFrames(output);
       const info = await ffmpeg.probe(output);
       const decodedAudio = await ffmpeg.audioDuration(output);
       const videoSeconds = total / Math.max(1, job.fpsValue || 24);
-      const audioSeconds = decodedAudio == null ? (info.duration || 0) : decodedAudio;
+      const audioSeconds = decodedAudio == null ? info.duration || 0 : decodedAudio;
       const deltaSeconds = Math.abs(audioSeconds - videoSeconds);
       const tolerance = Math.max(0.12, 2 / Math.max(1, job.fpsValue || 24));
       // 工程本身没有可用音频（无音频源、全部静音或未勾选音频）时，导出无声视频是正常结果，不应判失败。
@@ -701,7 +897,9 @@ async function finishFrameExport(jobId, count) {
         sampleRate: info.sampleRate,
         channels: info.channels,
         message: !info.hasAudio
-          ? (expectAudio ? '缺少音频流' : '已导出无声视频（工程中没有可用音频）')
+          ? expectAudio
+            ? '缺少音频流'
+            : '已导出无声视频（工程中没有可用音频）'
           : actual !== total
             ? `视频帧数 ${actual} ≠ ${total}`
             : deltaSeconds > tolerance
@@ -721,32 +919,68 @@ async function finishFrameExport(jobId, count) {
       const outputPattern = path.join(converted, 'out_%06d.' + ext).replace(/\\/g, '/');
       const codec = job.format === 'exr' ? 'exr' : 'tiff';
       const pixFmt = job.format === 'exr' ? 'gbrpf32le' : 'rgb48le';
-      await ffmpeg.run(['-framerate', String(job.fpsValue || 24), '-i', inputPattern, '-frames:v', String(frames.length), '-c:v', codec, '-pix_fmt', pixFmt, outputPattern]);
+      await ffmpeg.run([
+        '-framerate',
+        String(job.fpsValue || 24),
+        '-i',
+        inputPattern,
+        '-frames:v',
+        String(frames.length),
+        '-c:v',
+        codec,
+        '-pix_fmt',
+        pixFmt,
+        outputPattern,
+      ]);
       try {
         const names = Array.isArray(job.sequenceNames) ? job.sequenceNames : [];
-        if (names.length !== frames.length) throw new Error('导出命名计划与帧数不一致：期望 ' + frames.length + ' 个文件名，实际 ' + names.length + ' 个');
+        if (names.length !== frames.length)
+          throw new Error(
+            '导出命名计划与帧数不一致：期望 ' + frames.length + ' 个文件名，实际 ' + names.length + ' 个',
+          );
         for (let i = 0; i < frames.length; i++) {
           const from = path.join(converted, 'out_' + String(i + 1).padStart(6, '0') + '.' + ext);
           fs.copyFileSync(from, path.join(outDir, names[i]));
         }
-        if (job.sequenceCsv) fs.writeFileSync(path.join(outDir, 'frame_map.csv'), sequenceNaming.buildSequenceManifest(names), 'utf8');
+        if (job.sequenceCsv)
+          fs.writeFileSync(path.join(outDir, 'frame_map.csv'), sequenceNaming.buildSequenceManifest(names), 'utf8');
       } finally {
-        try { fs.rmSync(converted, { recursive: true, force: true }); } catch {}
+        try {
+          fs.rmSync(converted, { recursive: true, force: true });
+        } catch {}
       }
-      return { outputPath: outDir, frames: frames.length, expected: total, naming: job.sequenceNaming, layout: job.sequenceLayout, csvWritten: !!job.sequenceCsv };
+      return {
+        outputPath: outDir,
+        frames: frames.length,
+        expected: total,
+        naming: job.sequenceNaming,
+        layout: job.sequenceLayout,
+        csvWritten: !!job.sequenceCsv,
+      };
     }
     const outDir = job.sequenceOutDir || job.outputPath;
     fs.mkdirSync(outDir, { recursive: true });
     const names = Array.isArray(job.sequenceNames) ? job.sequenceNames : [];
-    if (names.length !== frames.length) throw new Error('导出命名计划与帧数不一致：期望 ' + frames.length + ' 个文件名，实际 ' + names.length + ' 个');
+    if (names.length !== frames.length)
+      throw new Error('导出命名计划与帧数不一致：期望 ' + frames.length + ' 个文件名，实际 ' + names.length + ' 个');
     for (let i = 0; i < frames.length; i++) {
       fs.copyFileSync(path.join(job.framesDir, frames[i]), path.join(outDir, names[i]));
     }
-    if (job.sequenceCsv) fs.writeFileSync(path.join(outDir, 'frame_map.csv'), sequenceNaming.buildSequenceManifest(names), 'utf8');
-    return { outputPath: outDir, frames: frames.length, expected: total, naming: job.sequenceNaming, layout: job.sequenceLayout, csvWritten: !!job.sequenceCsv };
+    if (job.sequenceCsv)
+      fs.writeFileSync(path.join(outDir, 'frame_map.csv'), sequenceNaming.buildSequenceManifest(names), 'utf8');
+    return {
+      outputPath: outDir,
+      frames: frames.length,
+      expected: total,
+      naming: job.sequenceNaming,
+      layout: job.sequenceLayout,
+      csvWritten: !!job.sequenceCsv,
+    };
   } finally {
     activeExports.delete(jobId);
-    try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
+    try {
+      fs.rmSync(job.dir, { recursive: true, force: true });
+    } catch {}
   }
 }
 
@@ -754,10 +988,11 @@ function cancelFrameExport(jobId) {
   const job = activeExports.get(jobId);
   if (!job) return false;
   activeExports.delete(jobId);
-  try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
+  try {
+    fs.rmSync(job.dir, { recursive: true, force: true });
+  } catch {}
   return true;
 }
-
 
 const activeStreams = new Map();
 
@@ -775,19 +1010,23 @@ async function beginStreamExport(payload) {
   const preset = String(payload.preset || 'medium');
   const includeAudio = payload.includeAudio !== false;
   let audioPlan = Array.isArray(payload.audioPlan) ? payload.audioPlan.slice() : [];
-  const checks = await Promise.all(audioPlan.map(async (item) => {
-    if (!item.path || !fs.existsSync(item.path)) return false;
-    if (item.kind === 'video') {
-      const info = await ffmpeg.probe(item.path);
-      return !!info.hasAudio;
-    }
-    return true;
-  }));
+  const checks = await Promise.all(
+    audioPlan.map(async (item) => {
+      if (!item.path || !fs.existsSync(item.path)) return false;
+      if (item.kind === 'video') {
+        const info = await ffmpeg.probe(item.path);
+        return !!info.hasAudio;
+      }
+      return true;
+    }),
+  );
   audioPlan = audioPlan.filter((_, index) => checks[index]);
   if (!includeAudio) audioPlan = [];
 
   const part = path.join(dir, 'output.part.mov');
-  try { fs.rmSync(part, { force: true }); } catch {}
+  try {
+    fs.rmSync(part, { force: true });
+  } catch {}
   // pipeline=h264：渲染进程用 WebCodecs 出 Annex B 码流，主进程只做 -c copy 封装。
   const h264Stream = payload.pipeline === 'h264';
   const args = h264Stream
@@ -817,8 +1056,10 @@ async function beginStreamExport(payload) {
       'asetpts=PTS-STARTPTS,' +
       'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,' +
       `volume=${gain.toFixed(4)},`;
-    if (fadeIn > 0.001) chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)}${item.fadeInCurve === 'qsin' ? ':curve=qsin' : ''},`;
-    if (fadeOut > 0.001) chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)}${item.fadeOutCurve === 'qsin' ? ':curve=qsin' : ''},`;
+    if (fadeIn > 0.001)
+      chain += `afade=t=in:st=0:d=${fadeIn.toFixed(6)}${item.fadeInCurve === 'qsin' ? ':curve=qsin' : ''},`;
+    if (fadeOut > 0.001)
+      chain += `afade=t=out:st=${fadeOutStart.toFixed(6)}:d=${fadeOut.toFixed(6)}${item.fadeOutCurve === 'qsin' ? ':curve=qsin' : ''},`;
     chain += `adelay=delays=${delayMs}:all=1[a${index}]`;
     filters.push(chain);
     labels.push(`[a${index}]`);
@@ -831,35 +1072,73 @@ async function beginStreamExport(payload) {
   } else if (labels.length === 1) {
     const head = maxGain > 1 ? `${labels[0]}alimiter=limit=0.95,` : labels[0];
     filters.push(`${head}apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
-      audioOut = '[aout]';
+    audioOut = '[aout]';
   } else {
-    filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`);
+    filters.push(
+      `${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,apad=whole_dur=${totalSeconds.toFixed(6)},atrim=0:${totalSeconds.toFixed(6)}[aout]`,
+    );
     audioOut = '[aout]';
   }
-  const useNvenc = !h264Stream && process.env.PT_FORCE_LIBX264 !== '1' && await ffmpeg.nvencAvailable();
+  const useNvenc = !h264Stream && process.env.PT_FORCE_LIBX264 !== '1' && (await ffmpeg.nvencAvailable());
   const codecArgs = h264Stream
     ? ['-c:v', 'copy']
     : useNvenc
-      ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(crf), '-b:v', '0', '-spatial-aq', '1', '-threads', '0']
+      ? [
+          '-c:v',
+          'h264_nvenc',
+          '-preset',
+          'p5',
+          '-tune',
+          'hq',
+          '-rc',
+          'vbr',
+          '-cq',
+          String(crf),
+          '-b:v',
+          '0',
+          '-spatial-aq',
+          '1',
+          '-threads',
+          '0',
+        ]
       : ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-threads', '0'];
   const encodedArgs = [
     ...args,
     ...(filters.length ? ['-filter_complex', filters.join(';')] : []),
-    '-map', h264Stream ? '0:v' : '[v]',
+    '-map',
+    h264Stream ? '0:v' : '[v]',
     ...(audioOut ? ['-map', audioOut] : []),
     ...(h264Stream ? [] : ['-frames:v', String(totalFrames)]),
-    '-t', totalSeconds.toFixed(6),
+    '-t',
+    totalSeconds.toFixed(6),
     ...codecArgs,
     ...(h264Stream ? [] : ['-pix_fmt', 'yuv420p']),
-    '-movflags', '+faststart',
+    '-movflags',
+    '+faststart',
     ...(includeAudio ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'] : ['-an']),
-    '-tag:v', 'avc1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-f', 'mov', part,
+    '-tag:v',
+    'avc1',
+    '-colorspace',
+    'bt709',
+    '-color_primaries',
+    'bt709',
+    '-color_trc',
+    'bt709',
+    '-f',
+    'mov',
+    part,
   ];
   const encoderLabel = h264Stream ? 'webcodecs-h264' : useNvenc ? 'h264_nvenc' : 'libx264';
   logger.info('export.stream.begin', {
-    jobId: id, outputPath, width, height, fps, totalFrames, encoder: encoderLabel,
-    pipeline: h264Stream ? 'h264' : 'mjpeg', audioItems: audioPlan.length,
+    jobId: id,
+    outputPath,
+    width,
+    height,
+    fps,
+    totalFrames,
+    encoder: encoderLabel,
+    pipeline: h264Stream ? 'h264' : 'mjpeg',
+    audioItems: audioPlan.length,
     project: typeof payload.projectSummary === 'string' ? payload.projectSummary.slice(0, 4000) : undefined,
     args: encodedArgs.join(' ').slice(0, 2000),
   });
@@ -872,9 +1151,23 @@ async function beginStreamExport(payload) {
     child.on('close', (code, signal) => resolve({ code, signal }));
   });
   const job = {
-    id, dir, part, outputPath, name: safeName(payload.name), width, height, fpsValue,
-    totalFrames, includeAudio, audioPlan, startedAt: Date.now(), child, stderr, done,
-    encoder: encoderLabel, pipeline: h264Stream ? 'h264' : 'mjpeg',
+    id,
+    dir,
+    part,
+    outputPath,
+    name: safeName(payload.name),
+    width,
+    height,
+    fpsValue,
+    totalFrames,
+    includeAudio,
+    audioPlan,
+    startedAt: Date.now(),
+    child,
+    stderr,
+    done,
+    encoder: encoderLabel,
+    pipeline: h264Stream ? 'h264' : 'mjpeg',
   };
   activeStreams.set(id, job);
   return { jobId: id, encoder: job.encoder };
@@ -890,11 +1183,13 @@ function writeStreamFrame(jobId, index, data) {
     const finish = (err) => {
       if (settled) return;
       settled = true;
-      if (err) reject(err); else resolve(true);
+      if (err) reject(err);
+      else resolve(true);
     };
     job.child.stdin.once('error', finish);
     const ok = job.child.stdin.write(buffer, (err) => {
-      if (err) finish(err); else if (ok) finish();
+      if (err) finish(err);
+      else if (ok) finish();
     });
     if (!ok) job.child.stdin.once('drain', () => finish());
   });
@@ -904,7 +1199,13 @@ async function finishStreamExport(jobId, count, diagnostics) {
   const job = activeStreams.get(jobId);
   if (!job) throw new Error('流式导出任务不存在');
   try {
-    await new Promise((resolve) => { try { job.child.stdin.end(resolve); } catch { resolve(); } });
+    await new Promise((resolve) => {
+      try {
+        job.child.stdin.end(resolve);
+      } catch {
+        resolve();
+      }
+    });
     const result = await job.done;
     if (result.code !== 0) {
       const tail = job.stderr.join('').slice(-1200);
@@ -918,31 +1219,64 @@ async function finishStreamExport(jobId, count, diagnostics) {
       fs.copyFileSync(job.part, output);
     } catch (err) {
       const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
-      throw new Error(`无法写入导出路径：${output}\n${reason}\n请确认目标文件夹可写；Windows“受控文件夹访问”可能拦截未签名程序，请允许 1-2-Player 或改存到文档/视频文件夹。`);
+      throw new Error(
+        `无法写入导出路径：${output}\n${reason}\n请确认目标文件夹可写；Windows“受控文件夹访问”可能拦截未签名程序，请允许 1-2-Player 或改存到文档/视频文件夹。`,
+      );
     }
     const actual = await ffmpeg.countFrames(output);
     const info = await ffmpeg.probe(output);
     const decodedAudio = await ffmpeg.audioDuration(output);
     const videoSeconds = job.totalFrames / Math.max(1, job.fpsValue || 24);
-    const audioSeconds = decodedAudio == null ? (info.duration || 0) : decodedAudio;
+    const audioSeconds = decodedAudio == null ? info.duration || 0 : decodedAudio;
     const deltaSeconds = Math.abs(audioSeconds - videoSeconds);
     const tolerance = Math.max(0.12, 2 / Math.max(1, job.fpsValue || 24));
     const expectAudio = !!job.includeAudio && Array.isArray(job.audioPlan) && job.audioPlan.length > 0;
     const validation = {
-      ok: !!info.hasVideo && actual === job.totalFrames && deltaSeconds <= tolerance && (!expectAudio || !!info.hasAudio),
-      hasVideo: !!info.hasVideo, hasAudio: !!info.hasAudio, expectedAudio: expectAudio,
-      videoFrames: actual == null ? 0 : actual, expectedFrames: job.totalFrames,
-      videoSeconds, audioSeconds, deltaSeconds,
-      audioCodec: info.audioCodec, sampleRate: info.sampleRate, channels: info.channels,
+      ok:
+        !!info.hasVideo && actual === job.totalFrames && deltaSeconds <= tolerance && (!expectAudio || !!info.hasAudio),
+      hasVideo: !!info.hasVideo,
+      hasAudio: !!info.hasAudio,
+      expectedAudio: expectAudio,
+      videoFrames: actual == null ? 0 : actual,
+      expectedFrames: job.totalFrames,
+      videoSeconds,
+      audioSeconds,
+      deltaSeconds,
+      audioCodec: info.audioCodec,
+      sampleRate: info.sampleRate,
+      channels: info.channels,
       message: !info.hasAudio
-        ? (expectAudio ? '缺少音频流' : '已导出无声视频（工程中没有可用音频）')
-        : actual !== job.totalFrames ? `视频帧数 ${actual} ≠ ${job.totalFrames}` : deltaSeconds > tolerance ? `音视频时长差 ${deltaSeconds.toFixed(3)}s 超出容差` : '流式导出音视频检查通过',
+        ? expectAudio
+          ? '缺少音频流'
+          : '已导出无声视频（工程中没有可用音频）'
+        : actual !== job.totalFrames
+          ? `视频帧数 ${actual} ≠ ${job.totalFrames}`
+          : deltaSeconds > tolerance
+            ? `音视频时长差 ${deltaSeconds.toFixed(3)}s 超出容差`
+            : '流式导出音视频检查通过',
     };
-    logger.info('export.stream.finish', { jobId, output, frames: actual, seconds: +(Date.now() - job.startedAt) / 1000, encoder: job.encoder, seekMisses: diagnostics && diagnostics.seekMisses, validation });
-    return { outputPath: output, frames: actual == null ? job.totalFrames : actual, expected: job.totalFrames, validation, encoder: job.encoder, elapsedSeconds: (Date.now() - job.startedAt) / 1000 };
+    logger.info('export.stream.finish', {
+      jobId,
+      output,
+      frames: actual,
+      seconds: +(Date.now() - job.startedAt) / 1000,
+      encoder: job.encoder,
+      seekMisses: diagnostics && diagnostics.seekMisses,
+      validation,
+    });
+    return {
+      outputPath: output,
+      frames: actual == null ? job.totalFrames : actual,
+      expected: job.totalFrames,
+      validation,
+      encoder: job.encoder,
+      elapsedSeconds: (Date.now() - job.startedAt) / 1000,
+    };
   } finally {
     activeStreams.delete(jobId);
-    try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
+    try {
+      fs.rmSync(job.dir, { recursive: true, force: true });
+    } catch {}
   }
 }
 
@@ -957,11 +1291,13 @@ function writeStreamChunk(jobId, data) {
     const finish = (err) => {
       if (settled) return;
       settled = true;
-      if (err) reject(err); else resolve(true);
+      if (err) reject(err);
+      else resolve(true);
     };
     job.child.stdin.once('error', finish);
     const ok = job.child.stdin.write(buffer, (err) => {
-      if (err) finish(err); else if (ok) finish();
+      if (err) finish(err);
+      else if (ok) finish();
     });
     if (!ok) job.child.stdin.once('drain', () => finish());
   });
@@ -971,9 +1307,15 @@ function cancelStreamExport(jobId) {
   const job = activeStreams.get(jobId);
   if (!job) return false;
   activeStreams.delete(jobId);
-  try { job.child.stdin.end(); } catch {}
-  try { job.child.kill(); } catch {}
-  try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch {}
+  try {
+    job.child.stdin.end();
+  } catch {}
+  try {
+    job.child.kill();
+  } catch {}
+  try {
+    fs.rmSync(job.dir, { recursive: true, force: true });
+  } catch {}
   return true;
 }
 
@@ -991,7 +1333,9 @@ async function directVideoExport(payload) {
   const includeAudio = payload.includeAudio !== false;
   const volume = Math.max(0, Math.min(2, Number(payload.volume) || 1));
   const part = outputPath + '.part.mov';
-  try { fs.rmSync(part, { force: true }); } catch {}
+  try {
+    fs.rmSync(part, { force: true });
+  } catch {}
   const vf = `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fpsValue},format=yuv420p`;
   const audioArgs = includeAudio
     ? ['-map', '0:v:0', '-map', '0:a:0?', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
@@ -1000,46 +1344,99 @@ async function directVideoExport(payload) {
     audioArgs.splice(2, 0, '-af', `volume=${volume.toFixed(4)}`);
   }
   const build = (useNvenc) => [
-    '-hide_banner', '-y',
-    '-ss', startSeconds.toFixed(6),
-    '-i', source,
-    '-t', durationSeconds.toFixed(6),
-    '-vf', vf,
+    '-hide_banner',
+    '-y',
+    '-ss',
+    startSeconds.toFixed(6),
+    '-i',
+    source,
+    '-t',
+    durationSeconds.toFixed(6),
+    '-vf',
+    vf,
     ...(useNvenc
-      ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(crf), '-b:v', '0', '-spatial-aq', '1', '-threads', '0']
+      ? [
+          '-c:v',
+          'h264_nvenc',
+          '-preset',
+          'p5',
+          '-tune',
+          'hq',
+          '-rc',
+          'vbr',
+          '-cq',
+          String(crf),
+          '-b:v',
+          '0',
+          '-spatial-aq',
+          '1',
+          '-threads',
+          '0',
+        ]
       : ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-threads', '0']),
     ...audioArgs,
-    '-movflags', '+faststart', '-tag:v', 'avc1',
-    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    '-f', 'mov', part,
+    '-movflags',
+    '+faststart',
+    '-tag:v',
+    'avc1',
+    '-colorspace',
+    'bt709',
+    '-color_primaries',
+    'bt709',
+    '-color_trc',
+    'bt709',
+    '-f',
+    'mov',
+    part,
   ];
-  const useNvenc = process.env.PT_FORCE_LIBX264 !== '1' && await ffmpeg.nvencAvailable();
-  logger.info('export.direct.begin', { source, outputPath, width, height, fpsValue, startSeconds, durationSeconds, encoder: useNvenc ? 'h264_nvenc' : 'libx264' });
-  const runOnce = (nvenc) => new Promise((resolve, reject) => {
-    const child = ffmpeg.spawnPipe(build(nvenc).slice(1));
-    const err = [];
-    child.stderr.on('data', (chunk) => err.push(String(chunk)));
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(String(err.join('')).split('\n').filter(Boolean).slice(-6).join('\n') || ('ffmpeg 退出码 ' + code)));
-    });
-    child.stdin.end();
+  const useNvenc = process.env.PT_FORCE_LIBX264 !== '1' && (await ffmpeg.nvencAvailable());
+  logger.info('export.direct.begin', {
+    source,
+    outputPath,
+    width,
+    height,
+    fpsValue,
+    startSeconds,
+    durationSeconds,
+    encoder: useNvenc ? 'h264_nvenc' : 'libx264',
   });
+  const runOnce = (nvenc) =>
+    new Promise((resolve, reject) => {
+      const child = ffmpeg.spawnPipe(build(nvenc).slice(1));
+      const err = [];
+      child.stderr.on('data', (chunk) => err.push(String(chunk)));
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code === 0) resolve();
+        else
+          reject(
+            new Error(String(err.join('')).split('\n').filter(Boolean).slice(-6).join('\n') || 'ffmpeg 退出码 ' + code),
+          );
+      });
+      child.stdin.end();
+    });
   try {
     await runOnce(useNvenc);
   } catch (error) {
     if (!useNvenc) throw error;
-    logger.info('export.direct.fallback', { reason: String(error && error.message || error).slice(0, 400) });
-    try { fs.rmSync(part, { force: true }); } catch {}
+    logger.info('export.direct.fallback', { reason: String((error && error.message) || error).slice(0, 400) });
+    try {
+      fs.rmSync(part, { force: true });
+    } catch {}
     await runOnce(false);
   }
   const info = await ffmpeg.probe(part).catch(() => ({}));
   if (!info.duration) throw new Error('直接编码输出校验失败');
   fs.copyFileSync(part, outputPath);
-  try { fs.rmSync(part, { force: true }); } catch {}
+  try {
+    fs.rmSync(part, { force: true });
+  } catch {}
   logger.info('export.direct.finish', { outputPath, seconds: Number(info.duration) || 0 });
-  return { outputPath, frames: Math.round((Number(info.duration) || 0) * fpsValue), seconds: Number(info.duration) || 0 };
+  return {
+    outputPath,
+    frames: Math.round((Number(info.duration) || 0) * fpsValue),
+    seconds: Number(info.duration) || 0,
+  };
 }
 
 module.exports = {

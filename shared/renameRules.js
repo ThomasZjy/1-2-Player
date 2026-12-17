@@ -214,7 +214,10 @@
 
   /** 冲突 / 重名比较用的路径键：统一斜杠、去尾部斜杠、小写（Windows 不区分大小写）。 */
   function targetKey(target) {
-    return String(target === null || target === undefined ? '' : target).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    return String(target === null || target === undefined ? '' : target)
+      .replace(/\\/g, '/')
+      .replace(/\/+$/, '')
+      .toLowerCase();
   }
 
   function samePath(a, b) {
@@ -241,7 +244,12 @@
     const list = Array.isArray(entries) ? entries : [];
     const opts = options && typeof options === 'object' ? options : {};
     const mode = opts.mode === 'rename' ? 'rename' : 'copy';
-    const exists = typeof opts.exists === 'function' ? opts.exists : function () { return false; };
+    const exists =
+      typeof opts.exists === 'function'
+        ? opts.exists
+        : function () {
+            return false;
+          };
     const seen = new Map();
     const results = [];
     for (let i = 0; i < list.length; i++) {
@@ -253,7 +261,10 @@
       const validation = validateFileName(newName);
       let nameValid = validation.ok;
       if (!validation.ok) conflicts.push({ code: 'invalid', message: validation.reason });
-      else if (leafName(target) !== newName) { nameValid = false; conflicts.push({ code: 'invalid', message: '目标路径的文件名与新文件名不一致' }); }
+      else if (leafName(target) !== newName) {
+        nameValid = false;
+        conflicts.push({ code: 'invalid', message: '目标路径的文件名与新文件名不一致' });
+      }
       const key = targetKey(target);
       if (seen.has(key)) {
         conflicts.push({ code: 'duplicate', message: '与本批第 ' + (seen.get(key) + 1) + ' 项目标重名：' + newName });

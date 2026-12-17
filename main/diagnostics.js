@@ -22,13 +22,15 @@ try {
 const MAX_LOG_BYTES = 512 * 1024;
 
 function sanitize(text) {
-  return String(text)
-    // Windows 绝对路径（含盘符）→ <路径>
-    .replace(/[A-Za-z]:\\[^\s"'<>|]*/g, '<路径>')
-    // UNC 路径
-    .replace(/\\\\[^\s"'<>|]+/g, '<路径>')
-    // 用户名目录
-    .replace(/C:\\Users\\[^\\\s]+/gi, '<路径>');
+  return (
+    String(text)
+      // Windows 绝对路径（含盘符）→ <路径>
+      .replace(/[A-Za-z]:\\[^\s"'<>|]*/g, '<路径>')
+      // UNC 路径
+      .replace(/\\\\[^\s"'<>|]+/g, '<路径>')
+      // 用户名目录
+      .replace(/C:\\Users\\[^\\\s]+/gi, '<路径>')
+  );
 }
 
 function readText(file, limit) {

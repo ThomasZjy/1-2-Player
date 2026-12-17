@@ -57,12 +57,5 @@ module.exports = {
   off,
   emit,
   list,
-  events: [
-    'media:import',
-    'export:before',
-    'export:after',
-    'project:save',
-    'project:load',
-    'maya:status',
-  ],
+  events: ['media:import', 'export:before', 'export:after', 'project:save', 'project:load', 'maya:status'],
 };

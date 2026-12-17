@@ -47,7 +47,13 @@ export class FbxExportRenderer {
   private ensureRenderer(): THREE.WebGLRenderer {
     if (this.renderer) return this.renderer;
     const canvas = document.createElement('canvas');
-    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      preserveDrawingBuffer: true,
+      premultipliedAlpha: true,
+    });
     this.renderer.setPixelRatio(1);
     this.renderer.setClearColor(0x000000, 0);
     this.scene = new THREE.Scene();
@@ -83,7 +89,9 @@ export class FbxExportRenderer {
     if (this.box.isEmpty()) {
       const bones: THREE.Bone[] = [];
       parsed.object.updateMatrixWorld(true);
-      parsed.object.traverse((child) => { if ((child as THREE.Bone).isBone) bones.push(child as THREE.Bone); });
+      parsed.object.traverse((child) => {
+        if ((child as THREE.Bone).isBone) bones.push(child as THREE.Bone);
+      });
       const boneBox = new THREE.Box3();
       for (const bone of bones) boneBox.expandByPoint(bone.getWorldPosition(new THREE.Vector3()));
       if (!boneBox.isEmpty()) this.box = boneBox;
@@ -117,7 +125,14 @@ export class FbxExportRenderer {
     if (this.helper) this.helper.visible = mode === 'bones';
   }
 
-  async render(project: Project, clip: FbxClip, source: FbxSource, width: number, height: number, frame: number): Promise<HTMLCanvasElement | null> {
+  async render(
+    project: Project,
+    clip: FbxClip,
+    source: FbxSource,
+    width: number,
+    height: number,
+    frame: number,
+  ): Promise<HTMLCanvasElement | null> {
     try {
       const renderer = this.ensureRenderer();
       renderer.setSize(Math.max(1, width), Math.max(1, height), false);
@@ -125,7 +140,10 @@ export class FbxExportRenderer {
       if (!this.object || !this.mixer) return null;
       if (this.actionName !== clip.actionName || !this.action) {
         this.actionName = clip.actionName;
-        const animation = this.animations.find((item) => item.name === clip.actionName) || this.animations.find((item) => item.duration > 0.01) || this.animations[0];
+        const animation =
+          this.animations.find((item) => item.name === clip.actionName) ||
+          this.animations.find((item) => item.duration > 0.01) ||
+          this.animations[0];
         this.mixer.stopAllAction();
         this.action = animation ? this.mixer.clipAction(animation) : null;
         this.action?.reset().play();

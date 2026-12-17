@@ -1,7 +1,15 @@
 'use strict';
 const assert = require('node:assert');
 const T = require('../shared/timecode');
-function test(name, fn) { try { fn(); console.log('ok - ' + name); } catch (err) { console.error('FAIL - ' + name); throw err; } }
+function test(name, fn) {
+  try {
+    fn();
+    console.log('ok - ' + name);
+  } catch (err) {
+    console.error('FAIL - ' + name);
+    throw err;
+  }
+}
 test('模式归一：旧值与非法值回退 frames，新增 secondsFrames 保留', () => {
   assert.equal(T.normalizeTimeDisplay('frames'), 'frames');
   assert.equal(T.normalizeTimeDisplay('timecode'), 'timecode');
@@ -52,7 +60,19 @@ test('刻度步长：半屏适配 120 帧（zoom≈4.87）每 12 帧有标签、
   assert.equal(s.minorStep, 6);
   const labels = [];
   for (let f = 0; f <= 120; f += s.tickStep) labels.push(T.formatRulerLabel(f, 24, 'secondsFrames'));
-  assert.deepEqual(labels, ['0s+00f', '0s+12f', '1s+00f', '1s+12f', '2s+00f', '2s+12f', '3s+00f', '3s+12f', '4s+00f', '4s+12f', '5s+00f']);
+  assert.deepEqual(labels, [
+    '0s+00f',
+    '0s+12f',
+    '1s+00f',
+    '1s+12f',
+    '2s+00f',
+    '2s+12f',
+    '3s+00f',
+    '3s+12f',
+    '4s+00f',
+    '4s+12f',
+    '5s+00f',
+  ]);
   const tc = [];
   for (let f = 0; f <= 120; f += s.tickStep) tc.push(T.formatRulerLabel(f, 24, 'frames'));
   assert.ok(tc.includes('36f') && tc.includes('24f'));

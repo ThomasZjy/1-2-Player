@@ -1,6 +1,9 @@
 import type { MontageLine, MontageRegion } from '../types';
 
-export interface Point { x: number; y: number }
+export interface Point {
+  x: number;
+  y: number;
+}
 export type Polygon = Point[];
 
 export type MontagePresetId = 'threeSlash' | 'crossX' | 'crossDiag' | 'vertical' | 'horizontal' | 'radial';
@@ -17,7 +20,7 @@ export const MONTAGE_PRESETS: { id: MontagePresetId; label: string }[] = [
 const PRESET_LINES: Record<MontagePresetId, [number, number, number, number][]> = {
   threeSlash: [
     [0.04, 1, 0.28, 0],
-    [0.36, 1, 0.60, 0],
+    [0.36, 1, 0.6, 0],
     [0.68, 1, 0.92, 0],
   ],
   crossX: [
@@ -25,7 +28,7 @@ const PRESET_LINES: Record<MontagePresetId, [number, number, number, number][]> 
     [1, 0, 0, 1],
   ],
   crossDiag: [
-    [0, 0.58, 1, 0.40],
+    [0, 0.58, 1, 0.4],
     [0.38, 1, 0.64, 0],
   ],
   vertical: [[0.5, 0, 0.5, 1]],
@@ -113,9 +116,14 @@ function area(poly: Polygon): number {
 
 /** 用若干条直线把画面矩形切成凸多边形，返回归一化顶点。 */
 export function splitRect(lines: MontageLine[]): Polygon[] {
-  let polys: Polygon[] = [[
-    { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 },
-  ]];
+  let polys: Polygon[] = [
+    [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ],
+  ];
   for (const line of lines.slice(0, 4)) {
     const next: Polygon[] = [];
     for (const poly of polys) {
@@ -164,7 +172,7 @@ export function rebuildRegions(
     return {
       id: old?.id || montageId('region'),
       anchor,
-      clipId: old ? old.clipId : (clipIds[index] || null),
+      clipId: old ? old.clipId : clipIds[index] || null,
     };
   });
   return { regions, polygons: parts.map((part) => part.polygon) };
@@ -175,8 +183,8 @@ export function pointInPolygon(point: Point, polygon: Polygon): boolean {
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
     const a = polygon[i];
     const b = polygon[j];
-    const intersect = (a.y > point.y) !== (b.y > point.y)
-      && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y || 1e-9) + a.x;
+    const intersect =
+      a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y || 1e-9) + a.x;
     if (intersect) inside = !inside;
   }
   return inside;

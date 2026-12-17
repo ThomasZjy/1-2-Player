@@ -56,15 +56,32 @@ function candidates(options: H264EncoderOptions): Candidate[] {
     avc: { format: 'annexb' },
   };
   return [
-    { ...base, config: { ...base, bitrateMode: 'quantizer', hardwareAcceleration: 'prefer-hardware' }, kind: 'hardware' as const, codec: 'avc1.640033' },
-    { ...base, config: { ...base, bitrate: 24_000_000, hardwareAcceleration: 'prefer-hardware' }, kind: 'hardware' as const, codec: 'avc1.640033' },
-    { ...base, config: { ...base, bitrate: 18_000_000, hardwareAcceleration: 'prefer-software' }, kind: 'software' as const, codec: 'avc1.640033' },
+    {
+      ...base,
+      config: { ...base, bitrateMode: 'quantizer', hardwareAcceleration: 'prefer-hardware' },
+      kind: 'hardware' as const,
+      codec: 'avc1.640033',
+    },
+    {
+      ...base,
+      config: { ...base, bitrate: 24_000_000, hardwareAcceleration: 'prefer-hardware' },
+      kind: 'hardware' as const,
+      codec: 'avc1.640033',
+    },
+    {
+      ...base,
+      config: { ...base, bitrate: 18_000_000, hardwareAcceleration: 'prefer-software' },
+      kind: 'software' as const,
+      codec: 'avc1.640033',
+    },
     { ...base, config: { ...base, bitrate: 18_000_000 }, kind: 'software' as const, codec: 'avc1.640033' },
   ].map((item) => ({ config: item.config, kind: item.kind, codec: item.codec }));
 }
 
 async function pickConfig(options: H264EncoderOptions): Promise<Candidate> {
-  const VE = encoderCtor() as { isConfigSupported?: (config: AnyRecord) => Promise<{ supported?: boolean }> } | undefined;
+  const VE = encoderCtor() as
+    | { isConfigSupported?: (config: AnyRecord) => Promise<{ supported?: boolean }> }
+    | undefined;
   if (!VE) throw new WebCodecsUnavailableError('当前环境没有 WebCodecs');
   for (const candidate of candidates(options)) {
     try {
@@ -109,23 +126,28 @@ export class H264StreamEncoder {
     const candidate = await pickConfig(this.options);
     const VE = encoderCtor() as new (init: AnyRecord) => NonNullable<typeof this.encoder>;
     const encoder = new VE({
-      output: (chunk: { byteLength: number; copyTo: (target: Uint8Array) => void }, meta?: { decoderConfig?: unknown }) => {
+      output: (
+        chunk: { byteLength: number; copyTo: (target: Uint8Array) => void },
+        meta?: { decoderConfig?: unknown },
+      ) => {
         if (this.closed) return;
         void meta;
         const bytes = new Uint8Array(chunk.byteLength);
         chunk.copyTo(bytes);
         this.bytes += bytes.byteLength;
         this.pendingWrites += 1;
-        this.writeChain = this.writeChain.then(async () => {
-          try {
-            await this.options.onChunk(bytes);
-          } finally {
-            this.pendingWrites -= 1;
-          }
-        }).catch((error: unknown) => {
-          this.failure = error instanceof Error ? error : new Error(String(error));
-          this.options.onError?.(this.failure);
-        });
+        this.writeChain = this.writeChain
+          .then(async () => {
+            try {
+              await this.options.onChunk(bytes);
+            } finally {
+              this.pendingWrites -= 1;
+            }
+          })
+          .catch((error: unknown) => {
+            this.failure = error instanceof Error ? error : new Error(String(error));
+            this.options.onError?.(this.failure);
+          });
       },
       error: (error: Error) => {
         this.failure = error;
@@ -151,7 +173,10 @@ export class H264StreamEncoder {
   async pushFrame(source: HTMLCanvasElement): Promise<void> {
     if (!this.encoder || !this.offscreen || !this.ctx) throw new Error('编码器尚未启动');
     if (this.failure) throw this.failure;
-    const VE = (globalThis as AnyRecord).VideoFrame as new (image: ImageBitmap, init: AnyRecord) => { close: () => void };
+    const VE = (globalThis as AnyRecord).VideoFrame as new (
+      image: ImageBitmap,
+      init: AnyRecord,
+    ) => { close: () => void };
     while (this.encoder.encodeQueueSize > MAX_QUEUE || this.pendingWrites > MAX_PENDING_WRITES) {
       await new Promise((resolve) => setTimeout(resolve, 1));
       if (this.failure) throw this.failure;
@@ -181,12 +206,20 @@ export class H264StreamEncoder {
     await this.encoder.flush();
     await this.writeChain;
     this.closed = true;
-    try { this.encoder.close(); } catch { /* 已关闭 */ }
+    try {
+      this.encoder.close();
+    } catch {
+      /* 已关闭 */
+    }
     return this.stats;
   }
 
   abort(): void {
     this.closed = true;
-    try { this.encoder?.close(); } catch { /* 忽略 */ }
+    try {
+      this.encoder?.close();
+    } catch {
+      /* 忽略 */
+    }
   }
 }

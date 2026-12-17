@@ -9,11 +9,8 @@
 ## 开发流程
 
 1. Fork 仓库，从 `main` 建分支（`fix/...`、`feat/...`、`docs/...`）。
-2. 安装依赖：`pnpm install --frozen-lockfile`。
-3. 提交前运行：
-   - `pnpm typecheck`
-   - `pnpm test`
-   - `pnpm build:react`
+2. 安装依赖：`pnpm install --frozen-lockfile`（Node.js ≥22.12、pnpm 11.28.5，`packageManager`/`engines` 已固定）。
+3. 提交前运行 `pnpm verify`（Biome lint + format:check + typecheck + test + 覆盖率门槛 + Vite build）；涉及界面/核心流程的改动再运行 `pnpm e2e:smoke`；合并/发版前用 `pnpm e2e:full`（本地全量 16 个 Electron harness，动态端口）。格式化用 `pnpm format`；lint 选型/存量规则基线与覆盖率阈值见 `docs/知识库/架构决策/ADR-0003-质量门禁工具链.md` 与 `docs/质量/P1-质量门禁基线-2026-12-18.md`。
    涉及 UI 的改动请附真实界面截图（不要用设计稿代替实现截图）。
 4. PR 描述写清：问题、方案、风险、验证命令、截图/录屏。
 5. 每个 commit 使用 `git commit -s` 添加 `Signed-off-by`（DCO 1.1）。
