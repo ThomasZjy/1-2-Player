@@ -15,7 +15,8 @@
 
 | 版本 | 日期 | Git tag | Commit | 安装包 | 大小 | SHA256 |
 |---|---|---|---|---|---|---|
-| **1.3.0（开源反馈版）** | 2026-12-17 | `v1.3.0` | `76662a1` | `1-2-Player-1.3.0-win64.zip` | 195 MB | `d3301d77fd2ce12584e30d4af43be7b3a7e939f7344c56eb288909f1ac2b140e` |
+| **1.3.1（审片只读边界与导入修复）** | 2026-12-17 | `v1.3.1` | `4f1aa57` | `1-2-Player-1.3.1-win64.zip` | 195 MB | `d3ba5241a9cb28171a9633c5eb204f5dc752ed9c316ab703be242df201fc0fef` |
+| 1.3.0（开源反馈版，已归档，被 1.3.1 替代） | 2026-12-17 | `v1.3.0` | `76662a1` | `archive/1-2-Player-1.3.1-win64.zip` | 195 MB | `d3301d77fd2ce12584e30d4af43be7b3a7e939f7344c56eb288909f1ac2b140e` |
 | 1.2.5-open（已归档，被 1.3.0 替代） | 2026-12-01 | `v1.2.5-open` | `f11e4ef` | `archive/1-2-Player-1.2.5-win64.zip` | 190 MB | `01806ba4c9ee0dbcb0ca8a33286f6cde878fca4d070af739b81c9c3db2b810ed` |
 | 1.2.5（pre-open，归档） | 2026-12-01 | `v1.2.5` | `ac8df47` | `archive/1-2-Player-1.2.5-preopen-win64.zip` | 195 MB | `b316699d9d07a879aa0fe97b3591e16cc5a000cbea3c59a22480600d7dabe187` |
 | 1.2.4-beta.48 | 2026-11-30 | `v1.2.4-beta.48` | `3f2035b` | `1-2-Player-1.2.4-beta.48-win64.7z` | 143 MB | `c4004bdaa5abecae44facc639251ff7fefe0a9bcc1e71047d53c244d11af56f6` |
@@ -27,21 +28,23 @@
 
 > 1.2.5 是 beta.48 之后的正式版；没有发布 1.2.4 正式版，避免补造历史 tag。
 >
-> **1.3.0 是开源反馈版**（GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.0；资产 `1-2-Player-1.3.0-win64.zip` 204,623,616 B 与 `.sha256`）：完成 T6–T15（夜间模式、顶栏 +/转、视口快捷键、M/S、循环、Maya 对齐导出、画面镜像、秒+帧、启动加速、审片 dock/沉浸、查看器对比、素材库与导入摆放、超级键抠像、批量改名）。源码 tag `v1.3.0`（commit `76662a1`），由该 tag 工作树打包；`release/1-2-Player-1.3.0-win64.zip` 为当前推荐下载。
+> **1.3.1 是审片只读边界与导入修复版**（GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.1；资产 `1-2-Player-1.3.1-win64.zip` 204,631,906 B / SHA256 `d3ba5241a9cb28171a9633c5eb204f5dc752ed9c316ab703be242df201fc0fef` 与 `.sha256`）：修复审片模式拖入/导入素材被拦并丢队列的问题，收口审片写入口；按用户实机复核反馈修订审片导入交互、2/4→1 单视口恢复、顶栏 + 菜单遮挡、入轨按钮文字。源码 tag `v1.3.1`（commit `4f1aa57`）。`release/1-2-Player-1.3.1-win64.zip` 为当前推荐下载。
 >
-> 1.2.5-open 是 1.2.5 的合规重打包：功能代码与 v1.2.5 相同，新增 GPL/FFmpeg/community 文档并重新打包；源码 tag 为 `v1.2.5-open`（commit `f11e4ef`）。旧 1.2.5 与 1.2.5-open 包均已移入 `archive/`，不再作为源码对应包提供。
+> **1.3.0 是开源反馈版**（GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.0；资产 `1-2-Player-1.3.1-win64.zip` 204,623,616 B 与 `.sha256`）：完成 T6–T15（夜间模式、顶栏 +/转、视口快捷键、M/S、循环、Maya 对齐导出、画面镜像、秒+帧、启动加速、审片 dock/沉浸、查看器对比、素材库与导入摆放、超级键抠像、批量改名）。源码 tag `v1.3.0`（commit `76662a1`），由该 tag 工作树打包；`release/1-2-Player-1.3.1-win64.zip` 为当前推荐下载。
+>
+> 1.2.5-open 是 1.2.5 的合规重打包：功能代码与 v1.2.5 相同，新增 GPL/FFmpeg/community 文档并重新打包；源码 tag 为 `v1.2.5-open`（commit `f11e4ef`）。旧 1.3.0、1.2.5 与 1.2.5-open 历史包均已移入 `archive/`，不再作为推荐下载。
 
 ## 校验
 
 ```bash
 cd release
-sha256sum -c 1-2-Player-1.3.0-win64.zip.sha256
+sha256sum -c 1-2-Player-1.3.1-win64.zip.sha256
 ```
 
 Windows 可用：
 
 ```powershell
-Get-FileHash .\1-2-Player-1.3.0-win64.zip -Algorithm SHA256
+Get-FileHash .\1-2-Player-1.3.1-win64.zip -Algorithm SHA256
 ```
 
 ## 发版检查
