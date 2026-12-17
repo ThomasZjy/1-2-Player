@@ -410,6 +410,11 @@ function hideBrushWithMain() {
   if (brush.win && !brush.win.isDestroyed() && brush.phase === 'open') brush.win.hide();
 }
 
+// T17 评审修正：主窗可见且未最小化时才让画笔窗显示/抢焦点（opening 期间主窗可能已最小化/隐藏）。
+function mainWindowAllowsBrushShow() {
+  return !!mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized() && mainWindow.isVisible();
+}
+
 function showBrushWithMain() {
   if (brush.want && brush.phase === 'open' && brush.win && !brush.win.isDestroyed()) {
     try {
@@ -527,21 +532,32 @@ async function reconcileBrushLocked(trigger) {
     }
     brush.phase = 'open';
     win.setAlwaysOnTop(true);
-    win.show();
-    win.focus();
+    // T17 评审修正：opening 期间主窗可能已最小化/隐藏。此时保持画笔逻辑开启但先隐藏；
+    // 主窗 restore/show 时 showBrushWithMain 会重新显示（仍置顶、不抢主窗焦点），不在前台闪出。
+    if (mainWindowAllowsBrushShow()) {
+      win.show();
+      win.focus();
+    } else {
+      win.hide();
+    }
     return { ...broadcastBrushState('opened'), ok: true };
   } catch (error) {
     const wasCurrent = brush.win === win || (win === null && brush.gen === myGen);
-    if (wasCurrent) {
-      if (brush.win === win) brush.win = null;
-      brush.gen += 1;
-      brush.phase = 'closed';
-      brush.want = false;
-      clearTimeout(brush.saveTimer);
-      brush.saveTimer = null;
+    if (!wasCurrent) {
+      // 旧代失败不得广播 open-failed / 覆盖 lastError，也不能清掉当前新窗。
       if (win && !win.isDestroyed()) {
         try { win.destroy(); } catch {}
       }
+      return { ...brushSnapshot({ reason: 'stale' }), ok: false, code: 'stale', message: '画笔窗状态已变化，请重试' };
+    }
+    if (win && brush.win === win) brush.win = null;
+    brush.gen += 1;
+    brush.phase = 'closed';
+    brush.want = false;
+    clearTimeout(brush.saveTimer);
+    brush.saveTimer = null;
+    if (win && !win.isDestroyed()) {
+      try { win.destroy(); } catch {}
     }
     const code = error && error.code ? String(error.code) : 'open-failed';
     const message = error && error.message ? String(error.message) : '未知错误';
@@ -1039,17 +1055,18 @@ function registerIpc() {
   });
 
   // T17：主窗“画笔”按钮/主窗 F8 与画笔窗 F8/关闭都走这套 IPC；串行队列避免快速开关竞态。
-  ipcMain.handle('p1:brushToggle', () => enqueueBrush(async () => {
+  ipcMain.handle('p1:brushToggle', () => {
     if (brush.quitting) return { ...brushSnapshot({ reason: 'quit' }), ok: false, code: 'quitting', message: '应用正在退出' };
-    // 正在 open（没有现存窗或现存窗已销毁）时再次 toggle 表示取消，别在加载后误开。
+    // T17 评审修正：want 必须在 IPC 到达时立即翻转，不能等排队任务/loadFile 完成才翻转；
+    // 这样 opening 期间再次 toggle 或 close 才能取消本次加载，不会先闪开一下再关闭。
     brush.want = !brush.want;
-    return reconcileBrushLocked('toggle');
-  }));
+    return enqueueBrush(() => reconcileBrushLocked('toggle'));
+  });
 
-  ipcMain.handle('p1:brushClose', () => enqueueBrush(async () => {
+  ipcMain.handle('p1:brushClose', () => {
     brush.want = false;
-    return reconcileBrushLocked('close');
-  }));
+    return enqueueBrush(() => reconcileBrushLocked('close'));
+  });
 
   ipcMain.handle('p1:brushState', () => brushSnapshot({ reason: 'sync' }));
 

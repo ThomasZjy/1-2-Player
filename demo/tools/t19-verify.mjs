@@ -349,10 +349,26 @@ async function runT19() {
   delete process.env.T19_WATCH_OUT;
   await sleep(700); const stRapid = await ev('window.api.p1.getBrushState()'); const sR = await p17(c); const targetsR = (await listBrushTargets()).length;
   steps.rapid = { samples: rapidSamples, maxTargets, maxVisible, maxAnyBrushWin, watcher: wjson, watcherExit, state: stRapid, targets: targetsR, overlay: sR.overlay && sR.overlay.active, btnActive: ctlBtn(sR, '画笔')?.active, res: rapidVal && { n: rapidVal.n, anyNotOk: rapidVal.anyNotOk } };
-  // 原生观察器是“同时有几扇窗”的准绳（必须真的观察到过画笔窗、采到足够多的样本）；CDP /json/list 会短暂残留刚销毁的旧 target（诊断值，允许 maxTargets<=2），最终必须归零（下一个 check）。
-  const rapidNativeOk = wjson && wjson.ok === true && wjson.samples >= 20 && wjson.sawActive === true && wjson.maxVisible <= 1 && wjson.maxAny <= 1;
+  // 评审修正：want 在 IPC 到达时立即翻转，20 次快速切换在 opening 期间被偶数次取消，原生观察器必须从未见到可见画笔窗（sawActive=false / maxVisible=0），且任一瞬间最多 1 个画笔窗对象；CDP target 最终归零见下一 check。
+  const rapidNativeOk = wjson && wjson.ok === true && wjson.samples >= 20 && wjson.sawActive === false && wjson.maxVisible === 0 && wjson.maxAny <= 1;
   check('t19-rapid-toggle-never-more-than-one-window', rapidNativeOk && rapidVal && rapidVal.n === 20 && rapidVal.anyNotOk && rapidVal.anyNotOk.length === 0, steps.rapid);
   check('t19-rapid-toggle-final-state-consistent', targetsR === 0 && stRapid && stRapid.active === false && stRapid.windowOpen === false && sR.overlay && sR.overlay.active === false && ctlBtn(sR, '画笔')?.active === false, { stRapid, targetsR, overlay: sR.overlay && sR.overlay.active, btnActive: ctlBtn(sR, '画笔')?.active });
+
+  // —— 评审修正：opening 期间主窗最小化，loadFile 成功后画笔窗不得抢到前台；恢复主窗后才显示（仍置顶） ——
+  const mainHwndOpeningMin = winMain()?.hwnd; if (!mainHwndOpeningMin) throw new Error('main hwnd not found before opening-minimize');
+  const openMinVal = await ev("(() => { const p = window.api.p1.brushToggle(); void window.api.windowControl('minimize'); return p; })()");
+  await sleep(1300);
+  const winsOpeningMin = winList(); const omMain = winsOpeningMin.find((w) => w.hwnd === mainHwndOpeningMin) || null;
+  const omBrushAny = winsOpeningMin.filter((w) => w.cls === 'Chrome_WidgetWin_1' && w.w >= 280 && w.w < 800 && w.h >= 420);
+  const omBrushVisible = omBrushAny.filter((w) => w.visible);
+  const stOpenMin = await ev('window.api.p1.getBrushState()'); const sOpenMin = await p17(c);
+  steps.openingMin = { result: openMinVal, main: omMain, brushAny: omBrushAny, brushVisible: omBrushVisible, state: stOpenMin, overlayActive: sOpenMin.overlay && sOpenMin.overlay.active, btnActive: ctlBtn(sOpenMin, '画笔')?.active };
+  winCall('restore-main', 0, 0, mainHwndOpeningMin); await sleep(1400);
+  const omRestoredMain = winList().find((w) => w.hwnd === mainHwndOpeningMin) || null; const omRestoredBrush = winBrush(); const sOpenMinRestored = await p17(c);
+  const openingMinOk = openMinVal && openMinVal.ok === true && openMinVal.active === true && openMinVal.windowOpen === true && !!omMain && omMain.minimized === true && omBrushAny.length === 1 && omBrushVisible.length === 0 && stOpenMin && stOpenMin.active === true && stOpenMin.windowOpen === true && sOpenMin.overlay && sOpenMin.overlay.active === true && ctlBtn(sOpenMin, '画笔')?.active === true && !!omRestoredMain && omRestoredMain.minimized === false && !!omRestoredBrush && omRestoredBrush.visible === true && omRestoredBrush.topmost === true && sOpenMinRestored.overlay && sOpenMinRestored.overlay.active === true && ctlBtn(sOpenMinRestored, '画笔')?.active === true;
+  steps.openingMin.restored = { main: omRestoredMain, brush: omRestoredBrush, overlayActive: sOpenMinRestored.overlay && sOpenMinRestored.overlay.active, btnActive: ctlBtn(sOpenMinRestored, '画笔')?.active };
+  check('t19-opening-minimized-main-keeps-brush-hidden-until-restore', !!openingMinOk, steps.openingMin);
+  await ev('window.api.p1.brushClose()'); await waitClosed(c, 7000); await sleep(400);
 
   // —— 打开；标题拖动移出主窗仍置顶；设置自定义 bounds 并等 debounce 保存 ——
   await clickPaint(c); await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay.active') }))()", 'reopen before bounds', 8000); await waitTargets(1); await sleep(650);

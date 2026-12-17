@@ -278,11 +278,18 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   };
 
   useEffect(() => {
-    const off = window.api?.on('p1:brush-state', (data) => {
-      const state = data as { active?: boolean };
+    // T17 评审修正：订阅先到、getBrushState 回包晚到时不能用旧 seq 覆盖新状态。
+    let latestBrushSeq = -1;
+    const applyBrushState = (data: unknown) => {
+      const state = data as { active?: boolean; seq?: number } | undefined;
+      if (typeof state?.seq === 'number') {
+        if (state.seq < latestBrushSeq) return;
+        latestBrushSeq = state.seq;
+      }
       setPaintActive(!!state?.active);
-    });
-    void window.api?.p1.getBrushState?.().then((state) => setPaintActive(!!state?.active)).catch(() => {});
+    };
+    const off = window.api?.on('p1:brush-state', applyBrushState);
+    void window.api?.p1.getBrushState?.().then(applyBrushState).catch(() => {});
     return off;
   }, []);
 
