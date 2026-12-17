@@ -15,7 +15,8 @@
 
 | 版本 | 日期 | Git tag | Commit | 安装包 | 大小 | SHA256 |
 |---|---|---|---|---|---|---|
-| **1.3.2（审片恢复画笔与窄窗 Maya 按钮修复）** | 2026-12-17 | `v1.3.2` | `d599c2e` | `1-2-Player-1.3.2-win64.zip` | 195.15 MB | `a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7` |
+| **1.3.3（画笔工具箱拖动跟手、独立窗可拖出主窗口修复）** | 2026-12-17 | `v1.3.3` | 发布后回填 | `1-2-Player-1.3.3-win64.zip` | 发布后回填 | 发布后回填 |
+| 1.3.2（审片恢复画笔与窄窗 Maya 按钮修复，已归档，被 1.3.3 替代） | 2026-12-17 | `v1.3.2` | `d599c2e` | `archive/1-2-Player-1.3.2-win64.zip` | 195.15 MB | `a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7` |
 | 1.3.1（审片只读边界与导入修复，已归档，被 1.3.2 替代） | 2026-12-17 | `v1.3.1` | `4f1aa57` | `archive/1-2-Player-1.3.1-win64.zip` | 195 MB | `d3ba5241a9cb28171a9633c5eb204f5dc752ed9c316ab703be242df201fc0fef` |
 | 1.3.0（开源反馈版，已归档，被 1.3.1 替代） | 2026-12-17 | `v1.3.0` | `76662a1` | `archive/1-2-Player-1.3.1-win64.zip` | 195 MB | `d3301d77fd2ce12584e30d4af43be7b3a7e939f7344c56eb288909f1ac2b140e` |
 | 1.2.5-open（已归档，被 1.3.0 替代） | 2026-12-01 | `v1.2.5-open` | `f11e4ef` | `archive/1-2-Player-1.2.5-win64.zip` | 190 MB | `01806ba4c9ee0dbcb0ca8a33286f6cde878fca4d070af739b81c9c3db2b810ed` |
@@ -29,7 +30,9 @@
 
 > 1.2.5 是 beta.48 之后的正式版；没有发布 1.2.4 正式版，避免补造历史 tag。
 >
-> **1.3.2 是审片恢复画笔与窄窗 Maya 按钮修复版**：修复 1.3.1 实机反馈 DEF-001（T11 审片隐藏画笔，恢复画笔按钮/浮动画笔工具箱/画面标注；性能/FBX 仍隐藏）与 DEF-002（≤1120px Orbit 顶栏不再隐藏 Maya 连接按钮，左键开关双向桥/右键 Maya 设置保留）。源码 tag `v1.3.2`（commit `d599c2e344781ac4418f351d1c7e06aafe678f21`）；GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.2（id `486369139`；zip 资产 id `895831746`，204,634,332 B，SHA256 `a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7`；`.sha256` 资产 id `895833991`，92 B；两项 state 均 uploaded，服务器 digest 与本地一致）。`release/1-2-Player-1.3.2-win64.zip` 为当前推荐下载；1.3.1 包已归档 `release/archive/`。
+> **1.3.3 是画笔工具箱拖动跟手、独立窗可拖出主窗口修复版**：修复 1.3.2 实机反馈 DEF-003（应用内画笔工具箱拖动 1:1 跟手并保持松手位置、左右缘吸附不变；「独立」原生置顶画笔工具箱按住可见标题区可拖出主窗口，工具可点、关闭回到应用内）。只改 2 个 UI 源文件，不改数据/权限/导出/主进程窗口参数。源码 tag `v1.3.3`（commit、zip 大小与 SHA256、GitHub Release 链接在正式发布后回填）。`release/1-2-Player-1.3.3-win64.zip` 为当前推荐下载；1.3.2 与 1.3.1 包已归档 `release/archive/`。
+>
+> **1.3.2 是审片恢复画笔与窄窗 Maya 按钮修复版**：修复 1.3.1 实机反馈 DEF-001（T11 审片隐藏画笔，恢复画笔按钮/浮动画笔工具箱/画面标注；性能/FBX 仍隐藏）与 DEF-002（≤1120px Orbit 顶栏不再隐藏 Maya 连接按钮，左键开关双向桥/右键 Maya 设置保留）。源码 tag `v1.3.2`（commit `d599c2e344781ac4418f351d1c7e06aafe678f21`）；GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.2（id `486369139`；zip 资产 id `895831746`，204,634,332 B，SHA256 `a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7`；`.sha256` 资产 id `895833991`，92 B；两项 state 均 uploaded，服务器 digest 与本地一致）。`release/1-2-Player-1.3.2-win64.zip` 已归档 `release/archive/`（被 1.3.3 替代）；1.3.1 包已归档 `release/archive/`。
 >
 > **1.3.1 是审片只读边界与导入修复版**（GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.1；资产 `1-2-Player-1.3.1-win64.zip` 204,631,906 B / SHA256 `d3ba5241a9cb28171a9633c5eb204f5dc752ed9c316ab703be242df201fc0fef` 与 `.sha256`）：修复审片模式拖入/导入素材被拦并丢队列的问题，收口审片写入口；按用户实机复核反馈修订审片导入交互、2/4→1 单视口恢复、顶栏 + 菜单遮挡、入轨按钮文字。源码 tag `v1.3.1`（commit `4f1aa57`）。包已归档 `release/archive/1-2-Player-1.3.1-win64.zip`，被 1.3.2 替代。
 >
@@ -41,13 +44,13 @@
 
 ```bash
 cd release
-sha256sum -c 1-2-Player-1.3.2-win64.zip.sha256
+sha256sum -c 1-2-Player-1.3.3-win64.zip.sha256
 ```
 
 Windows 可用：
 
 ```powershell
-Get-FileHash .\1-2-Player-1.3.2-win64.zip -Algorithm SHA256
+Get-FileHash .\1-2-Player-1.3.3-win64.zip -Algorithm SHA256
 ```
 
 ## 发版检查
