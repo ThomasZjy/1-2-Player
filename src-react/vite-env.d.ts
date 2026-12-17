@@ -54,9 +54,9 @@ interface P1Api {
   applyCropWindow(payload: { clipId: string; crop: import('./types').CropRect }): void;
   cancelCropWindow(): void;
   openMontageWindow(payload: import('./types').MontageWindowPayload): Promise<{ ok: boolean; reused?: boolean }>;
-  openBrushToolbox(): Promise<{ ok: boolean; reused?: boolean }>;
-  sendBrushCommand(command: { type: string; value?: unknown }): void;
-  openBrushToolbox(): Promise<{ ok: boolean; reused?: boolean }>;
+  brushToggle(): Promise<{ ok: boolean; active: boolean; windowOpen: boolean; opening?: boolean; seq: number; reason?: string; code?: string; message?: string; reused?: boolean }>;
+  brushClose(): Promise<{ ok: boolean; active: boolean; windowOpen: boolean; opening?: boolean; seq: number; reason?: string }>;
+  getBrushState(): Promise<{ active: boolean; windowOpen: boolean; opening?: boolean; seq: number; reason?: string }>;
   sendBrushCommand(command: { type: string; value?: unknown }): void;
   openPaintWindow(payload: { background: string; frame: number; duration: number; width: number; height: number; fps: number; clipName?: string }): Promise<{ ok: boolean; reused?: boolean }>;
   applyPaintWindow(payload: { tool: import('./types').AnnotationTool; color: string; width: number; frame: number; duration: number; points: import('./types').AnnotationPoint[] }): void;

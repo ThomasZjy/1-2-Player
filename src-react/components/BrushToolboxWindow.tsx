@@ -52,12 +52,33 @@ export default function BrushToolboxWindow() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  const closeBrush = () => {
+    const api = window.api?.p1;
+    if (api?.brushClose) void api.brushClose();
+    else window.close();
+  };
+
   useEffect(() => {
-    const off = window.api?.on('p1:brush-command', (data) => {
-      const command = data as { type?: string };
-      if (command?.type === 'target') window.close();
-    });
-    return off;
+    document.title = '画笔工具箱';
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (event.key === 'F8') {
+        event.preventDefault();
+        closeBrush();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z') {
+        const target = event.target;
+        if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        event.preventDefault();
+        send({ type: 'undo' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const update = (patch: Partial<typeof state>) => {
@@ -110,7 +131,7 @@ export default function BrushToolboxWindow() {
         style={{ userSelect: 'none', cursor: 'move', touchAction: 'none' }}
       >
         <div><b>画笔工具箱</b><span>在主播放画面按住拖动绘制</span></div>
-        <button className="mini-btn" onPointerDown={(event) => event.stopPropagation()} onClick={() => window.close()} title="关闭独立画笔窗口">关闭</button>
+        <button className="mini-btn" onPointerDown={(event) => event.stopPropagation()} onClick={closeBrush} title="关闭并退出本次画笔（标注保留）">关闭</button>
       </header>
       <div className="brush-os-body">
         <div className="brush-os-row">
@@ -153,10 +174,10 @@ export default function BrushToolboxWindow() {
           <input className="brush-os-width" type="range" min={1} max={6} value={state.onionCount} disabled={!state.onion} onChange={(event) => update({ onionCount: Number(event.target.value) })} />
           <span className="brush-os-value">{state.onionCount}f</span>
         </div>
-        <div className="brush-os-note">绘制会直接写入当前播放帧；关闭此窗口可回到应用内工具条。</div>
+        <div className="brush-os-note">绘制会直接写入当前播放帧；关闭窗口或按 F8 退出画笔，标注保留。</div>
         <div className="brush-os-actions">
           <button className="mini-btn" onClick={() => send({ type: 'undo' })}>撤销上一笔</button>
-          <button className="mini-btn" onClick={() => send({ type: 'active', value: false })}>停止绘制</button>
+          <button className="mini-btn" onClick={closeBrush}>退出画笔</button>
         </div>
       </div>
     </div>

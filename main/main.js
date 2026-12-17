@@ -15,6 +15,7 @@ const exporter = require('./exporter');
 const ffmpeg = require('./ffmpeg');
 const cache = require('./cache');
 const p1 = require('./p1');
+const brushBounds = require('./brushBounds');
 const transcoder = require('./transcoder');
 const logger = require('./logger');
 const diagnostics = require('./diagnostics');
@@ -212,7 +213,8 @@ let cropWindow = null;
 let transcodeWindow = null;
 let montageWindow = null;
 let paintWindow = null;
-let brushToolboxWindow = null;
+// T17：唯一独立置顶画笔窗由主进程独占管理（want/phase/gen），不再有应用内浮层或 detached 协议。
+const brush = { win: null, want: false, phase: 'closed', gen: 0, queue: Promise.resolve(), saveTimer: null, quitting: false, testFailConsumed: false, lastError: null };
 
 // 裁剪窗口的位置/尺寸记忆：保存在 userData 下，多屏变化时夹回可见工作区。
 function cropBoundsFile() {
@@ -325,6 +327,230 @@ function writeWindowState(win) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// T17：唯一独立置顶画笔窗。主进程是唯一状态所有者：
+// want（用户想开着吗）/ phase（closed|opening|open）/ gen（代次，忽略旧窗晚到事件）。
+// 渲染层只根据 p1:brush-state 或 toggle/close 的返回值显示按钮选中与绘制层。
+// ---------------------------------------------------------------------------
+function brushBoundsFilePath() {
+  return path.join(app.getPath('userData'), 'brush-window.json');
+}
+
+function readBrushBounds() {
+  try {
+    const { screen } = require('electron');
+    const raw = JSON.parse(fs.readFileSync(brushBoundsFilePath(), 'utf8'));
+    return brushBounds.fitBrushBounds(raw, screen.getAllDisplays());
+  } catch {
+    return null;
+  }
+}
+
+function writeBrushBounds(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const { screen } = require('electron');
+    const raw = typeof win.getNormalBounds === 'function' ? win.getNormalBounds() : win.getBounds();
+    const fitted = brushBounds.fitBrushBounds(raw, screen.getAllDisplays());
+    if (!fitted) return;
+    fs.mkdirSync(path.dirname(brushBoundsFilePath()), { recursive: true });
+    fs.writeFileSync(brushBoundsFilePath(), JSON.stringify(fitted), 'utf8');
+  } catch {
+    /* 位置记忆写失败不影响画笔使用 */
+  }
+}
+
+function scheduleBrushBoundsSave(win, gen) {
+  clearTimeout(brush.saveTimer);
+  brush.saveTimer = setTimeout(() => {
+    brush.saveTimer = null;
+    if (brush.win === win && brush.gen === gen && !win.isDestroyed()) writeBrushBounds(win);
+  }, 300);
+}
+
+function brushSnapshot(extra) {
+  const alive = !!brush.win && !brush.win.isDestroyed();
+  return {
+    active: brush.phase === 'open' && alive,
+    windowOpen: alive,
+    opening: brush.phase === 'opening',
+    seq: brush.gen,
+    ...(extra || {}),
+  };
+}
+
+function broadcastBrushState(reason, extra) {
+  const payload = brushSnapshot({ reason, ...(extra || {}) });
+  send('p1:brush-state', payload);
+  if (brush.win && !brush.win.isDestroyed()) brush.win.webContents.send('p1:brush-state', payload);
+  return payload;
+}
+
+function enqueueBrush(task) {
+  const run = brush.queue.then(task, task);
+  brush.queue = run.then(() => {}, () => {});
+  return run;
+}
+
+function disposeBrushWindow() {
+  clearTimeout(brush.saveTimer);
+  brush.saveTimer = null;
+  const win = brush.win;
+  brush.win = null;
+  brush.gen += 1;
+  brush.phase = 'closed';
+  brush.want = false;
+  if (win && !win.isDestroyed()) {
+    writeBrushBounds(win);
+    try { win.destroy(); } catch {}
+  }
+}
+
+function hideBrushWithMain() {
+  if (brush.win && !brush.win.isDestroyed() && brush.phase === 'open') brush.win.hide();
+}
+
+function showBrushWithMain() {
+  if (brush.want && brush.phase === 'open' && brush.win && !brush.win.isDestroyed()) {
+    try {
+      brush.win.setAlwaysOnTop(true);
+      brush.win.showInactive();
+    } catch {}
+  }
+}
+
+function bindMainWindowLifecycle(win) {
+  win.on('minimize', hideBrushWithMain);
+  win.on('hide', hideBrushWithMain);
+  win.on('restore', showBrushWithMain);
+  win.on('show', showBrushWithMain);
+  // 主窗关闭/退出：先同步销毁画笔窗，不能留下 alwaysOnTop 孤窗阻止退出。
+  win.on('close', disposeBrushWindow);
+  win.on('closed', () => {
+    disposeBrushWindow();
+    if (mainWindow === win) mainWindow = null;
+  });
+}
+
+async function reconcileBrushLocked(trigger) {
+  if (brush.quitting) return { ...brushSnapshot({ reason: 'quit' }), ok: false, code: 'quitting', message: '应用正在退出' };
+  if (!brush.want) {
+    if (brush.win) {
+      const win = brush.win;
+      clearTimeout(brush.saveTimer);
+      brush.saveTimer = null;
+      writeBrushBounds(win);
+      brush.win = null;
+      brush.gen += 1;
+      brush.phase = 'closed';
+      try { win.destroy(); } catch {}
+      return { ...broadcastBrushState(trigger), ok: true };
+    }
+    brush.phase = 'closed';
+    return { ...broadcastBrushState(trigger), ok: true };
+  }
+  if (brush.win && !brush.win.isDestroyed()) {
+    if (brush.win.isMinimized()) brush.win.restore();
+    brush.win.setAlwaysOnTop(true);
+    brush.win.show();
+    brush.win.focus();
+    return { ...broadcastBrushState('reused'), ok: true, reused: true };
+  }
+  const myGen = ++brush.gen;
+  brush.phase = 'opening';
+  broadcastBrushState('opening');
+  let win = null;
+  try {
+    if (process.env.PT_TEST_BRUSH_FAIL_ONCE === '1' && !brush.testFailConsumed) {
+      brush.testFailConsumed = true;
+      const injected = new Error('测试注入：画笔工具箱未能创建');
+      injected.code = 'test-injected';
+      throw injected;
+    }
+    const { screen } = require('electron');
+    const displays = screen.getAllDisplays();
+    const savedBounds = readBrushBounds();
+    const mainBounds = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getNormalBounds() : null;
+    const bounds = savedBounds || brushBounds.defaultBrushBounds(mainBounds, displays);
+    const winOptions = {
+      width: bounds.width,
+      height: bounds.height,
+      x: bounds.x,
+      y: bounds.y,
+      minWidth: brushBounds.MIN_WIDTH,
+      minHeight: brushBounds.MIN_HEIGHT,
+      title: '画笔工具箱',
+      backgroundColor: '#15171b',
+      alwaysOnTop: true,
+      resizable: true,
+      show: false,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+        preload: path.join(__dirname, 'preload.js'),
+      },
+    };
+    win = new BrowserWindow(winOptions);
+    brush.win = win;
+    brush.lastError = null;
+    win.on('move', () => scheduleBrushBoundsSave(win, myGen));
+    win.on('resize', () => scheduleBrushBoundsSave(win, myGen));
+    win.on('close', () => { if (brush.win === win) writeBrushBounds(win); });
+    win.on('closed', () => {
+      // 系统 X / Alt+F4 等外部关窗；旧窗晚到事件不得清掉新窗。
+      if (brush.win !== win || brush.gen !== myGen) return;
+      clearTimeout(brush.saveTimer);
+      brush.saveTimer = null;
+      brush.win = null;
+      brush.want = false;
+      brush.phase = 'closed';
+      brush.gen += 1;
+      broadcastBrushState('window-closed');
+    });
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith('file://')) event.preventDefault();
+    });
+    const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
+    await win.loadFile(reactEntry, { query: { brush: '1' } });
+    if (brush.win !== win || brush.gen !== myGen) {
+      if (!win.isDestroyed()) win.destroy();
+      return { ...brushSnapshot({ reason: 'stale' }), ok: false, code: 'stale', message: '画笔窗状态已变化，请重试' };
+    }
+    if (!brush.want || brush.quitting) {
+      brush.win = null;
+      brush.gen += 1;
+      brush.phase = 'closed';
+      try { win.destroy(); } catch {}
+      return { ...broadcastBrushState('closed'), ok: true };
+    }
+    brush.phase = 'open';
+    win.setAlwaysOnTop(true);
+    win.show();
+    win.focus();
+    return { ...broadcastBrushState('opened'), ok: true };
+  } catch (error) {
+    const wasCurrent = brush.win === win || (win === null && brush.gen === myGen);
+    if (wasCurrent) {
+      if (brush.win === win) brush.win = null;
+      brush.gen += 1;
+      brush.phase = 'closed';
+      brush.want = false;
+      clearTimeout(brush.saveTimer);
+      brush.saveTimer = null;
+      if (win && !win.isDestroyed()) {
+        try { win.destroy(); } catch {}
+      }
+    }
+    const code = error && error.code ? String(error.code) : 'open-failed';
+    const message = error && error.message ? String(error.message) : '未知错误';
+    brush.lastError = { code, message };
+    const payload = broadcastBrushState('open-failed', { code, message });
+    return { ...payload, ok: false, code, message };
+  }
+}
+
 function createWindow() {
   const testPlacement = testWindowPlacement();
   const saved = testPlacement ? null : readWindowState();
@@ -426,6 +652,7 @@ function createWindow() {
     writeWindowState(win);
   });
 
+  bindMainWindowLifecycle(win);
   return win;
 }
 
@@ -811,46 +1038,26 @@ function registerIpc() {
     if (paintWindow && !paintWindow.isDestroyed()) paintWindow.close();
   });
 
-  ipcMain.handle('p1:openBrushToolbox', async () => {
-    if (brushToolboxWindow && !brushToolboxWindow.isDestroyed()) {
-      brushToolboxWindow.focus();
-      return { ok: true, reused: true };
-    }
-    const reactEntry = path.join(__dirname, '..', 'dist-react', 'index.html');
-    const win = new BrowserWindow({
-      width: 320,
-      height: 600,
-      minWidth: 280,
-      minHeight: 420,
-      title: '画笔工具箱',
-      backgroundColor: '#15171b',
-      alwaysOnTop: true,
-      resizable: true,
-      show: false,
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        spellcheck: false,
-        preload: path.join(__dirname, 'preload.js'),
-      },
-    });
-    brushToolboxWindow = win;
-    win.once('ready-to-show', () => win.show());
-    win.on('closed', () => {
-      if (brushToolboxWindow === win) brushToolboxWindow = null;
-      send('p1:brush-command', { type: 'detached', value: false });
-    });
-    win.webContents.on('will-navigate', (event, url) => {
-      if (!url.startsWith('file://')) event.preventDefault();
-    });
-    await win.loadFile(reactEntry, { query: { brush: '1' } });
-    send('p1:brush-command', { type: 'detached', value: true });
-    return { ok: true };
-  });
+  // T17：主窗“画笔”按钮/主窗 F8 与画笔窗 F8/关闭都走这套 IPC；串行队列避免快速开关竞态。
+  ipcMain.handle('p1:brushToggle', () => enqueueBrush(async () => {
+    if (brush.quitting) return { ...brushSnapshot({ reason: 'quit' }), ok: false, code: 'quitting', message: '应用正在退出' };
+    // 正在 open（没有现存窗或现存窗已销毁）时再次 toggle 表示取消，别在加载后误开。
+    brush.want = !brush.want;
+    return reconcileBrushLocked('toggle');
+  }));
+
+  ipcMain.handle('p1:brushClose', () => enqueueBrush(async () => {
+    brush.want = false;
+    return reconcileBrushLocked('close');
+  }));
+
+  ipcMain.handle('p1:brushState', () => brushSnapshot({ reason: 'sync' }));
 
   ipcMain.on('p1:brush-command', (_event, command) => {
-    send('p1:brush-command', command);
+    // 仅转发工具设置/撤销等到主窗渲染层；开、关、active 由主进程状态机决定。
+    if (command && typeof command === 'object' && command.type !== 'active' && command.type !== 'detached' && command.type !== 'target') {
+      send('p1:brush-command', command);
+    }
   });
 
   ipcMain.handle('p1:openMontageWindow', async (_event, payload) => {
@@ -1507,7 +1714,11 @@ app.whenReady().then(async () => {
     });
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+      // 不能只数 getAllWindows：画笔窗或其它工具窗仍存在时也要能重建主窗。
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        brush.quitting = false;
+        mainWindow = createWindow();
+      }
     });
   } catch (error) {
     try {
@@ -1522,6 +1733,8 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  brush.quitting = true;
+  disposeBrushWindow();
   if (maya) maya.dispose();
   if (mayaBridge) mayaBridge.dispose();
   ffmpeg.cancelAll();

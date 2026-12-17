@@ -1,3 +1,23 @@
+# 1.3.4（内部候选，2026-12-18，T17 唯一独立置顶画笔窗；不对外发布、不打 tag / Release）
+
+> 内部候选：用户 m01777/m01814 明确“不再对外发小版本，全部架构计划完成后统一发布 1.4.0”，因此本条目只记录内部小版本验证，不创建公开 tag 或 GitHub Release，对外最新发布仍为 v1.3.3。本任务为 L2（用户 m01529/m01541/m01623 确认方向；执行卡见 `docs/产品改造台账.md`《T17 执行卡》）：删除应用内浮动画笔工具箱与「独立」双入口，只保留唯一独立置顶画笔窗。不改标注数据模型、能力矩阵、合成器、导出或工程格式。
+
+## 变更
+
+- **T17 唯一独立置顶画笔窗（DEF-001/DEF-003 的根治方向）**：删除 `src-react/components/BrushToolbox.tsx` 与旧 `.brush-toolbox/.brush-head/.brush-title/.brush-toggle` 等应用内浮层样式、`brushDetached`/`onDetach` 分支与旧 `p12.brushToolbox` 状态；只保留 `?brush=1` 的 `BrushToolboxWindow`。审片与剪辑的「画笔」按钮、主窗 F8 都调用 `p1:brushToggle`：关→开只出现独立系统窗，主窗不再显示应用内浮动工具箱或「独立」按钮；关闭窗口/标题「关闭」/「退出画笔」/画笔窗聚焦按 F8 都退出本次绘制并保留标注。
+- **主进程唯一状态机与生命周期**：`main/main.js` 以 `want/phase/win/gen` + 串行队列管理画笔窗；只有加载成功才广播 `active`，失败返回 `{ok:false, code, message}` 并回滚状态且不点亮 overlay（主窗 toast「画笔工具箱未能打开：…；可重试」）。复用/快速连点/旧窗迟到 closed 不会清掉新窗或留下重复窗；主窗最小化或隐藏时画笔窗隐藏、恢复时重新显示且仍置顶；主窗关闭或应用退出先销毁画笔窗，无孤窗。
+- **位置/大小记忆与可拖出主窗**：窗口标题改为「画笔工具箱」；新增 `main/brushBounds.js` 纯函数（`fitBrushBounds`/`defaultBrushBounds`）把位置尺寸写入 `userData/brush-window.json`（move/resize 300ms 防抖 + 关闭落盘），损坏/负坐标/离屏自动夹回可见工作区，首次默认放主窗右侧不遮画面；保留 DEF-003 的可见标题区拖动（可移出主窗/换屏）。主窗 F8、画笔窗聚焦 F8/Ctrl+Z、标题关闭/退出画笔/撤销按钮、洋葱/粗细/不透明/持续等同步继续可用，修复了洋葱开关与洋葱帧数命令互相覆盖的问题。
+- **反馈状态**：DEF-002 已由用户 m00754 验收关闭。DEF-001（审片画笔）与 DEF-003（画笔窗拖动）在 1.3.4 内部候选换成唯一独立窗形态后仍需用户实机复验，**保持未关闭**；实现者不自判验收。独立 reviewer 首轮启动后因账号配额失败（ACCOUNT_QUOTA），未能取得独立复核结论，须另行独立复核/用户验收。
+- **非目标**：不启动 P1 质量门禁（须另行用户确认）；不改 Crop/Montage/PaintWindow/Transcoder、不新增停靠/云同步；不创建新 tag/Release。
+
+## 验证（开发自测 D，内部 1.3.4 构建）
+
+- 构建：`tsc --noEmit` 0 错，`vite build` 成功（入口 `index-BCDkV_Wx.js` 613,699 B、CSS `index-DIueJRf4.css` 135,275 B、`BrushToolboxWindow-DUjT0IHH.js`；`demo/tools/out/build-134-final.log`）。13 个 node 单测脚本全过（原 12 个 + 新增 `tests/brushBounds.test.js` 6 条；日志 `demo/tools/out/unit-134-*.log`）。
+- 新增 `demo/tools/t19-verify.mjs` + `t19-win.ps1`（真实 Electron + CDP pen 指针 + Win32 只读查 topmost/visible）：**33/33 checks、failed 0、problems []、21 张 `t19-*.png`**（`demo/tools/out/t19-verify-result.json`、`t19-pass-result.json`）。覆盖：审片/剪辑唯一入口、无应用内工具箱/旧 API；开窗失败注入 toast 且不高亮→重试成功；工具/颜色/粗细/不透明/持续/洋葱同步；主画面画线写标注且时间线不变、画笔窗 Ctrl+Z、撤销按钮、背景层只撤当前层；关闭后标注保留；重开恢复设置；20 次快速 toggle 期间高频原生窗口采样 maxVisible 1 / maxAny 1；标题拖动移出主窗仍置顶可点；改大小+移出主窗关闭重开/重启恢复；离屏/损坏 bounds 夹回；主窗最小化画笔隐藏、恢复显示；主窗关闭后无画笔目标/无孤窗；重启后恢复位置尺寸与设置；切回审片仍只画笔、无性能/FBX。
+- 更新回归：`t17-verify.mjs` 28/28（10 截图）、`t18-verify.mjs` 9/9（7 截图）、`t11-verify.mjs` 46/46（14 截图），failed 0、problems []。全量 Electron 回归（`demo/tools/out/regression-134-summary.log`）16 个脚本 t6/t6b/t6c/t7/t8/t9/t10/t11/t12/t13/t14/t15/t16/t17/t18/t19 全部 exit 0（t6/t6b/t6c/t7 exit 0、problems []；t8 46/46、t9 23/23、t10 12/12、t11 46/46、t12 39/39、t13 76/76、t14 59/59、t15 43/43、t16 49/49、t17 28/28、t18 9/9、t19 33/33，failed 0、problems 全 []）。
+- 手册（内部候选）：v1.3.4，21 章 / 68 页，`docs/知识库/1-2-Player-使用手册-1.3.4.pdf` 与同名 HTML（四段源同源）；新增 21.14 与 `assets/31-brush-window-v134.png`、`32-brush-line-v134.png`；21.12/21.13 标历史；1.3.3 手册已移 archive。
+- 验收边界：以上仅为开发自测/自动化证据，不等于用户验收；T17 U1–U6 待用户实机复验，独立 reviewer 未取得结论。内部打包干跑/解压冒烟与最终提交见台账《T17 执行卡》回填记录。
+
 # 1.3.3（2026-12-17，画笔工具箱拖动跟手、独立窗可拖出主窗口修复）
 
 > 修复版，基于 v1.3.2（commit `d599c2e`）；源码 tag `v1.3.3` → `5fe2e0f`（见 `release/README.md` 与 `docs/更新公告/1.3.3-release-notes.md`）。本补丁只修 1.3.2 实机复验的 DEF-003（P2，L1，用户 m00754 反馈），不改数据模型、能力矩阵、公共 API/IPC、导出格式、工程格式、主进程窗口参数或发布脚本；不动已发 `v1.3.1`/`v1.3.2` tag。

@@ -8,7 +8,6 @@ import { setAudioMeterLevel } from '../lib/audioMeter';
 const FbxLayer = lazy(() => import('./FbxLayer'));
 import PerfOverlay from './PerfOverlay';
 import PaintOverlay from './PaintOverlay';
-import BrushToolbox from './BrushToolbox';
 import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
 import { cropSize, timelineDuration } from '../lib/timeline';
@@ -235,7 +234,9 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
   const [paintDuration, setPaintDuration] = useState(Math.max(1, Number(brushDefaults.duration) || annotationDuration));
   const [paintOnion, setPaintOnion] = useState(!!(project.annotationView?.onion ?? brushDefaults.onion));
   const [paintOnionCount, setPaintOnionCount] = useState(Math.max(1, Math.min(6, Number(project.annotationView?.onionCount ?? brushDefaults.onionCount) || 2)));
-  const [brushDetached, setBrushDetached] = useState(false);
+  // T17：画笔只有独立置顶工具箱窗口这一种形态。主进程是窗口开关的唯一 owner，
+  // 这里只镜像它广播的状态；加载成功前不点亮画笔层。
+  const [brushError, setBrushError] = useState<string | null>(null);
   const addAnnotation = useEditorStore((state) => state.addAnnotation);
   const setAnnotationView = useEditorStore((state) => state.setAnnotationView);
   const undoAnnotationAtFrame = useEditorStore((state) => state.undoAnnotationAtFrame);
@@ -256,6 +257,34 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
     if (view.onionCount != null) setPaintOnionCount(Math.max(1, Math.min(6, Number(view.onionCount) || 2)));
   }, [project.annotationView?.onion, project.annotationView?.onionCount]);
 
+  useEffect(() => {
+    if (!brushError) return;
+    const timer = window.setTimeout(() => setBrushError(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [brushError]);
+
+  const togglePaint = () => {
+    const api = window.api?.p1;
+    if (!api?.brushToggle) {
+      setBrushError('画笔工具箱未能打开：主进程接口不可用；请重启应用后重试');
+      return;
+    }
+    setBrushError(null);
+    void api.brushToggle().then((result) => {
+      if (!result?.ok) setBrushError(`画笔工具箱未能打开：${result?.message || '未知错误'}；可重试`);
+    }).catch((error) => {
+      setBrushError(`画笔工具箱未能打开：${error instanceof Error ? error.message : String(error)}；可重试`);
+    });
+  };
+
+  useEffect(() => {
+    const off = window.api?.on('p1:brush-state', (data) => {
+      const state = data as { active?: boolean };
+      setPaintActive(!!state?.active);
+    });
+    void window.api?.p1.getBrushState?.().then((state) => setPaintActive(!!state?.active)).catch(() => {});
+    return off;
+  }, []);
 
   useEffect(() => {
     const off = window.api?.on('p1:brush-command', (data) => {
@@ -267,21 +296,17 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       else if (command?.type === 'opacity') setPaintOpacity(Math.max(0, Math.min(100, Number(command.value) || 0)));
       else if (command?.type === 'duration') setPaintDuration(Math.max(1, Math.min(48, Number(command.value) || 1)));
       else if (command?.type === 'onion') {
+        // T17：独立窗通过 IPC 发洋葱命令；这里只提交变化的字段，避免闭包里的旧 onion/onionCount 覆盖刚改的另一项。
         const value = !!command.value;
         setPaintOnion(value);
-        setAnnotationView({ onion: value, onionCount: paintOnionCount });
+        setAnnotationView({ onion: value });
       }
       else if (command?.type === 'onionCount') {
         const value = Math.max(1, Math.min(6, Number(command.value) || 2));
         setPaintOnionCount(value);
-        setAnnotationView({ onion: paintOnion, onionCount: value });
+        setAnnotationView({ onionCount: value });
       }
       else if (command?.type === 'undo') undoAnnotationAtFrame(project.currentFrame, paintLayer);
-      else if (command?.type === 'active') setPaintActive(!!command.value);
-      else if (command?.type === 'detached') {
-        setBrushDetached(!!command.value);
-        if (command.value) setPaintActive(true);
-      }
     });
     return off;
   }, [undoAnnotationAtFrame, project.currentFrame, paintLayer]);
@@ -293,7 +318,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (document.querySelector('.modal-overlay')) return;
       event.preventDefault();
-      setPaintActive((value) => !value);
+      togglePaint();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -1040,7 +1065,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             >{tx('性能')}</button>
           )}
           {/* DEF-001：审片可标注（ADR-0001 不变量 2 / 原则 4）；只保留画笔，性能与 FBX 仍属剪辑工具。 */}
-          <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
+          <button className={`mini-btn${paintActive ? ' active' : ''}`} aria-pressed={paintActive} onClick={togglePaint} title={tx("打开/收起独立置顶画笔工具箱（F8）；在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
             {tx('画笔')}
           </button>
           {!reviewMode && (
@@ -1049,32 +1074,6 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             </button>
           )}
         </div>
-
-        {!brushDetached && <BrushToolbox
-          active={paintActive}
-          tool={paintTool}
-          color={paintColor}
-          width={paintWidth}
-          frame={project.currentFrame}
-          total={total}
-          duration={paintDuration}
-          layer={paintLayer}
-          opacity={paintOpacity}
-          onion={paintOnion}
-          onionCount={paintOnionCount}
-          tx={tx}
-          onTool={setPaintTool}
-          onColor={setPaintColor}
-          onWidth={setPaintWidth}
-          onLayer={setPaintLayer}
-          onOpacity={setPaintOpacity}
-          onDuration={setPaintDuration}
-          onOnion={(value) => { setPaintOnion(value); setAnnotationView({ onion: value, onionCount: paintOnionCount }); }}
-          onOnionCount={(value) => { setPaintOnionCount(value); setAnnotationView({ onion: paintOnion, onionCount: value }); }}
-          onUndo={() => undoAnnotationAtFrame(project.currentFrame, paintLayer)}
-          onClose={() => setPaintActive(false)}
-          onDetach={() => { void window.api?.p1.openBrushToolbox(); }}
-        />}
 
         {cropEditing && <div className="crop-hint">{tr('viewer.cropHint')}</div>}
         {clipCropEditing && <div className="crop-hint clip">{tr('viewer.clipCropHint')}</div>}
@@ -1221,6 +1220,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
         >查</button>
         <button className="primary-btn" onClick={onExport}>{tx('导出')}</button>
       </div>
+      {brushError && <div className="toast error" role="alert" data-brush-error>{brushError}</div>}
     </section>
   );
 }

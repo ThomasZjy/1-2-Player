@@ -144,6 +144,9 @@ function readState() {
 }
 async function p17(c) { return c.ev('(' + readState.toString() + ')()'); }
 const ctlNames = (s) => s.controls ? s.controls.btns.filter((b) => b.display !== 'none' && b.visibility !== 'hidden' && b.r.w > 0).map((b) => b.text) : [];
+// T17（唯一独立置顶画笔窗）：画笔工具箱不再挂在主 DOM 里，而是单独的 ?brush=1 窗口。
+const brushTargets = async () => { try { const l = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json(); return l.filter((t) => t.type === 'page' && /[?&]brush=1/.test(t.url)); } catch { return []; } };
+async function waitBrushTargets(n, timeout = 6000) { const start = Date.now(); let last = []; while (Date.now() - start < timeout) { last = await brushTargets(); if (last.length === n) return last; await sleep(200); } throw new Error('WAIT_BRUSH_TARGETS ' + n + ' got ' + last.length); }
 const ctlBtn = (s, name) => s.controls ? s.controls.btns.find((b) => b.text === name) : null;
 const badgeShown = (s) => !!(s.badge && s.badge.display !== 'none' && s.badge.visibility !== 'hidden' && parseFloat(s.badge.opacity) > 0.9 && s.badge.r.w > 0 && s.badge.r.h > 0 && s.badge.r.left >= 0 && s.badge.r.right <= s.innerW + 1 && s.topbar && s.badge.r.top >= s.topbar.r.top && s.badge.r.bottom <= s.topbar.r.bottom + 1 && s.badge.text.includes('Maya') && s.badge.title.includes('双向桥') && s.badge.sw <= s.badge.cw + 1);
 const badgeGeo = (s) => s.badge ? { r: s.badge.r, text: s.badge.text, title: s.badge.title, display: s.badge.display, sw: s.badge.sw, cw: s.badge.cw, topbar: s.topbar } : null;
@@ -163,6 +166,7 @@ async function runT17() {
   check('t17-review-mode-ready', s.shellClass.includes('review-mode') && s.mode === 'review', { mode: s.mode, shell: s.shellClass });
   check('t17-review-brush-button-visible', names.includes('画笔') && !names.includes('性能') && !names.includes('FBX'), names);
   check('t17-review-brush-cold', s.brushTools === 0 && !!s.overlay && s.overlay.active === false && s.perfOverlays === 0 && s.annotations.length === 0 && s.tracks === baseTracks, { brushTools: s.brushTools, overlay: s.overlay && { active: s.overlay.active, cls: s.overlay.cls }, perf: s.perfOverlays, annotations: s.annotations.length });
+  check('t17-brush-cold-no-native-window', (await brushTargets()).length === 0, { targets: (await brushTargets()).length });
   check('t17-review-controls-fit-1280', controlsFit(s), s.controls ? { sw: s.controls.sw, cw: s.controls.cw, r: s.controls.r } : null);
   check('t17-maya-1280-review-visible', badgeShown(s) && s.topbar.sw <= s.topbar.cw + 1 && s.topOverlaps.length === 0, { badge: badgeGeo(s), overlaps: s.topOverlaps });
   await shot('t17-review-1280-cold');
@@ -170,12 +174,14 @@ async function runT17() {
   // —— DEF-001：审片点“画笔”→工具箱 + 笔刷层；实际拖动画一笔→入项目标注；Ctrl+Z 撤销 ——
   log('// brush click + draw');
   const clicked = await ev("(() => { const b = Array.from(document.querySelectorAll('.view-controls button')).find((x) => x.textContent.trim() === '画笔'); if (!b) return false; b.click(); return true; })()");
-  await waitFor(ev, "(() => ({ ok: document.querySelectorAll('[data-brush-toolbox]').length === 1 && !!document.querySelector('.paint-overlay') && document.querySelector('.paint-overlay').classList.contains('active') }))()", 'brush active', 4000);
+  await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay') && document.querySelector('.paint-overlay').classList.contains('active') }))()", 'brush active', 6000);
+  await waitBrushTargets(1);
   await sleep(400); s = await p17(c); names = ctlNames(s);
   const bb = ctlBtn(s, '画笔');
-  check('t17-review-brush-click-activates', clicked === true && !!bb && bb.active === true && s.brushTools === 1 && !!s.toolbox && s.toolbox.display !== 'none' && s.toolbox.visibility !== 'hidden' && s.toolbox.r.w > 0 && s.toolbox.r.h > 0 && !!s.overlay && s.overlay.active === true && s.overlay.tip.includes('画笔') && s.overlay.pointerEvents !== 'none', { clicked, brushActive: bb && bb.active, brushTools: s.brushTools, toolbox: s.toolbox, overlay: s.overlay && { active: s.overlay.active, tip: s.overlay.tip, pointerEvents: s.overlay.pointerEvents } });
+  const btl0 = await brushTargets();
+  check('t17-review-brush-click-activates', clicked === true && !!bb && bb.active === true && s.brushTools === 0 && btl0.length === 1 && /[?&]brush=1/.test(btl0[0].url) && !!s.overlay && s.overlay.active === true && s.overlay.tip.includes('画笔') && s.overlay.pointerEvents !== 'none', { clicked, brushActive: bb && bb.active, brushTools: s.brushTools, brushTargets: btl0.map((t) => t.url), overlay: s.overlay && { active: s.overlay.active, tip: s.overlay.tip, pointerEvents: s.overlay.pointerEvents } });
   check('t17-review-brush-perf-fbx-still-hidden', s.perfOverlays === 0 && !names.includes('性能') && !names.includes('FBX'), { names, perf: s.perfOverlays });
-  check('t17-review-brush-toolbox-in-viewport', !!s.toolbox && s.toolbox.r.left >= 0 && s.toolbox.r.top >= 0 && s.toolbox.r.right <= s.innerW + 1 && s.toolbox.r.bottom <= s.innerH + 1, s.toolbox && s.toolbox.r);
+  check('t17-review-brush-no-inapp-toolbox', s.brushTools === 0 && btl0.length === 1, { brushTools: s.brushTools, brushTargets: btl0.length });
   await shot('t17-review-brush-open-1280');
 
   const ov = s.overlay.r;
@@ -195,25 +201,35 @@ async function runT17() {
   await ev(KEY('z', 'KeyZ', { ctrlKey: true }));
   await waitFor(ev, "(() => ({ ok: (window.__p1Test.store.getState().project.annotations || []).length === 0 }))()", 'undo annotation', 4000);
   await sleep(300); let s3 = await p17(c);
-  check('t17-review-brush-ctrl-z-undo', s3.annotations.length === 0 && s3.tracks === baseTracks && s3.frame === baseFrame && s3.brushTools === 1, { annotations: s3.annotations.length, sameTracks: s3.tracks === baseTracks, frame: s3.frame, brushTools: s3.brushTools });
+  check('t17-review-brush-ctrl-z-undo', s3.annotations.length === 0 && s3.tracks === baseTracks && s3.frame === baseFrame && s3.brushTools === 0 && (await brushTargets()).length === 1, { annotations: s3.annotations.length, sameTracks: s3.tracks === baseTracks, frame: s3.frame, brushTools: s3.brushTools, nativeTargets: (await brushTargets()).length });
   await shot('t17-review-brush-after-undo-1280');
 
   // —— F8 在审片重新生效（开/关），关后工具箱与笔刷层都退场 ——
   await ev(KEY('F8', 'F8'));
-  await waitFor(ev, "(() => ({ ok: document.querySelectorAll('[data-brush-toolbox]').length === 0 }))()", 'F8 brush off', 4000);
+  await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay') && !document.querySelector('.paint-overlay').classList.contains('active') }))()", 'F8 brush off', 5000);
+  await waitBrushTargets(0);
   await sleep(280); let s4 = await p17(c);
-  check('t17-review-f8-hides-brush', s4.brushTools === 0 && !!s4.overlay && s4.overlay.active === false && ctlBtn(s4, '画笔') && ctlBtn(s4, '画笔').active === false && s4.perfOverlays === 0, { brushTools: s4.brushTools, overlayActive: s4.overlay && s4.overlay.active, btn: ctlBtn(s4, '画笔') });
+  check('t17-review-f8-hides-brush', s4.brushTools === 0 && (await brushTargets()).length === 0 && !!s4.overlay && s4.overlay.active === false && ctlBtn(s4, '画笔') && ctlBtn(s4, '画笔').active === false && s4.perfOverlays === 0, { brushTools: s4.brushTools, overlayActive: s4.overlay && s4.overlay.active, btn: ctlBtn(s4, '画笔') });
   await ev(KEY('F8', 'F8'));
-  await waitFor(ev, "(() => ({ ok: document.querySelectorAll('[data-brush-toolbox]').length === 1 }))()", 'F8 brush on', 4000);
+  await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay') && document.querySelector('.paint-overlay').classList.contains('active') }))()", 'F8 brush on', 6000);
+  await waitBrushTargets(1);
   await sleep(280); let s5 = await p17(c);
-  check('t17-review-f8-shows-brush', s5.brushTools === 1 && !!s5.overlay && s5.overlay.active === true && ctlBtn(s5, '画笔') && ctlBtn(s5, '画笔').active === true, { brushTools: s5.brushTools, overlayActive: s5.overlay && s5.overlay.active });
+  check('t17-review-f8-shows-brush', s5.brushTools === 0 && (await brushTargets()).length === 1 && !!s5.overlay && s5.overlay.active === true && ctlBtn(s5, '画笔') && ctlBtn(s5, '画笔').active === true, { brushTools: s5.brushTools, overlayActive: s5.overlay && s5.overlay.active, nativeTargets: (await brushTargets()).length });
 
   // —— 1000×640（最小窗口）：审片画笔仍可用且 view-controls 不溢出；Maya 按钮可见 ——
   log('// 1000x640 review light (brush on)');
-  psWin(1000, 640); await sleep(1200); let s6 = await p17(c); names = ctlNames(s6);
+  // T17：原生画笔窗存在时进程 MainWindowHandle 可能漂移到它；先 F8 收起画笔窗再缩主窗，再 F8 打开核对画笔仍可用。
+  await ev(KEY('F8', 'F8'));
+  await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay') && !document.querySelector('.paint-overlay').classList.contains('active') }))()", 'brush off before resize', 5000);
+  await waitBrushTargets(0);
+  psWin(1000, 640); await sleep(1200);
+  await ev(KEY('F8', 'F8'));
+  await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay.active') }))()", 'brush on after resize', 5000);
+  await waitBrushTargets(1); await sleep(350);
+  let s6 = await p17(c); names = ctlNames(s6);
   check('t17-window-1000x640-review', Math.abs(s6.innerW - 1000) <= 2 && Math.abs(s6.innerH - 640) <= 2, { innerW: s6.innerW, innerH: s6.innerH });
   check('t17-review-1000-brush-button-visible', names.includes('画笔') && !names.includes('性能') && !names.includes('FBX') && !!ctlBtn(s6, '画笔') && ctlBtn(s6, '画笔').r.right <= s6.innerW + 1 && controlsFit(s6), { names, controls: s6.controls && { sw: s6.controls.sw, cw: s6.controls.cw, r: s6.controls.r, brush: ctlBtn(s6, '画笔') } });
-  check('t17-review-1000-brush-toolbox-in-viewport', s6.brushTools === 1 && !!s6.toolbox && s6.toolbox.r.left >= 0 && s6.toolbox.r.top >= 0 && s6.toolbox.r.right <= s6.innerW + 1 && s6.toolbox.r.bottom <= s6.innerH + 1 && s6.overlay.active === true, s6.toolbox && s6.toolbox.r);
+  check('t17-review-1000-brush-native-window-alive', s6.brushTools === 0 && (await brushTargets()).length === 1 && s6.overlay.active === true, { brushTools: s6.brushTools, nativeTargets: (await brushTargets()).length, overlayActive: s6.overlay && s6.overlay.active });
   check('t17-maya-1000-review-light-visible', badgeShown(s6), badgeGeo(s6));
   check('t17-maya-1000-review-light-no-overflow', s6.topbar.sw <= s6.topbar.cw + 1 && s6.topOverlaps.length === 0 && s6.scrollW <= s6.innerW + 1, { topbar: s6.topbar, overlaps: s6.topOverlaps, scrollW: s6.scrollW, innerW: s6.innerW });
   await shot('t17-review-brush-1000x640-light');
@@ -230,7 +246,8 @@ async function runT17() {
   await waitFor(ev, "(() => ({ ok: document.documentElement.dataset.tone !== 'dark', tone: document.documentElement.dataset.tone || '' }))()", 'light tone', 5000);
   await sleep(600);
   await ev(KEY('F8', 'F8'));
-  await waitFor(ev, "(() => ({ ok: document.querySelectorAll('[data-brush-toolbox]').length === 0 }))()", 'brush off before maya tests', 4000);
+  await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay') && !document.querySelector('.paint-overlay').classList.contains('active') }))()", 'brush off before maya tests', 5000);
+  await waitBrushTargets(0);
   await sleep(300);
 
   // —— 1120px 紧凑断点边界：Maya 仍可见 ——

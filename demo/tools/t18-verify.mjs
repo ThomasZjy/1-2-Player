@@ -1,4 +1,4 @@
-// T18 回归（DEF-001/DEF-002/DEF-003 · 1.3.3）：审片可点画笔/可画可撤销、性能与 FBX 仍隐藏；≤1120px Orbit 顶栏 Maya 按钮可见可点、右键打开 Maya 设置、浅色/夜间与 1000/1120 宽度不溢出；画笔箱拖动跟手/左右停靠、独立窗可见标题可拖出主窗。
+// T18 回归（DEF-001/DEF-002/DEF-003 · T17 唯一独立画笔窗）：审片/剪辑点画笔只出现原生置顶画笔窗（?brush=1），主窗无应用内浮层；独立窗标题拖动跟手可移出主窗、工具仍可点、关闭退出且标注保留、重开恢复。
 // 脚手架沿用 T11：真 Electron + CDP；用法：node demo/tools/t18-verify.mjs；输出写入 demo/tools/out/。
 // T11 验证：真沉浸（无白边/标题行/底栏，贴边唤出，Esc 退出）；审片导航正常流、不遮画面/HUD、可收起并记忆；编辑浅色 Orbit 去套娃；审片保留画笔（DEF-001，1.3.2 起）、仍隐藏性能/FBX；快捷键与 T6b 在审片可用。
 // 用法：node demo/tools/t11-verify.mjs；交互式 Electron + CDP，输出写入 demo/tools/out/。
@@ -152,140 +152,121 @@ const clickBadge = "(() => { const b = document.querySelector('.maya-badge'); if
 const readMayaEnabled = (want) => "window.api.getSettings().then((s) => ({ ok: !!(s && s.maya && s.maya.enabled === " + (want ? "true" : "false") + "), enabled: s && s.maya ? !!s.maya.enabled : null }))";
 
 
-async function readBox(c) {
-  return c.ev("(() => { const e = document.querySelector('[data-brush-toolbox]'); if (!e) return null; const r = e.getBoundingClientRect(); const h = e.querySelector('.brush-head'); const hr = h.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height, head: { left: hr.left, top: hr.top, width: hr.width, height: hr.height }, dock: e.dataset.brushDock, ls: localStorage.getItem('p12.brushToolbox') }; })()");
+async function listBrushTargets() {
+  try { const l = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json(); return l.filter((t) => t.type === 'page' && /[?&]brush=1/.test(t.url)); } catch { return []; }
+}
+async function waitTargets(n, timeout = 8000) {
+  const start = Date.now(); let last = -1;
+  while (Date.now() - start < timeout) { const l = await listBrushTargets(); last = l.length; if (last === n) return l; await sleep(150); }
+  throw new Error('WAIT_BRUSH_TARGETS ' + n + ' last=' + last);
+}
+async function attachBrush(bt) {
+  const ws = new WebSocket(bt.webSocketDebuggerUrl); await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
+  let seq = 0; const pending = new Map();
+  ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); } else if (m.method === 'Runtime.exceptionThrown') problems.push('brush-exception:' + (m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || '').slice(0, 300)); });
+  const send2 = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; const timer = setTimeout(() => { if (pending.delete(id)) rej(new Error('BRUSH_CDP_TIMEOUT ' + method)); }, 15000); pending.set(id, { resolve: (v) => { clearTimeout(timer); res(v); }, reject: (e) => { clearTimeout(timer); rej(e); } }); ws.send(JSON.stringify({ id, method, params })); });
+  const ev2 = async (x) => { const r = await send2('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result?.value; };
+  const shot2 = async (name) => { await sleep(250); const { data } = await send2('Page.captureScreenshot', { format: 'png' }); if (data) fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(data, 'base64')); shots.push('(brush)' + name); };
+  await send2('Runtime.enable'); await send2('Page.enable');
+  return { send2, ev2, shot2, close: () => { try { ws.close(); } catch {} } };
 }
 async function runT18() {
-  log('launch T18'); const c = await boot(); const ev = c.ev, shot = c.shot, send = c.send;
+  log('launch T18'); const c = await boot(); const ev = c.ev, shot = c.shot;
   await recover(c); await sleep(500);
   let p = await probe(c);
   if (!p.shellClass.includes('review-mode')) await clickText(c, '.workspace-switch button', '审片');
   await waitFor(ev, "(() => ({ ok: document.querySelector('.p1-shell').classList.contains('review-mode') }))()", 'review-mode', 8000);
   await sleep(900);
-  await ev("(() => { const b = Array.from(document.querySelectorAll('.view-controls button')).find((x) => x.textContent.trim() === '画笔'); if (!b) return false; b.click(); return true; })()");
-  await waitFor(ev, "(() => ({ ok: document.querySelectorAll('[data-brush-toolbox]').length === 1 }))()", 'toolbox', 4000);
-  await sleep(450);
-  let b0 = await readBox(c);
-  steps.initial = b0;
-  const sx = Math.round(b0.head.left + 28), sy = Math.round(b0.head.top + b0.head.height / 2);
-  steps.start = { sx, sy, hit: await ev("(() => { const e = document.elementFromPoint(" + sx + "," + sy + "); return e ? { cls: e.className, tag: e.tagName } : null; })()") };
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy });
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sx, y: sy, button: 'left', buttons: 1, clickCount: 1 });
-  const trace = [];
-  const N = 12, step = 5;
+  // 冷态：没有应用内工具箱，也没有原生画笔窗
+  let cold = await p17(c); steps.cold = { brushTools: cold.brushTools, overlay: cold.overlay, targets: (await listBrushTargets()).length };
+  check('t18-cold-no-inapp-toolbox-no-brush-window', cold.brushTools === 0 && steps.cold.targets === 0 && !!cold.overlay && cold.overlay.active === false, steps.cold);
+  const clickedPaint = await ev("(() => { const b = Array.from(document.querySelectorAll('.view-controls button')).find((x) => x.textContent.trim() === '画笔'); if (!b) return false; b.click(); return true; })()");
+  steps.clickedPaint = clickedPaint;
+  await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay.active') }))()", 'overlay active', 6000);
+  let ts = await waitTargets(1); await sleep(600);
+  let s1 = await p17(c); steps.opened = { targets: ts.map((t) => ({ url: t.url, title: t.title })), state: { brushTools: s1.brushTools, overlay: s1.overlay, controls: ctlNames(s1) } };
+  const paintBtn = ctlBtn(s1, '画笔');
+  check('t18-paint-button-opens-only-native-window', ts.length === 1 && /[?&]brush=1/.test(ts[0].url) && s1.brushTools === 0 && !!s1.overlay && s1.overlay.active === true && !!paintBtn && paintBtn.active === true && !ctlNames(s1).includes('性能') && !ctlNames(s1).includes('FBX'), steps.opened);
+  await shot('t18-review-native-brush-open');
+  const bt = (await listBrushTargets())[0];
+  const b = await attachBrush(bt); const ev2 = b.ev2, send2 = b.send2;
+  for (let i = 0; i < 40; i++) { if (await ev2("(() => !!document.querySelector('.brush-os-window'))()")) break; await sleep(150); }
+  steps.brushInitial = await ev2('(() => ({ inner: [innerWidth, innerHeight], screen: [screenX, screenY], outer: [outerWidth, outerHeight], screenSize: [screen.width, screen.height], title: document.title, root: !!document.querySelector(".brush-os-window"), note: document.querySelector(".brush-os-note")?.textContent?.trim(), exitText: [...document.querySelectorAll(".brush-os-actions button")].map(x => x.textContent.trim()) }))()');
+  check('t18-native-window-title-and-exit-copy', steps.brushInitial.root === true && steps.brushInitial.title === '画笔工具箱' && /关闭窗口或按 F8 退出画笔/.test(steps.brushInitial.note || '') && steps.brushInitial.exitText.includes('退出画笔') && !steps.brushInitial.exitText.includes('停止绘制'), steps.brushInitial);
+  steps.mainScreen = await ev('(() => ({ screen: [screenX, screenY], outer: [outerWidth, outerHeight], inner: [innerWidth, innerHeight], screenSize: [screen.width, screen.height] }))()');
+  // 为可预测的拖动测试，把独立窗先移到屏幕中段（本机 1920×1080）；之后用 CDP pen 指针（与实体鼠标 pointerId 隔离）拖动可见标题区。
+  await ev2('window.moveTo(600, 256)'); await sleep(500);
+  const outer0 = await ev2('({ x: screenX, y: screenY, w: outerWidth, h: outerHeight })');
+  steps.detachedBefore = outer0;
+  await shot('t18-detached-main');
+  await b.shot2('t18-detached-window');
+  const hr = await ev2("(() => { const r = document.querySelector('.brush-os-head').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()");
+  steps.brushHeadStyle = await ev2('(() => { const e = document.querySelector(".brush-os-head"); const s = e && getComputedStyle(e); return e ? { webkitAppRegion: s.webkitAppRegion || s.getPropertyValue("-webkit-app-region"), height: e.getBoundingClientRect().height, cursor: s.cursor } : null; })()');
+  const dsx = Math.round(hr.left + 50), dsy = Math.round(hr.top + hr.height / 2);
+  const pen = (type, x, y, buttons = 0, button = 'none') => send2('Input.dispatchMouseEvent', { pointerType: 'pen', type, x, y, button, buttons, clickCount: 1 });
+  await pen('mouseMoved', dsx, dsy);
+  await pen('mousePressed', dsx, dsy, 1, 'left');
+  await sleep(100);
+  const dtrace = []; let Dprev = 0; const TARGET = 800, STEP = 40, N = TARGET / STEP;
   for (let i = 1; i <= N; i++) {
-    const x = sx + step * i, y = sy + 2 * i;
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1, clickCount: 1 });
-    await sleep(60);
-    const b = await readBox(c);
-    trace.push({ i, dx: step * i, dy: 2 * i, left: b && Math.round(b.left), top: b && Math.round(b.top), expectedLeft: Math.round(b0.left + step * i), expectedTop: Math.round(b0.top + 2 * i), dock: b && b.dock });
+    const target = i * STEP;
+    const vx = Math.round(dsx + (target - Dprev));
+    await pen('mouseMoved', vx, dsy, 1, 'left');
+    await sleep(75);
+    const cur = await ev2('({ x: screenX, y: screenY })');
+    dtrace.push({ i, target, vx, x: cur.x, y: cur.y });
+    Dprev = cur.x - outer0.x;
   }
-  steps.trace = trace;
-  await shot('t18-drag-mid');
-  const maxErr = Math.max(...trace.map(t => Math.max(Math.abs(t.left - t.expectedLeft), Math.abs(t.top - t.expectedTop))));
-  check('t18-drag-follows-pointer', maxErr <= 4, { maxErr, trace });
-  const xEnd = sx + step * N, yEnd = sy + 2 * N;
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: xEnd, y: yEnd, button: 'left', buttons: 0, clickCount: 1 });
+  steps.detachedTrace = dtrace;
+  const maxDetachedErr = Math.max(...dtrace.map((t) => Math.abs((t.x - outer0.x) - t.target)));
+  check('t18-detached-header-drag-follows-pointer', maxDetachedErr <= 4, { maxErr: maxDetachedErr, trace: dtrace });
+  await pen('mouseReleased', dsx, dsy, 0, 'left');
+  await sleep(400);
+  const outerAfter = await ev2('({ x: screenX, y: screenY, w: outerWidth, h: outerHeight })');
+  steps.detachedAfter = outerAfter;
+  const mainScreen = steps.mainScreen;
+  check('t18-detached-header-drag-moves-outside-main', outerAfter.x - outer0.x >= 500 && outerAfter.x >= mainScreen.screen[0] + mainScreen.outer[0] + 50, { before: outer0, after: outerAfter, main: mainScreen });
+  await shot('t18-detached-after-drag-main');
+  await b.shot2('t18-detached-window-outside');
+  // 拖标题后工具按钮仍可点（拖动 handler 不吞按钮点击），窗口也不因点击按钮而移动。
+  const tr = await ev2("(() => { const b = [...document.querySelectorAll('.brush-os-tools button')].find(x => x.textContent.trim() === '直线'); const r = b.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
+  await pen('mouseMoved', tr.x, tr.y);
+  await pen('mousePressed', tr.x, tr.y, 1, 'left');
+  await pen('mouseReleased', tr.x, tr.y, 0, 'left');
   await sleep(350);
-  const b1 = await readBox(c); steps.afterRelease = b1;
-  check('t18-drag-release-keeps-finger-position', !!b1 && Math.abs(b1.left - (b0.left + step * N)) <= 4 && Math.abs(b1.top - (b0.top + 2 * N)) <= 4, { b0, b1 });
-  await shot('t18-drag-end');
-  // 应用内浮层受主窗口裁剪：拖到右缘保留可抓宽度，松手吸附右侧；再从右侧拖回左侧吸附。
-  let b2 = await readBox(c);
-  const cx = Math.round(b2.head.left + 28), cy = Math.round(b2.head.top + b2.head.height / 2);
-  const iw = await ev('innerWidth');
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx, y: cy });
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', buttons: 1, clickCount: 1 });
-  for (let i = 1; i <= 20; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx + i * 60, y: cy, button: 'left', buttons: 1, clickCount: 1 }); await sleep(25); }
-  const bBeyond = await readBox(c); steps.beyondMove = { pointerX: cx + 1200, box: bBeyond, innerW: iw };
-  await shot('t18-drag-beyond');
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx + 1200, y: cy, button: 'left', buttons: 0, clickCount: 1 });
+  const toolAfter = await ev2("(() => ({ active: [...document.querySelectorAll('.brush-os-tools button.active')].map(b => b.textContent.trim()), screen: [screenX, screenY], state: JSON.parse(localStorage.getItem('p12.brushState') || '{}').tool }))()");
+  steps.toolAfter = toolAfter;
+  check('t18-detached-tool-buttons-still-clickable', toolAfter.active.includes('直线') && toolAfter.screen[0] === outerAfter.x, { toolAfter, outerAfter });
+  // 点可见标题区的「关闭」：退出画笔（overlay 停用/按钮取消），不再回应用内工具箱；原生窗消失。
+  const cr = await ev2("(() => { const r = document.querySelector('.brush-os-head button').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
+  await pen('mouseMoved', cr.x, cr.y);
+  await pen('mousePressed', cr.x, cr.y, 1, 'left');
+  await pen('mouseReleased', cr.x, cr.y, 0, 'left');
+  try { await waitTargets(0, 5000); } catch (e) { log('waitTargets0 fail: ' + e.message); }
   await sleep(500);
-  const b3 = await readBox(c); steps.beyondRelease = b3;
-  check('t18-in-app-drag-stays-grabbable-at-edge', !!bBeyond && bBeyond.dock === 'float' && Math.abs(bBeyond.left - (iw - 52)) <= 2 && bBeyond.left + bBeyond.width > iw, { beyond: bBeyond, iw });
-  check('t18-in-app-release-docks-right', !!b3 && b3.dock === 'right' && Math.abs((b3.left + b3.width) - (iw - 12)) <= 3, { b3, iw });
-  await shot('t18-drag-dock-right');
-  // 从右侧停靠再拖回左侧：仍跟手，松手吸回 dock-left。
-  const lx = Math.round(b3.head.left + 28), ly = Math.round(b3.head.top + b3.head.height / 2);
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lx, y: ly });
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: lx, y: ly, button: 'left', buttons: 1, clickCount: 1 });
-  for (let i = 1; i <= 20; i++) { const x = Math.round(lx + (18 - lx) * i / 20); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: ly, button: 'left', buttons: 1, clickCount: 1 }); await sleep(25); }
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 18, y: ly, button: 'left', buttons: 0, clickCount: 1 });
-  await sleep(450);
-  const bLeft = await readBox(c); steps.leftDock = bLeft;
-  check('t18-drag-back-docks-left', !!bLeft && bLeft.dock === 'left' && Math.abs(bLeft.left - 12) <= 2, bLeft);
-  // 日志：独立按钮 -> OS 窗 target / screen metrics
-  const det = await ev("(() => { const b = Array.from(document.querySelectorAll('.brush-toolbox button')).find((x) => x.textContent.trim() === '独立'); if (!b) return false; b.click(); return true; })()");
-  steps.detachClicked = det;
-  await sleep(1200);
-  let ts = []; try { ts = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json(); } catch {}
-  steps.targets = ts.filter(t => t.type === 'page').map(t => ({ url: t.url, title: t.title, id: t.id }));
-  const bt = ts.find(t => t.type === 'page' && t.url.includes('brush=1'));
-  if (bt) {
-    const ws = new WebSocket(bt.webSocketDebuggerUrl); await new Promise(r => ws.addEventListener('open', r, { once: true }));
-    let seq = 0; const pending = new Map();
-    ws.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result); pending.delete(m.id); } });
-    const send2 = (method, params = {}) => new Promise(res => { const id = ++seq; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
-    const ev2 = async x => (await send2('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true })).result?.value;
-    steps.brushTarget = await ev2('(() => ({ inner: [innerWidth, innerHeight], screen: [screenX, screenY], outer: [outerWidth, outerHeight], screenSize: [screen.width, screen.height], title: document.title, root: !!document.querySelector(".brush-os-window") }))()');
-    steps.mainScreen = await ev('(() => ({ screen: [screenX, screenY], outer: [outerWidth, outerHeight], inner: [innerWidth, innerHeight], screenSize: [screen.width, screen.height] }))()');
-    try { await ev2('window.moveTo(screenX - 200, screenY + 40)'); await sleep(500); steps.brushAfterMoveTo = await ev2('(() => ({ screen: [screenX, screenY], outer: [outerWidth, outerHeight] }))()'); } catch (e) { steps.moveErr = String(e); }
-    await shot('t18-detached-main');
-    const { data } = await send2('Page.captureScreenshot', { format: 'png' });
-    if (data) fs.writeFileSync(path.join(OUT, 't18-detached-window.png'), Buffer.from(data, 'base64'));
-    steps.brushHeadStyle = await ev2('(() => { const e = document.querySelector(".brush-os-head"); const s = e && getComputedStyle(e); return e ? { webkitAppRegion: s.webkitAppRegion || s.getPropertyValue("-webkit-app-region"), height: e.getBoundingClientRect().height, draggable: !!e.querySelector("[draggable]"), cursor: s.cursor } : null; })()');
-    // DEF-003：CDP 注入 pen 指针（pointerId 与真实鼠标隔离，不抢用户前台输入）测独立窗可见标题自带的 pointer-capture 拖动。
-    const outer0 = await ev2('({ x: screenX, y: screenY, w: outerWidth, h: outerHeight })');
-    steps.detachedBefore = outer0;
-    const hr = await ev2("(() => { const r = document.querySelector('.brush-os-head').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()");
-    const dsx = Math.round(hr.left + 50), dsy = Math.round(hr.top + hr.height / 2);
-    const pen = (type, x, y, buttons = 0, button = 'none') => send2('Input.dispatchMouseEvent', { pointerType: 'pen', type, x, y, button, buttons, clickCount: 1 });
-    await pen('mouseMoved', dsx, dsy);
-    await pen('mousePressed', dsx, dsy, 1, 'left');
-    await sleep(100);
-    const dtrace = []; let Dprev = 0; const TARGET = 800, STEP = 40, N = TARGET / STEP;
-    for (let i = 1; i <= N; i++) {
-      const target = i * STEP;
-      const vx = Math.round(dsx + (target - Dprev));
-      await pen('mouseMoved', vx, dsy, 1, 'left');
-      await sleep(75);
-      const cur = await ev2('({ x: screenX, y: screenY })');
-      dtrace.push({ i, target, vx, x: cur.x, y: cur.y });
-      Dprev = cur.x - outer0.x;
-    }
-    steps.detachedTrace = dtrace;
-    const maxDetachedErr = Math.max(...dtrace.map(t => Math.abs((t.x - outer0.x) - t.target)));
-    check('t18-detached-header-drag-follows-pointer', maxDetachedErr <= 4, { maxErr: maxDetachedErr, trace: dtrace });
-    await pen('mouseReleased', dsx, dsy, 0, 'left');
-    await sleep(400);
-    const outerAfter = await ev2('({ x: screenX, y: screenY, w: outerWidth, h: outerHeight })');
-    steps.detachedAfter = outerAfter;
-    const mainScreen = steps.mainScreen;
-    check('t18-detached-header-drag-moves-outside-main', outerAfter.x - outer0.x >= 500 && outerAfter.x >= mainScreen.screen[0] + mainScreen.outer[0] + 50, { before: outer0, after: outerAfter, main: mainScreen });
-    await shot('t18-detached-after-drag-main');
-    if (data) { const d2 = await send2('Page.captureScreenshot', { format: 'png' }); if (d2.data) fs.writeFileSync(path.join(OUT, 't18-detached-window-outside.png'), Buffer.from(d2.data, 'base64')); }
-    // 拖标题后工具按钮仍可点（拖动 handler 不吞按钮点击），窗口也不因点击按钮而移动。
-    const tr = await ev2("(() => { const b = [...document.querySelectorAll('.brush-os-tools button')].find(x => x.textContent.trim() === '直线'); const r = b.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
-    await pen('mouseMoved', tr.x, tr.y);
-    await pen('mousePressed', tr.x, tr.y, 1, 'left');
-    await pen('mouseReleased', tr.x, tr.y, 0, 'left');
-    await sleep(350);
-    const toolAfter = await ev2("(() => ({ active: [...document.querySelectorAll('.brush-os-tools button.active')].map(b => b.textContent.trim()), screen: [screenX, screenY] }))()");
-    steps.toolAfter = toolAfter;
-    check('t18-detached-tool-buttons-still-clickable', toolAfter.active.includes('直线') && toolAfter.screen[0] === outerAfter.x, { toolAfter, outerAfter });
-    // 点可见标题区的「关闭」应关闭独立窗并回应用内工具箱（no-drag 不被拖动吞掉）。
-    const cr = await ev2("(() => { const r = document.querySelector('.brush-os-head button').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
-    await pen('mouseMoved', cr.x, cr.y);
-    await pen('mousePressed', cr.x, cr.y, 1, 'left');
-    await pen('mouseReleased', cr.x, cr.y, 0, 'left');
-    await sleep(700);
-    const afterClose = await ev("(() => ({ toolbox: document.querySelectorAll('[data-brush-toolbox]').length, open: !!document.querySelector('[data-brush-toolbox]') }))()");
-    steps.afterDetachedClose = afterClose;
-    check('t18-detached-close-returns-to-in-app', afterClose.toolbox === 1, afterClose);
-    ws.close();
-  } else {
-    check('t18-detached-window-exists', false, { targets: steps.targets });
-  }
+  const afterClose = await p17(c); const leftTargets = (await listBrushTargets()).length; steps.afterDetachedClose = { targets: leftTargets, overlay: afterClose.overlay, brushTools: afterClose.brushTools, btn: ctlBtn(afterClose, '画笔'), annotations: afterClose.annotations.length };
+  check('t18-header-close-exits-brush-without-inapp-fallback', leftTargets === 0 && afterClose.brushTools === 0 && !!afterClose.overlay && afterClose.overlay.active === false && !!ctlBtn(afterClose, '画笔') && ctlBtn(afterClose, '画笔').active === false, steps.afterDetachedClose);
+  await shot('t18-review-after-brush-close');
+  b.close();
+  // 主窗按钮重开：只新建一个原生窗，按钮高亮/overlay 生效，记住上次选的工具。
+  await ev("(() => { const b = Array.from(document.querySelectorAll('.view-controls button')).find((x) => x.textContent.trim() === '画笔'); if (!b) return false; b.click(); return true; })()");
+  await waitTargets(1); await waitFor(ev, "(() => ({ ok: !!document.querySelector('.paint-overlay.active') }))()", 'reopen overlay active', 6000); await sleep(500);
+  const s2 = await p17(c); steps.reopened = { targets: (await listBrushTargets()).length, overlayActive: s2.overlay && s2.overlay.active, btn: ctlBtn(s2, '画笔') };
+  const bt2 = (await listBrushTargets())[0]; const b2 = await attachBrush(bt2);
+  for (let i = 0; i < 40; i++) { if (await b2.ev2("(() => document.querySelectorAll('.brush-os-tools button').length > 0)()")) break; await sleep(150); }
+  const reopenActive = await b2.ev2("[...document.querySelectorAll('.brush-os-tools button.active')].map(b => b.textContent.trim())");
+  steps.reopened.toolActive = reopenActive;
+  check('t18-main-button-reopens-one-native-window', steps.reopened.targets === 1 && steps.reopened.overlayActive === true && !!steps.reopened.btn && steps.reopened.btn.active === true && reopenActive.includes('直线'), steps.reopened);
+  await b2.shot2('t18-detached-window-reopened');
+  // 关闭方式之二：底部「退出画笔」也应退出且不遗留学生窗。
+  const ex = await b2.ev2("(() => { const btn = [...document.querySelectorAll('.brush-os-actions button')].find(x => x.textContent.trim() === '退出画笔'); const r = btn.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
+  const pen2 = (type, x, y, buttons = 0, button = 'none') => b2.send2('Input.dispatchMouseEvent', { pointerType: 'pen', type, x, y, button, buttons, clickCount: 1 });
+  await pen2('mouseMoved', ex.x, ex.y); await pen2('mousePressed', ex.x, ex.y, 1, 'left'); await pen2('mouseReleased', ex.x, ex.y, 0, 'left');
+  try { await waitTargets(0, 5000); } catch (e) { log('waitTargets0 after exit fail: ' + e.message); }
+  await sleep(600);
+  const s3 = await p17(c); const exitLeft = (await listBrushTargets()).length; steps.afterExitButton = { targets: exitLeft, overlay: s3.overlay, btn: ctlBtn(s3, '画笔') };
+  check('t18-exit-button-closes-native-window-and-overlay', exitLeft === 0 && !!s3.overlay && s3.overlay.active === false && !!ctlBtn(s3, '画笔') && ctlBtn(s3, '画笔').active === false, steps.afterExitButton);
+  b2.close();
   await sleep(200);
 }
 

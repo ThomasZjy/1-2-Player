@@ -6,12 +6,12 @@
 
 | 项目 | 内容 |
 |---|---|
-| 产品版本 | `v1.3.3`（画笔工具箱拖动跟手与独立窗拖出主窗口修复；基于 1.3.2 审片画笔与窄窗 Maya 按钮修复版） |
-| 构建日期 | 2026-12-17 |
+| 产品版本 | `v1.3.4`（**内部候选，尚未对外发布、未打 tag / Release**；T17 唯一独立置顶画笔窗，基于 1.3.3；对外最新发布仍为 `v1.3.3`） |
+| 构建日期 | 2026-12-18 |
 | 适用平台 | Windows 10 22H2+ / Windows 11 x64 |
-| 手册版本 | 21 章，65 页（1.3.3 在 21.13 新增两图，共 65 页） |
-| 正式 PDF | [`1-2-Player-使用手册-1.3.3.pdf`](1-2-Player-使用手册-1.3.3.pdf) |
-| 可打印 HTML | [`1-2-Player-使用手册-1.3.3.html`](1-2-Player-使用手册-1.3.3.html) |
+| 手册版本 | 21 章，68 页（1.3.4 在 21.14 新增两图，共 68 页；内部候选版） |
+| 正式 PDF | [`1-2-Player-使用手册-1.3.4.pdf`](1-2-Player-使用手册-1.3.4.pdf) |
+| 可打印 HTML | [`1-2-Player-使用手册-1.3.4.html`](1-2-Player-使用手册-1.3.4.html) |
 | 截图目录 | [`assets/`](assets/) |
 
 ## 文件说明
@@ -21,15 +21,15 @@
 | `manual-head.html` | 封面、目录、第 1–3 章 |
 | `manual-body1.html` | 第 4–7 章 |
 | `manual-body2.html` | 第 8–11 章 |
-| `manual-tail.html` | 第 12–21 章（第 21 章为 v1.3.0 变更、1.3.1 审片导入修复 21.11、1.3.2 审片画笔/窄窗 Maya 按钮修复 21.12、1.3.3 画笔工具箱拖动与独立窗修复 21.13） |
+| `manual-tail.html` | 第 12–21 章（第 21 章为 v1.3.0 变更、1.3.1 审片导入修复 21.11、1.3.2 审片画笔/窄窗 Maya 按钮修复 21.12、1.3.3 画笔工具箱拖动与独立窗修复 21.13、1.3.4 唯一独立置顶画笔窗 21.14） |
 | `manual.css` | 手册排版、封面、表格、打印样式 |
-| `1-2-Player-使用手册-1.3.3.html` | 由上面四段拼接出的完整可打印 HTML，**不要直接改这个文件** |
-| `1-2-Player-使用手册-1.3.3.pdf` | 由完整 HTML 打印出的正式 PDF（65 页） |
-| `assets/` | 手册插图；1.3.0 新增 `13-edit-v130.png` … `26-ruler-v130.png` 等 14 张界面截图；1.3.2 新增 `14-review-v132.png`（审片画笔+窄窗 Maya）、`27-review-brush-v132.png`（审片画笔与工具箱）、`28-maya-narrow-v132.png`（窄窗左键开启 Maya 桥）；1.3.3 新增 `29-brush-drag-v133.png`（应用内拖动后停在右侧停靠位）、`30-brush-os-v133.png`（独立画笔系统窗口），同时保留旧版基线截图供历史对照 |
+| `1-2-Player-使用手册-1.3.4.html` | 由上面四段拼接出的完整可打印 HTML，**不要直接改这个文件** |
+| `1-2-Player-使用手册-1.3.4.pdf` | 由完整 HTML 打印出的内部候选 PDF（68 页） |
+| `assets/` | 手册插图；1.3.0 新增 `13-edit-v130.png` … `26-ruler-v130.png` 等 14 张界面截图；1.3.2 新增 `14-review-v132.png`（审片画笔+窄窗 Maya）、`27-review-brush-v132.png`（审片画笔与工具箱）、`28-maya-narrow-v132.png`（窄窗左键开启 Maya 桥）；1.3.3 新增 `29-brush-drag-v133.png`（应用内拖动后停在右侧停靠位）、`30-brush-os-v133.png`（独立画笔系统窗口）；1.3.4 新增 `31-brush-window-v134.png`（唯一独立置顶画笔窗，恢复设置后）、`32-brush-line-v134.png`（审片用独立窗画线后主画面），同时保留旧版基线截图供历史对照 |
 
 ## 历史手册
 
-旧版 `1.2.5`、`1.2.4-beta.48`、`1.3.0`、`1.3.1` 与 `1.3.2` 的 HTML/PDF 已归档在 [`archive/`](archive/)，仅用于追溯，不再随当前版本维护。
+旧版 `1.2.5`、`1.2.4-beta.48`、`1.3.0`、`1.3.1`、`1.3.2` 与 `1.3.3` 的 HTML/PDF 已归档在 [`archive/`](archive/)，仅用于追溯，不再随当前版本维护。
 
 ## 手册目录
 
@@ -53,7 +53,7 @@
 18. Maya 双向同步
 19. 快捷键总表
 20. 缓存、故障与限制
-21. v1.3.0 变更与 1.3.1–1.3.3 修复
+21. v1.3.0 变更与 1.3.1–1.3.4 修复
 
 ## 重新生成 HTML / PDF
 
@@ -62,7 +62,7 @@
 ```bash
 cd docs/知识库
 cat manual-head.html manual-body1.html manual-body2.html manual-tail.html \
-  > "1-2-Player-使用手册-1.3.3.html"
+  > "1-2-Player-使用手册-1.3.4.html"
 ```
 
 用 Edge/Chromium 打印为 PDF（`<Edge>` 替换为本机 Edge 路径）：
@@ -70,13 +70,13 @@ cat manual-head.html manual-body1.html manual-body2.html manual-tail.html \
 ```bash
 "<Edge>" --headless=new --disable-gpu --no-pdf-header-footer \
   --run-all-compositor-stages-before-draw --virtual-time-budget=20000 \
-  --print-to-pdf="1-2-Player-使用手册-1.3.3.pdf" \
-  "file:///<repo>/docs/知识库/1-2-Player-使用手册-1.3.3.html"
+  --print-to-pdf="1-2-Player-使用手册-1.3.4.pdf" \
+  "file:///<repo>/docs/知识库/1-2-Player-使用手册-1.3.4.html"
 ```
 
 生成后至少检查：
 
-- PDF 能打开，页数 65 页（1.3.3）；
+- PDF 能打开，页数 68 页（内部候选 1.3.4）；
 - 封面标题为“使用手册”，版本号与产品版本一致；
 - 每章首屏、表格、截图没有被截断；
 - 图片路径全部为 `assets/...`，没有本机绝对路径；
