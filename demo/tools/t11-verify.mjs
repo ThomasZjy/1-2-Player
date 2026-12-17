@@ -47,7 +47,9 @@ async function connect() {
 }
 function psWin(w, h) {
   const ow = Math.round(w + 16), oh = Math.round(h + 8);
-  const cmd = "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class W32T11 { [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport(\"user32.dll\")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags); }'; $p=Get-Process playbacktool -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if($p){ [W32T11]::ShowWindow($p.MainWindowHandle,9) | Out-Null; [W32T11]::SetWindowPos($p.MainWindowHandle,[IntPtr](-1),10,10," + ow + "," + oh + ",0x0040) | Out-Null }" + "; Start-Sleep -Milliseconds 250";
+  // 按标题找主窗：Electron 运行中 Get-Process 的 MainWindowHandle 可能飘到无标题弹层窗
+  const dll = '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr cls, string title);';
+  const cmd = "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class W32T11 { " + dll + " }'; $h=[W32T11]::FindWindow([IntPtr]::Zero,'1-2-Player'); if($h -ne [IntPtr]::Zero){ [W32T11]::ShowWindow($h,9) | Out-Null; [W32T11]::SetWindowPos($h,[IntPtr](-1),10,10," + ow + "," + oh + ",0x0040) | Out-Null }" + "; Start-Sleep -Milliseconds 250";
   try { spawnSync('powershell', ['-NoProfile', '-STA', '-Command', cmd], { encoding: 'utf8', timeout: 8000 }); } catch {}
 }
 async function boot() {

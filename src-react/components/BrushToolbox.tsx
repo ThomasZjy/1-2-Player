@@ -84,7 +84,8 @@ function clampPosition(left: number, top: number, width: number, height: number)
 export default function BrushToolbox({ active, tool, color, width, frame, total, duration, layer, opacity, onion, onionCount, tx, onTool, onColor, onWidth, onLayer, onOpacity, onDuration, onOnion, onOnionCount, onUndo, onClose, onDetach }: Props) {
   const [panel, setPanel] = useState<PanelState>(loadPanel);
   const rootRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null);
+  // DEF-003：origin* 是按住时的起点（拖动全程只读）；last* 是本帧算出的最新位置，供松手停靠判断。
+  const dragRef = useRef<{ startX: number; startY: number; originLeft: number; originTop: number; lastLeft: number; lastTop: number; moved: boolean } | null>(null);
 
   useEffect(() => {
     if (!active) return;
@@ -102,8 +103,10 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
     dragRef.current = {
       startX: event.clientX,
       startY: event.clientY,
-      left: rect.left,
-      top: rect.top,
+      originLeft: rect.left,
+      originTop: rect.top,
+      lastLeft: rect.left,
+      lastTop: rect.top,
       moved: false,
     };
     if (panel.dock !== 'float') {
@@ -122,9 +125,10 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
     if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
     if (!drag.moved) return;
     const rect = rootRef.current?.getBoundingClientRect();
-    const next = clampPosition(drag.left + dx, drag.top + dy, rect?.width || 236, rect?.height || 300);
-    drag.left = next.left;
-    drag.top = next.top;
+    // 指针位移是相对按住瞬间的总位移，只能加在 origin 上；不能写回 origin，否则每帧会重复累加飞走。
+    const next = clampPosition(drag.originLeft + dx, drag.originTop + dy, rect?.width || 236, rect?.height || 300);
+    drag.lastLeft = next.left;
+    drag.lastTop = next.top;
     setPanel((previous) => ({ ...previous, dock: 'float', left: next.left, top: next.top }));
   };
 
@@ -138,13 +142,13 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
     if (!drag.moved) return;
     const rect = rootRef.current?.getBoundingClientRect();
     const widthNow = rect?.width || 236;
-    const rightGap = window.innerWidth - (drag.left + widthNow);
-    if (drag.left <= 28) {
-      setPanel((previous) => ({ ...previous, dock: 'left', top: drag.top }));
+    const rightGap = window.innerWidth - (drag.lastLeft + widthNow);
+    if (drag.lastLeft <= 28) {
+      setPanel((previous) => ({ ...previous, dock: 'left', top: drag.lastTop }));
     } else if (rightGap <= 28) {
-      setPanel((previous) => ({ ...previous, dock: 'right', top: drag.top }));
+      setPanel((previous) => ({ ...previous, dock: 'right', top: drag.lastTop }));
     } else {
-      setPanel((previous) => ({ ...previous, dock: 'float', left: drag.left, top: drag.top }));
+      setPanel((previous) => ({ ...previous, dock: 'float', left: drag.lastLeft, top: drag.lastTop }));
     }
   };
 
@@ -172,7 +176,7 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onDoubleClick={toggleCollapse}
-        title={tx('拖动可移动位置，双击收起')}
+        title={tx('拖动可移动位置，双击收起；要移到主窗口外，请点「独立」')}
       >
         <span className="brush-grip paint-grip">⠿</span>
         <span className="brush-title paint-title">{tx('画笔')}</span>
@@ -181,7 +185,7 @@ export default function BrushToolbox({ active, tool, color, width, frame, total,
           className="brush-head-btn"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={onDetach}
-          title={tx("放到独立系统窗口，播放画面上仍可直接绘制")}
+          title={tx("打开可拖出主窗口的独立系统窗口，播放画面上仍可直接绘制")}
           aria-label={tx("独立窗口")}
         >独立</button>
         <button

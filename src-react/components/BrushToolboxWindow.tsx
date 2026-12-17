@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { AnnotationLayer, AnnotationTool } from '../types';
 
 const COLORS = ['#ff4d4f', '#ffd166', '#4ade80', '#38bdf8', '#ffffff', '#111827'];
@@ -34,6 +35,9 @@ function loadState(): BrushState {
 
 export default function BrushToolboxWindow() {
   const [state, setState] = useState(loadState);
+  // DEF-003：独立窗的可见标题区自己接管拖动。用 pointer capture + 相对窗口起点移动，
+  // 指针离开主窗/本窗后仍跟手；不依赖细窄的原生标题栏。
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; winX: number; winY: number; moved: boolean } | null>(null);
   const send = (command: { type: string; value?: unknown }) => window.api?.p1.sendBrushCommand(command);
 
   useEffect(() => {
@@ -69,11 +73,44 @@ export default function BrushToolboxWindow() {
     if (patch.onionCount !== undefined) send({ type: 'onionCount', value: patch.onionCount });
   };
 
+  const startWindowDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button, input')) return;
+    event.preventDefault();
+    dragRef.current = { pointerId: event.pointerId, startX: event.screenX, startY: event.screenY, winX: window.screenX, winY: window.screenY, moved: false };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+  };
+
+  const moveWindowDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = Math.round(event.screenX - drag.startX);
+    const dy = Math.round(event.screenY - drag.startY);
+    if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+    if (!drag.moved) return;
+    window.moveTo(drag.winX + dx, drag.winY + dy);
+  };
+
+  const endWindowDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch {}
+  };
+
   return (
     <div className="brush-os-window">
-      <header className="brush-os-head">
+      <header
+        className="brush-os-head"
+        onPointerDown={startWindowDrag}
+        onPointerMove={moveWindowDrag}
+        onPointerUp={endWindowDrag}
+        onPointerCancel={endWindowDrag}
+        onLostPointerCapture={endWindowDrag}
+        title="按住拖动可移动独立窗口"
+        style={{ userSelect: 'none', cursor: 'move', touchAction: 'none' }}
+      >
         <div><b>画笔工具箱</b><span>在主播放画面按住拖动绘制</span></div>
-        <button className="mini-btn" onClick={() => window.close()} title="关闭独立画笔窗口">关闭</button>
+        <button className="mini-btn" onPointerDown={(event) => event.stopPropagation()} onClick={() => window.close()} title="关闭独立画笔窗口">关闭</button>
       </header>
       <div className="brush-os-body">
         <div className="brush-os-row">
