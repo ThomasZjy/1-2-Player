@@ -1,3 +1,33 @@
+# 1.3.2（2026-12-17，审片恢复画笔与窄窗 Maya 按钮修复）
+
+> 修复版，基于 v1.3.1（commit `4f1aa57`）；源码 tag `v1.3.2`（发布提交见 `release/README.md` 与 `docs/更新公告/1.3.2-release-notes.md`）。本补丁只修 1.3.1 实机反馈的 DEF-001、DEF-002（均 P2，L1，用户 m00125 确认），不改数据模型、能力矩阵、公共 API/IPC、导出格式、工程格式或发布脚本；不动已发 `v1.3.1` tag。
+
+## 修复与变更
+
+- **DEF-001 审片恢复「画笔」**：用户反馈“画笔没有了”，确认发生在审片（“但是审片也需要画笔”）。根因：v1.3.0 T11（`3bc8df8`）在审片把「画笔」按钮、`BrushToolbox` 与 `PaintOverlay` 一起隐藏，属过度收口，与 ADR-0001 不变量 2（审片可编辑标注）及产品设计原则 4 冲突。1.3.2 只去掉这三处画笔的 `reviewMode` 门控（`src-react/components/Viewer.tsx`）：审片恢复画笔按钮、浮动画笔工具箱与画面标注；可在画面上直接画，F8 开关、Ctrl+Z 撤销；标注只写入标注层，不改时间线片段/轨道，审片仍不改时间线结构。「性能」「FBX」两个剪辑专用工具与性能浮层继续在审片隐藏；能力表（review 已含 `annotation.edit`）、store、合成器、导出未改。
+- **DEF-002 窄窗恢复 Maya 连接按钮**：用户反馈“窗口宽度过窄时 Maya 连接按钮消失”。根因：v1.3.0 T11 的 `src-react/orbit.css` `@media (max-width:1120px)` 紧凑规则把 `.topbar .maya-badge` 与保存状态/fps 等一起 `display:none`，仅 Orbit 主题 ≤1120px 触发（非 1.3.1 回归）。1.3.2 只把 `.maya-badge` 移出隐藏组：≤1120px（含最小 1000×640）Maya 状态/连接按钮可见；保留左键 `toggleMayaBridge()` 开/关双向桥、右键“设置 → Maya 同步”、`title` commandPort/双向桥状态；浅色/夜间、1120px 边界与 1000×640 切回剪辑实测顶栏不横向溢出。其余次要项仍按紧凑规则收口。
+- **回归与证据**：T11 旧断言（审片无画笔）按新规格更新；新增 `demo/tools/t17-verify.mjs` 覆盖审片落笔→标注写入→撤销、F8、1000×640/1120px、浅色/夜间、Maya 左键/右键及切回剪辑回归；文档/手册同步；未开始 P1 质量门禁。
+
+## 验证
+
+- 单元测试：`tests/capabilities.test.js` 4/4；12 个 node 测试脚本全过（model、detectNaming、markerCsv、exposureCsv、outputPath、imageMeta、sourceUsage、sequenceNaming、timecode、renameRules、chromaKey、capabilities）；`tsc --noEmit` 0 错；`vite build` 成功（入口 `index-DJ-PHiRl.js` 620,382 B、CSS `index-DrKFRKAX.css` 138,267 B）。
+- T17 E2E：`demo/tools/t17-verify.mjs` **27/27 checks、problems []、10 张 `t17-*.png`**：审片画笔按钮/工具箱/笔刷层冷态与开启、CDP 真实拖拽落笔（拖拽中笔迹像素>0，松开后 `annotations=1`：tool pen/frame0/layer foreground/color #ff4d4f/width6/duration1/n9）、时间线/帧不变、Ctrl+Z 归零；F8 关/开；审片 1000×640 画笔与工具箱仍可用且工具条不溢出；浅色/夜间 Maya 状态按钮可见（88×28，topbar 978/978，无重叠）、1120×640 边界可见；左键 `settings.maya.enabled` true→false 且状态/title 变化、按钮仍可见；右键设置弹窗直开 Maya 同步页且内容已加载；切剪辑 1000×640 性能/画笔/FBX 全在且不挤。
+- T11 E2E（按 DEF-001 新规格更新断言后）：`demo/tools/t11-verify.mjs` **46/46 checks、problems []、14 张 `t11-*.png`**：审片保留画笔、仍隐藏性能/FBX；冷态工具箱/笔刷层为 0；审片 dock/收起记忆、真沉浸、去套娃、1000×640 紧凑适配回归全过。
+- 全量 Electron 回归（最终 1.3.2 构建，`demo/tools/out/regression-132-summary.log`）：t6、t6b、t6c、t7、t8、t9、t10、t11、t12、t13、t14、t15、t16、t17 共 14 个脚本依次全部 exit 0（20:29:08→20:45:11 DONE）；关键计数 t8 46/46、t9 23/23、t10 12/12、t11 46/46、t12 39/39、t13 76/76、t14 59/59、t15 43/43、t16 49/49、t17 27/27，problems 全 []。
+- 打包：候选构建干跑解压冒烟通过后才打 annotated tag `v1.3.2`；从 tag 正式打包 `dist/1-2-Player`（BUILD_INFO version 1.3.2、source_tag v1.3.2、source_commit 见 `release/README.md`、renderer `index-DJ-PHiRl.js`）；zip 顶层仅 `1-2-Player/`；干跑/终包冒烟、preflight 与发布产物在 tag 后回填（同上文首说明）。
+- 验收状态：两条缺陷已修复并经实现者开发自测（D）与独立自动化回归；**待用户实机复验**（U：审片点画笔可画/撤销；窄窗可见可点 Maya 按钮）；实现者不自判关闭缺陷。用户 1.3.1 实机复核修订点（T16 U1/U4/U7）仍待复验。
+
+## 已知限制 / 未改
+
+- 本版只做 DEF-001/002 两条 L1 补丁与文档/回归；P1 质量门禁、P2、P3、P4 路线未启动（P1 须另行用户确认）；无已知 P0/P1。
+- 1000×640 审片打开浮动画笔工具箱时，工具箱可能暂时覆盖视口底部时间码/部分传输区（既有浮动工具箱行为，可拖动/收起或关闭画笔），未改布局。
+- 审片可编辑标注但不改时间线结构；审片仍不可入轨/改片段/分离音频（T16 写入口收口保持）。
+- Maya 验证为未连接 Maya 的本机状态、左键开关双向桥、右键设置页；未做真实 Maya 2018–2024 连接实测。打包版未单独实测真实 4K/EXR 大序列；无可视化验收视频/代码签名/自动更新。工程格式、设置、素材引用与 1.3.1 兼容。
+
+### 1.3.2 发布产物（tag 后回填）
+
+- 版本：源码 tag `v1.3.2`；commit、zip 大小与 SHA256、GitHub Release id/assets 与校验值在正式发布后回填至本节、`release/README.md` 与 `docs/更新公告/1.3.2-release-notes.md`。
+
 # 1.3.1（2026-12-17，审片只读边界与导入修复）
 
 > 修复版，基于 v1.3.0（commit `76662a1`）；源码 tag `v1.3.1`（本地发布提交）；zip/SHA256、commit 与 GitHub Release 链接见 `release/README.md` 与 `docs/更新公告/1.3.1-release-notes.md`（tag 后回填）。本补丁只修复审片导入与写入口收口并按用户实机复核反馈修订 UI，不改工程格式。
