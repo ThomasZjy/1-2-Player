@@ -1,3 +1,11 @@
+# P1 质量门禁：Biome 范围统一 LF（Windows CI checkout 的 autocrlf 不转 CRLF）；main/main.js 不在 Biome 范围，保持原样
+main/**/*.js text eol=lf
+shared/**/*.js text eol=lf
+src-react/**/*.ts text eol=lf
+src-react/**/*.tsx text eol=lf
+tests/**/*.js text eol=lf
+scripts/**/*.mjs text eol=lf
+main/main.js -text
 # 换行：Windows 脚本保持 CRLF，shell 保持 LF
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
