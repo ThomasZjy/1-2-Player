@@ -15,7 +15,7 @@
 
 | 版本 | 日期 | Git tag | Commit | 安装包 | 大小 | SHA256 |
 |---|---|---|---|---|---|---|
-| **1.3.2（审片恢复画笔与窄窗 Maya 按钮修复）** | 2026-12-17 | `v1.3.2` | 发布后回填 | `1-2-Player-1.3.2-win64.zip` | 发布后回填 | 发布后回填 |
+| **1.3.2（审片恢复画笔与窄窗 Maya 按钮修复）** | 2026-12-17 | `v1.3.2` | `d599c2e` | `1-2-Player-1.3.2-win64.zip` | 195.15 MB | `a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7` |
 | 1.3.1（审片只读边界与导入修复，已归档，被 1.3.2 替代） | 2026-12-17 | `v1.3.1` | `4f1aa57` | `archive/1-2-Player-1.3.1-win64.zip` | 195 MB | `d3ba5241a9cb28171a9633c5eb204f5dc752ed9c316ab703be242df201fc0fef` |
 | 1.3.0（开源反馈版，已归档，被 1.3.1 替代） | 2026-12-17 | `v1.3.0` | `76662a1` | `archive/1-2-Player-1.3.1-win64.zip` | 195 MB | `d3301d77fd2ce12584e30d4af43be7b3a7e939f7344c56eb288909f1ac2b140e` |
 | 1.2.5-open（已归档，被 1.3.0 替代） | 2026-12-01 | `v1.2.5-open` | `f11e4ef` | `archive/1-2-Player-1.2.5-win64.zip` | 190 MB | `01806ba4c9ee0dbcb0ca8a33286f6cde878fca4d070af739b81c9c3db2b810ed` |
@@ -29,13 +29,13 @@
 
 > 1.2.5 是 beta.48 之后的正式版；没有发布 1.2.4 正式版，避免补造历史 tag。
 >
-> **1.3.2 是审片恢复画笔与窄窗 Maya 按钮修复版**：修复 1.3.1 实机反馈 DEF-001（T11 审片隐藏画笔，恢复画笔按钮/浮动画笔工具箱/画面标注；性能/FBX 仍隐藏）与 DEF-002（≤1120px Orbit 顶栏不再隐藏 Maya 连接按钮，左键开关双向桥/右键 Maya 设置保留）。源码 tag `v1.3.2`（commit、zip 大小与 SHA256、GitHub Release 链接在正式发布后回填）。`release/1-2-Player-1.3.2-win64.zip` 为当前推荐下载；1.3.1 包已归档 `release/archive/`。
+> **1.3.2 是审片恢复画笔与窄窗 Maya 按钮修复版**：修复 1.3.1 实机反馈 DEF-001（T11 审片隐藏画笔，恢复画笔按钮/浮动画笔工具箱/画面标注；性能/FBX 仍隐藏）与 DEF-002（≤1120px Orbit 顶栏不再隐藏 Maya 连接按钮，左键开关双向桥/右键 Maya 设置保留）。源码 tag `v1.3.2`（commit `d599c2e344781ac4418f351d1c7e06aafe678f21`）；GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.2（id `486369139`；zip 资产 id `895831746`，204,634,332 B，SHA256 `a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7`；`.sha256` 资产 id `895833991`，92 B；两项 state 均 uploaded，服务器 digest 与本地一致）。`release/1-2-Player-1.3.2-win64.zip` 为当前推荐下载；1.3.1 包已归档 `release/archive/`。
 >
 > **1.3.1 是审片只读边界与导入修复版**（GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.1；资产 `1-2-Player-1.3.1-win64.zip` 204,631,906 B / SHA256 `d3ba5241a9cb28171a9633c5eb204f5dc752ed9c316ab703be242df201fc0fef` 与 `.sha256`）：修复审片模式拖入/导入素材被拦并丢队列的问题，收口审片写入口；按用户实机复核反馈修订审片导入交互、2/4→1 单视口恢复、顶栏 + 菜单遮挡、入轨按钮文字。源码 tag `v1.3.1`（commit `4f1aa57`）。包已归档 `release/archive/1-2-Player-1.3.1-win64.zip`，被 1.3.2 替代。
 >
 > **1.3.0 是开源反馈版**（GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.0；资产 `1-2-Player-1.3.1-win64.zip` 204,623,616 B 与 `.sha256`）：完成 T6–T15（夜间模式、顶栏 +/转、视口快捷键、M/S、循环、Maya 对齐导出、画面镜像、秒+帧、启动加速、审片 dock/沉浸、查看器对比、素材库与导入摆放、超级键抠像、批量改名）。源码 tag `v1.3.0`（commit `76662a1`），由该 tag 工作树打包；`release/1-2-Player-1.3.1-win64.zip` 为当前推荐下载。
 >
-> 1.2.5-open 是 1.2.5 的合规重打包：功能代码与 v1.2.5 相同，新增 GPL/FFmpeg/community 文档并重新打包；源码 tag 为 `v1.2.5-open`（commit `f11e4ef`）。旧 1.3.0、1.2.5 与 1.2.5-open 历史包均已移入 `archive/`，不再作为推荐下载。
+> 1.2.5-open 是 1.2.5 的合规重打包：功能代码与 v1.2.5 相同，新增 GPL/FFmpeg/community 文档并重新打包；源码 tag 为 `v1.2.5-open`（commit `f11e4ef`）。旧 1.3.0、1.3.1、1.2.5 与 1.2.5-open 历史包均已移入 `archive/`，不再作为推荐下载。
 
 ## 校验
 

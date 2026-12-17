@@ -14,7 +14,7 @@
 - T17 E2E：`demo/tools/t17-verify.mjs` **27/27 checks、problems []、10 张 `t17-*.png`**：审片画笔按钮/工具箱/笔刷层冷态与开启、CDP 真实拖拽落笔（拖拽中笔迹像素>0，松开后 `annotations=1`：tool pen/frame0/layer foreground/color #ff4d4f/width6/duration1/n9）、时间线/帧不变、Ctrl+Z 归零；F8 关/开；审片 1000×640 画笔与工具箱仍可用且工具条不溢出；浅色/夜间 Maya 状态按钮可见（88×28，topbar 978/978，无重叠）、1120×640 边界可见；左键 `settings.maya.enabled` true→false 且状态/title 变化、按钮仍可见；右键设置弹窗直开 Maya 同步页且内容已加载；切剪辑 1000×640 性能/画笔/FBX 全在且不挤。
 - T11 E2E（按 DEF-001 新规格更新断言后）：`demo/tools/t11-verify.mjs` **46/46 checks、problems []、14 张 `t11-*.png`**：审片保留画笔、仍隐藏性能/FBX；冷态工具箱/笔刷层为 0；审片 dock/收起记忆、真沉浸、去套娃、1000×640 紧凑适配回归全过。
 - 全量 Electron 回归（最终 1.3.2 构建，`demo/tools/out/regression-132-summary.log`）：t6、t6b、t6c、t7、t8、t9、t10、t11、t12、t13、t14、t15、t16、t17 共 14 个脚本依次全部 exit 0（20:29:08→20:45:11 DONE）；关键计数 t8 46/46、t9 23/23、t10 12/12、t11 46/46、t12 39/39、t13 76/76、t14 59/59、t15 43/43、t16 49/49、t17 27/27，problems 全 []。
-- 打包：候选构建干跑解压冒烟通过后才打 annotated tag `v1.3.2`；从 tag 正式打包 `dist/1-2-Player`（BUILD_INFO version 1.3.2、source_tag v1.3.2、source_commit 见 `release/README.md`、renderer `index-DJ-PHiRl.js`）；zip 顶层仅 `1-2-Player/`；干跑/终包冒烟、preflight 与发布产物在 tag 后回填（同上文首说明）。
+- 打包：候选提交 `d599c2e` 干跑打包到 `demo/tools/out/release-dryrun-132/1-2-Player` → `dryrun-1.3.2.zip`（204,634,473 B、entries 120、badTop 0、forbidden 0）→ 解压到 `demo/tools/out/release-unzip-dryrun-132` 后真实任务冒烟 **13/13、failed 0、problems []、4 截图**；通过后才打 annotated tag `v1.3.2`（tag commit `d599c2e344781ac4418f351d1c7e06aafe678f21`）。从 tag 正式打包 `dist/1-2-Player`（BUILD_INFO version 1.3.2、source_tag v1.3.2、source_commit 同上、renderer `index-DJ-PHiRl.js`；launcher/electron-app 版本资源 1.3.2）→ `release/1-2-Player-1.3.2-win64.zip`（204,634,332 B、entries 120、badTop 0、forbidden 0，顶层仅 `1-2-Player/`）→ 解压到 `demo/tools/out/release-unzip-final-132` 后真实任务冒烟 **13/13、failed 0、problems []、4 截图**；`tools/preflight.ps1` 全过。
 - 验收状态：两条缺陷已修复并经实现者开发自测（D）与独立自动化回归；**待用户实机复验**（U：审片点画笔可画/撤销；窄窗可见可点 Maya 按钮）；实现者不自判关闭缺陷。用户 1.3.1 实机复核修订点（T16 U1/U4/U7）仍待复验。
 
 ## 已知限制 / 未改
@@ -24,9 +24,13 @@
 - 审片可编辑标注但不改时间线结构；审片仍不可入轨/改片段/分离音频（T16 写入口收口保持）。
 - Maya 验证为未连接 Maya 的本机状态、左键开关双向桥、右键设置页；未做真实 Maya 2018–2024 连接实测。打包版未单独实测真实 4K/EXR 大序列；无可视化验收视频/代码签名/自动更新。工程格式、设置、素材引用与 1.3.1 兼容。
 
-### 1.3.2 发布产物（tag 后回填）
+### 1.3.2 发布产物
 
-- 版本：源码 tag `v1.3.2`；commit、zip 大小与 SHA256、GitHub Release id/assets 与校验值在正式发布后回填至本节、`release/README.md` 与 `docs/更新公告/1.3.2-release-notes.md`。
+- 版本：源码 tag `v1.3.2`（annotated），commit `d599c2e344781ac4418f351d1c7e06aafe678f21`（基于 `v1.3.1`/`4f1aa57`；已发 tag 不改）；上一版 1.3.1 包已归档 `release/archive/`。
+- 安装包：`release/1-2-Player-1.3.2-win64.zip`，**204,634,332 B（195.15 MB）**；SHA256 `a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7`；校验文件 `release/1-2-Player-1.3.2-win64.zip.sha256`；zip entries 120（badTop 0、forbidden 0，顶层仅 `1-2-Player/`）。
+- GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.2 （**id 486369139**；资产 `1-2-Player-1.3.2-win64.zip` id `895831746`，204,634,332 B，digest `sha256:a172f614fad4be8fdfb26c34086e526fbe0b1ffc5233a5d88133f03bb65745a7`；校验资产 `1-2-Player-1.3.2-win64.zip.sha256` id `895833991`，92 B，digest `sha256:bfd1c4a5b9e29e7fbaf88a3f46fc86af199a6e74016f78e421dbff74e25010e4`；两项 state 均 uploaded）。
+- 手册：`docs/知识库/1-2-Player-使用手册-1.3.2.pdf`（21 章/62 页）与同名可打印 HTML；旧 1.3.1 手册归档 `docs/知识库/archive/`；CHANGELOG/发布说明/release README/开源发布清单/版本管理/推送前检查同源同步。
+- 用户实机复验待用户确认；两条缺陷未关闭（实现者不自判）；P1 质量门禁未开工（须另行确认）。
 
 # 1.3.1（2026-12-17，审片只读边界与导入修复）
 
