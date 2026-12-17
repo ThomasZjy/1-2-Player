@@ -5,6 +5,7 @@ src-react/**/*.ts text eol=lf
 src-react/**/*.tsx text eol=lf
 tests/**/*.js text eol=lf
 scripts/**/*.mjs text eol=lf
+biome.json text eol=lf
 main/main.js -text
 # 换行：Windows 脚本保持 CRLF，shell 保持 LF
 *.ps1 text eol=crlf
