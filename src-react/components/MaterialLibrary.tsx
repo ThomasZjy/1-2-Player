@@ -4,6 +4,7 @@ import type { AlignmentMode, AudioSource, Source } from '../types';
 import { translatePhrase, useT } from '../lib/i18n';
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
 import { useEditorStore } from '../store/editorStore';
+import { canEditTimeline } from '../lib/modePermissions';
 
 const tx = translatePhrase;
 
@@ -38,6 +39,8 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
   const t = useT();
   const project = useEditorStore((state) => state.project);
   const addClip = useEditorStore((state) => state.addClip);
+  const editorMode = useEditorStore((state) => state.editorMode);
+  const canPlaceTimeline = canEditTimeline(editorMode);
   const removeSource = useEditorStore((state) => state.removeSource);
   const cleanupUnusedSources = useEditorStore((state) => state.cleanupUnusedSources);
   const updateSource = useEditorStore((state) => state.updateSource);
@@ -76,6 +79,10 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
   });
 
   const addToTimeline = (item: Source) => {
+    if (!canPlaceTimeline) {
+      onNotify?.('审片模式不改时间线；请切到「剪辑」后再双击素材入轨', 'error');
+      return;
+    }
     const id = addClip(item.id);
     if (id) onNotify?.('已加入轨道：' + item.name, 'ok');
   };
@@ -91,6 +98,10 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
   const updateSourceAlign = (sourceId: string, alignment: AlignmentMode) => setSourceAlignment(sourceId, alignment);
 
   const separateAudio = async (source: Source) => {
+    if (!canPlaceTimeline) {
+      onNotify?.('审片模式不改时间线；请切到「剪辑」后再分离音频', 'error');
+      return;
+    }
     if (!window.api || source.type !== 'video') return;
     try {
       setSeparating(source.id);
@@ -226,6 +237,11 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
           </button>
         )}
       </div>
+      {!canPlaceTimeline && (
+        <div className="muted small library-review-note" data-library-review-note="1">
+          {tx('审片模式只收素材，不改时间线；切到「剪辑」后可双击或拖到时间线。')}
+        </div>
+      )}
       {project.sources.length === 0 ? (
         <div className="library-empty">
           <p className="muted">{tx('素材库还是空的。点“+ 导入素材”，或直接把文件拖进窗口；素材先存放在这里，不会自动改变画布。')}</p>
@@ -242,10 +258,10 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                 className={`source-card library-card${unused ? ' is-unused' : ''}`}
                 key={item.id}
                 data-source-id={item.id}
-                draggable={draggable && !renaming}
-                title={draggable ? tx('双击加入时间线，或拖到指定轨道 / 位置') : undefined}
+                draggable={draggable && !renaming && canPlaceTimeline}
+                title={canPlaceTimeline ? tx('双击加入时间线，或拖到指定轨道 / 位置') : tx('审片模式：切到「剪辑」后可双击或拖到时间线')}
                 onDragStart={(event) => {
-                  if (!draggable) return;
+                  if (!draggable || !canPlaceTimeline) return;
                   event.dataTransfer.setData(SOURCE_DRAG_MIME, item.id);
                   event.dataTransfer.setData('text/plain', item.name);
                   event.dataTransfer.effectAllowed = 'copy';
@@ -300,7 +316,7 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                       {item.audioDetached ? (
                         <span className="muted small">{tx('音频已分离')}</span>
                       ) : (
-                        <button className="mini-btn" disabled={separating === item.id} onClick={() => void separateAudio(item)}>
+                        <button className="mini-btn" disabled={separating === item.id || !canPlaceTimeline} title={canPlaceTimeline ? undefined : tx('审片模式不改时间线；请切到「剪辑」后再分离音频')} onClick={() => void separateAudio(item)}>
                           {tx(separating === item.id ? '分离中…' : '分离音频')}
                         </button>
                       )}
@@ -308,7 +324,7 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
                   )}
                 </div>
                 <div className="source-buttons">
-                  <button className="mini-btn" title={tx('加入时间线：自动找空轨，必要时新建轨道')} onClick={() => addToTimeline(item)}>+</button>
+                  <button className="mini-btn" disabled={!canPlaceTimeline} title={canPlaceTimeline ? tx('加入时间线：自动找空轨，必要时新建轨道') : tx('审片模式不改时间线；请切到「剪辑」后再加入轨道')} onClick={() => addToTimeline(item)}>+</button>
                   <button
                     className="mini-btn"
                     disabled={!unused}

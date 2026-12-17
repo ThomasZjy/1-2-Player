@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Clip, Keyframe, Track } from '../types';
 import { TRACK_HEIGHT, timelineDuration } from '../lib/timeline';
 import { canRedo, canUndo, useEditorStore } from '../store/editorStore';
+import { canEditTimeline } from '../lib/modePermissions';
 import { replaceClipMedia, separateClipAudio } from '../lib/clipActions';
 import { useT } from '../lib/i18n';
 import WaveformCanvas from './WaveformCanvas';
@@ -839,13 +840,21 @@ export default function Timeline({ height, trackHeight, onTrackHeightChange, onN
 
   return (
     <section className={`timeline-pane mode-${editorMode}${scopeSequenceId ? ' scope-open' : ''}`} style={paneStyle}
-      onDragOver={(event) => { if (Array.from(event.dataTransfer.types || []).some((type) => type.includes('p12-effect') || type === 'text/x-p12-source')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
+      onDragOver={(event) => {
+        const types = Array.from(event.dataTransfer.types || []);
+        if (!types.some((type) => type.includes('p12-effect') || type === 'text/x-p12-source')) return;
+        event.preventDefault();
+        const sourceDrag = types.includes('text/x-p12-source');
+        event.dataTransfer.dropEffect = sourceDrag && !canEditTimeline(editorMode) ? 'none' : 'copy';
+      }}
       onDrop={(event) => {
         // T13：素材库/待播面板里的素材可直接拖到视频轨或音频轨，落点即起始帧；拖动时不会触发文件投递遮罩。
         const sourceId = event.dataTransfer.getData('text/x-p12-source');
         if (sourceId) {
           event.preventDefault();
           event.stopPropagation();
+          // T16/ADR-0002：审片不改时间线结构；拖入素材必须受 timeline.edit 门禁（UI+store 双重）。
+          if (!canEditTimeline(editorMode)) { onNotify?.(tx('审片模式不改时间线；请切到「剪辑」后再拖入素材'), 'error'); return; }
           if (scopeSequenceId) { onNotify?.(tx('嵌套集合内暂不支持直接拖入素材，请先回到主时间线'), 'error'); return; }
           const source = project.sources.find((item) => item.id === sourceId);
           if (!source) { onNotify?.(tx('找不到该素材，可能已被移除'), 'error'); return; }

@@ -1,3 +1,29 @@
+# 1.3.1（2026-12-17，审片只读边界与导入修复）
+
+> 修复版，基于 v1.3.0（commit `76662a1`）；源码 tag `v1.3.1`、zip/SHA256 与 Release 链接见文末「发布产物」（发布后回填）。本补丁只修复审片导入与写入口收口，不改工程格式。
+
+## 修复与变更
+
+- **审片模式拖入/导入素材不再被拦、不再丢队列**：审片下从资源管理器拖入或“素材库 → + 导入素材”，弹窗标题为“导入素材”，只允许「仅存入素材库」；“作为序列/作为层、自动落位/新建轨道/接续轨道、起始帧”灰显不可用。确认后素材入库，时间线片段/轨道与画布尺寸/帧率/工程名不变，可一步撤销。
+- **切到剪辑并摆放**：导入弹窗新增「切到剪辑并摆放」；保留已读取的素材与待摆队列并切到剪辑布局，恢复完整摆放选项，确认后正常落轨。
+- **失败不丢素材**：`placeImportedSources` 返回带原因结果（`empty` / `forbidden-media-stage` / `need-timeline-edit`）；确认失败/权限拒绝时保留待摆队列、不重置意图，只有成功入库/摆放或用户主动取消才出队。
+- **审片只读写入口收口**：新增共享能力表 `shared/capabilities.js`（审片 `media.stage` 可用、`timeline.edit` 不可；剪辑具备完整能力；legacy effects 保兼容），`modePermissions.ts` 统一派生；`placeImportedSources` 按 `target` 区分 `media.stage` / `timeline.edit`；`addClip`、`separateClipAudio`、`importAudioFromPath`、素材库双击/拖轨/分离音频、Timeline 审片落轨统一受门禁。审片下素材库搜索/筛选/重命名/清理未入轨仍可用，双击入轨等禁用并提示“切到剪辑后可…”。
+- **流程落地**：AGENTS.md 写入变更分级（L0–L3，T16=L2 轻量）、独立复核、发布门槛（干跑+解压冒烟后才打 tag）、缺陷分级/stop-the-line、文档真相表等；ADR-0001 正式生效（Accepted），新增 ADR-0002（T16 A 方案范围）；台账新增结构化《T16 执行卡》。
+
+## 验证
+
+- 单元测试：12 个 node 脚本全过（新增 `tests/capabilities.test.js` 4 组）；`tsc --noEmit` 0 错；`vite build` 成功（入口 `index-DymLer_3.js` 620,240 B、CSS `index-CXHPJUeq.css` 138,128 B）。
+- T16 E2E：`demo/tools/t16-verify.mjs` 46/46 checks、problems []、8 张截图、约 31s（U1–U6 场景 + D1–D4；详见台账执行卡/结果 JSON）。
+- 全量回归：t6、t6b、t6c、t7、t8、t9、t10、t11、t12、t13、t14、t15、t16 全过、problems []。
+- 独立复核：U1–U6 由未参与实现者 reviewer 按台账执行卡执行（结果见台账/发布记录，发布时回填）。
+- 发布：打包干跑 + 解压副本冒烟 → tag v1.3.1 → 正式 pack/zip/SHA256 → GitHub Release（发布时回填）。
+
+## 已知限制
+
+- 1.3.1 只落最小能力表（`media.stage`/`timeline.edit`）与 T16 范围；完整 `executeCommand`、统一写入口全迁移、`buildRenderPlan`、`schemaVersion` 等属 P2/P3，未在本版实施。
+- 审片下“保存/另存工程”仍为既有行为（口径待定，本版不改）；素材库/待播/暂存概念命名未改。
+- 未单独实测：打包版原生文件对话框、Maya 实机、真实 4K/EXR 大序列；无代码签名/自动更新。
+
 # 1.3.0（2026-12-17，开源反馈版）
 
 > **已发布：1.3.0**。源码 tag `v1.3.0`，基线 1.2.5（`v1.2.5-open` / `f11e4ef`）。本版完成 T6–T15：用户 m00998 后 T6 视为验收通过；T6b/T6c 与 T7–T15 开发自测全部通过（T6–T15 合计 12 个 Electron 验证 harness、11 个单测脚本、typecheck 0、vite build 0），随 1.3.0 打包交付，待用户实机复测验收。用户 m00169 确认口径；用户 m01241 指示自主推进并中途自审；用户 m04083 指示「打包发版」。

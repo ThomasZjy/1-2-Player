@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSettings, ImageSource, NamingDetection, ScanGroup, ScanResult, ScanRule, Source } from '../types';
 import { translatePhrase } from '../lib/i18n';
 import { useEditorStore } from '../store/editorStore';
@@ -25,13 +25,16 @@ interface Props extends Partial<ScanProps> {
   /** T13：已导入但尚未入轨的一批素材，打开“导入摆放”确认层/序列与目标轨道。 */
   placement?: PlacementSpec;
   onPlace?: (options: PlacementOptions) => void;
+  /** T16：审片模式只允许存入素材库；换到剪辑后恢复完整摆放选项。 */
+  reviewOnly?: boolean;
+  onSwitchToEdit?: () => void;
 }
 
 const DEFAULT_CUSTOM_REGEX = '^([A-Za-z]+)[-_]?(\\d+)$';
 
 export default function ImportDialog(props: Props) {
   if (props.placement) {
-    return <PlacementDialog placement={props.placement} onClose={props.onClose} onPlace={props.onPlace} />;
+    return <PlacementDialog placement={props.placement} onClose={props.onClose} onPlace={props.onPlace} reviewOnly={props.reviewOnly} onSwitchToEdit={props.onSwitchToEdit} />;
   }
   if (!props.scan || !props.onImported) return null;
   return <ScanImportDialog scan={props.scan} onClose={props.onClose} onImported={props.onImported} />;
@@ -44,7 +47,7 @@ const TARGET_HINTS: Record<PlacementTarget, string> = {
   library: '只进素材库，暂不改动画布',
 };
 
-function PlacementDialog({ placement, onClose, onPlace }: { placement: PlacementSpec; onClose: () => void; onPlace?: (options: PlacementOptions) => void }) {
+function PlacementDialog({ placement, onClose, onPlace, reviewOnly = false, onSwitchToEdit }: { placement: PlacementSpec; onClose: () => void; onPlace?: (options: PlacementOptions) => void; reviewOnly?: boolean; onSwitchToEdit?: () => void }) {
   const project = useEditorStore((state) => state.project);
   const { kind, sources } = placement;
   const visualCount = sources.filter((item) => item.type !== 'audio').length;
@@ -52,7 +55,7 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
   const initialMode: PlacementMode = placement.defaultMode ?? 'sequence';
   const initialTarget: PlacementTarget = placement.defaultTarget ?? (sources.length > 1 && visualCount > 0 ? 'new' : 'auto');
   const [mode, setMode] = useState<PlacementMode>(initialMode);
-  const [target, setTarget] = useState<PlacementTarget>(initialTarget);
+  const [target, setTarget] = useState<PlacementTarget>(reviewOnly ? 'library' : initialTarget);
   const [startFrame, setStartFrame] = useState<number>(Math.max(0, Math.round(placement.defaultStart ?? project.currentFrame ?? 0)));
   const trackType: 'video' | 'audio' = isAudioOnly ? 'audio' : 'video';
   const candidates = project.tracks.filter((track) => track.type === trackType);
@@ -60,16 +63,25 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
     if (placement.defaultTrackId && candidates.some((track) => track.id === placement.defaultTrackId)) return placement.defaultTrackId;
     return candidates[0]?.id || '';
   });
+  const wasReviewOnly = useRef(reviewOnly);
+  // T16：审片→剪辑切换后恢复常规摆放选项；审片态始终锁定仅入库。
+  useEffect(() => {
+    if (reviewOnly) setTarget('library');
+    else if (wasReviewOnly.current) setTarget(initialTarget === 'library' ? 'auto' : initialTarget);
+    wasReviewOnly.current = reviewOnly;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewOnly]);
   const chosenTrack = candidates.find((track) => track.id === trackId) || null;
   const trackEnd = chosenTrack ? chosenTrack.clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0) : 0;
   const layered = mode === 'layer' && !isAudioOnly;
   const appendOk = !layered && candidates.length > 0;
-  const effectiveTarget: PlacementTarget = target === 'append' && !appendOk ? 'auto' : target;
-  const effectiveMode: PlacementMode = layered ? 'layer' : 'sequence';
+  const effectiveTarget: PlacementTarget = reviewOnly ? 'library' : target === 'append' && !appendOk ? 'auto' : target;
+  const effectiveMode: PlacementMode = reviewOnly ? 'sequence' : layered ? 'layer' : 'sequence';
   const summaryText = placementSummary(sources.length, visualCount, { mode: effectiveMode, target: effectiveTarget });
   const appendTail = effectiveTarget === 'append' && chosenTrack ? `接续轨道：${chosenTrack.name} · 从第 ${trackEnd + 1} 帧继续` : '';
 
   const chooseMode = (next: PlacementMode) => {
+    if (reviewOnly) return;
     setMode(next);
     if (next === 'layer' && target !== 'library') setTarget('auto');
   };
@@ -85,15 +97,15 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
 
   return (
     <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="modal import-modal placement-modal" role="dialog" aria-label={tx('导入摆放')}>
+      <div className={`modal import-modal placement-modal${reviewOnly ? ' review-locked' : ''}`} role="dialog" aria-label={tx(reviewOnly ? '导入素材' : '导入摆放')} data-placement-locked={reviewOnly ? '1' : '0'}>
         <header className="modal-header">
-          <div>{tx('导入摆放')}</div>
+          <div>{tx(reviewOnly ? '导入素材' : '导入摆放')}</div>
           <button className="icon-close" onClick={onClose} aria-label={tx('关闭')}>×</button>
         </header>
         <div className="modal-body">
           <div className="import-summary placement-summary">
             <div><b>{sources.length}</b><span className="muted"> {tx('个素材')} · {tx(pendingKindLabel(kind))}</span></div>
-            <span className="muted small">{tx('文件已读取；先确认怎么摆放，取消不会改动画布。')}</span>
+            <span className="muted small">{reviewOnly ? tx('审片模式：素材只存入素材库，不改时间线。') : tx('文件已读取；先确认怎么摆放，取消不会改动画布。')}</span>
           </div>
           <div className="placement-files" title={sources.map((item) => item.name).join(' · ')}>
             {sources.map((item) => <span key={item.id}>{item.name}</span>)}
@@ -102,12 +114,12 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
             <div className="placement-group" data-placement-mode>
               <div className="placement-label">{tx('摆放方式')}</div>
               <div className="placement-options">
-                <label className={`placement-option${mode === 'sequence' ? ' active' : ''}`}>
-                  <input type="radio" name="p12-place-mode" value="sequence" checked={mode === 'sequence'} onChange={() => chooseMode('sequence')} />
+                <label className={`placement-option${mode === 'sequence' && !reviewOnly ? ' active' : ''}${reviewOnly ? ' disabled' : ''}`}>
+                  <input type="radio" name="p12-place-mode" value="sequence" checked={reviewOnly ? false : mode === 'sequence'} disabled={reviewOnly} onChange={() => chooseMode('sequence')} />
                   <span><b>{tx('作为序列')}</b><em>{tx('按文件名排序，同一轨依次接续；默认新建轨道')}</em></span>
                 </label>
-                <label className={`placement-option${mode === 'layer' ? ' active' : ''}`}>
-                  <input type="radio" name="p12-place-mode" value="layer" checked={mode === 'layer'} onChange={() => chooseMode('layer')} />
+                <label className={`placement-option${mode === 'layer' && !reviewOnly ? ' active' : ''}${reviewOnly ? ' disabled' : ''}`}>
+                  <input type="radio" name="p12-place-mode" value="layer" checked={reviewOnly ? false : mode === 'layer'} disabled={reviewOnly} onChange={() => chooseMode('layer')} />
                   <span><b>{tx('作为层')}</b><em>{tx('每个素材各占一条视频轨，同帧叠放；第一项在最上层')}</em></span>
                 </label>
               </div>
@@ -117,7 +129,7 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
             <div className="placement-label">{tx('放在哪里')}</div>
             <div className="placement-options placement-targets">
               {(['auto', 'new', 'append', 'library'] as const).map((value) => {
-                const disabled = value === 'library' ? false : layered ? true : value === 'append' ? !appendOk : false;
+                const disabled = reviewOnly ? value !== 'library' : layered ? true : value === 'append' ? !appendOk : false;
                 return (
                   <label key={value} className={`placement-option placement-target${target === value ? ' active' : ''}${disabled ? ' disabled' : ''}`}>
                     <input
@@ -126,7 +138,7 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
                       value={value}
                       checked={target === value}
                       disabled={disabled}
-                      onChange={() => setTarget(value)}
+                      onChange={() => { if (!reviewOnly) setTarget(value); }}
                     />
                     <span>
                       <b>{value === 'auto' ? tx('自动落位') : value === 'new' ? tx('新建轨道') : value === 'append' ? tx('接续到轨道…') : tx('仅存入素材库')}</b>
@@ -136,7 +148,12 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
                 );
               })}
             </div>
-            {layered && <div className="muted small placement-note">{tx('“作为层”总是给每个画面素材新建一条轨道；只有“仅存入素材库”会跳过入轨。')}</div>}
+            {layered && !reviewOnly && <div className="muted small placement-note">{tx('“作为层”总是给每个画面素材新建一条轨道；只有“仅存入素材库”会跳过入轨。')}</div>}
+            {reviewOnly && (
+              <div className="muted small placement-note" data-placement-review-note="1">
+                {tx('审片模式只收素材，不改时间线；要落轨请切到「剪辑」后再摆放。')}
+              </div>
+            )}
           </div>
           {effectiveTarget === 'append' && (
             <div className="field-row placement-track-row">
@@ -167,12 +184,15 @@ function PlacementDialog({ placement, onClose, onPlace }: { placement: Placement
             <b>{tx('将这样摆放')}</b>
             <span>{tx(summaryText)}</span>
             {appendTail && <span>{tx(appendTail)}</span>}
-            {effectiveTarget === 'library' && <span>{tx('素材留在素材库里；之后双击或拖到时间线才入轨。')}</span>}
+            {effectiveTarget === 'library' && <span>{reviewOnly ? tx('审片模式：素材只入素材库，不改时间线；之后切到「剪辑」再双击或拖入时间线。') : tx('素材留在素材库里；之后双击或拖到时间线才入轨。')}</span>}
           </div>
-          <div className="muted small placement-footnote">{tx('确认后只记一步撤销；也可以先仅存入素材库，再到素材库里双击或拖入时间线。')}</div>
+          <div className="muted small placement-footnote">{reviewOnly ? tx('审片模式不改时间线；可切到「剪辑」后继续摆放。确认后只记一步撤销。') : tx('确认后只记一步撤销；也可以先仅存入素材库，再到素材库里双击或拖入时间线。')}</div>
         </div>
         <footer className="modal-footer">
           <button className="mini-btn" onClick={onClose}>{tx('取消')}</button>
+          {reviewOnly && onSwitchToEdit && (
+            <button className="mini-btn" data-placement-switch-edit onClick={onSwitchToEdit}>{tx('切到剪辑并摆放')}</button>
+          )}
           <button className="primary-btn" data-placement-confirm onClick={confirm}>{effectiveTarget === 'library' ? tx('存入素材库') : tx('确认摆放')}</button>
         </footer>
       </div>

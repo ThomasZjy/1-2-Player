@@ -1,5 +1,6 @@
 import type { AudioSource, Clip, Source } from '../types';
 import { useEditorStore } from '../store/editorStore';
+import { canEditTimeline } from './modePermissions';
 
 function findClip(clipId: string): Clip | null {
   return useEditorStore.getState().project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId) || null;
@@ -7,6 +8,7 @@ function findClip(clipId: string): Clip | null {
 
 export async function separateClipAudio(clipId: string): Promise<string> {
   const state = useEditorStore.getState();
+  if (!canEditTimeline(state.editorMode)) throw new Error('审片模式不改时间线；请切到「剪辑」后再分离音频');
   const clip = findClip(clipId);
   if (!clip || clip.type !== 'video') throw new Error('只有视频片段可以分离音频');
   const source = state.project.sources.find((item) => item.id === clip.sourceId);
@@ -64,6 +66,7 @@ export async function replaceClipMedia(clipId: string): Promise<string> {
 
 export async function importAudioFromPath(filePath: string): Promise<AudioSource> {
   const state = useEditorStore.getState();
+  if (!canEditTimeline(state.editorMode)) throw new Error('审片模式不改时间线；请切到「剪辑」后再导入音频');
   const audio = await window.api!.p1.importAudio({ path: filePath, fps: state.project.fpsValue }) as AudioSource;
   state.addSource(audio);
   state.addClip(audio.id);

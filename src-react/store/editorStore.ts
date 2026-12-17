@@ -36,9 +36,9 @@ import {
   timelineDuration,
 } from '../lib/timeline';
 import { buildEffectPatch, mirrorFlags, mirrorKey, resetEffectPatch, setMirror, type MirrorAxis } from '../lib/effects';
-import { canEditEffects, canEditStructure } from '../lib/modePermissions';
+import { canEditEffects, canEditStructure, canEditTimeline, canStageMedia } from '../lib/modePermissions';
 import { isVisualSource, sortSourcesForSequence } from '../lib/importPlacement';
-import type { PlacementOptions, PlacementResult } from '../lib/importPlacement';
+import type { PlacementOptions, PlacementOutcome } from '../lib/importPlacement';
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
 import { normalizeTimeDisplay } from '../../shared/timecode.js';
 import { normalizeChromaKey } from '../../shared/chromaKey.js';
@@ -149,7 +149,7 @@ interface EditorState {
   /** 审片序列；null 清除并回退到串播/时间线。 */
   setReviewSequence: (segments: import('../types').ReviewSegment[] | null) => void;
   /** T13：把刚导入的一批素材按用户选择的摆放方式入库/入轨；一次操作只记一步撤销。 */
-  placeImportedSources: (sources: Source[], options: PlacementOptions) => PlacementResult | null;
+  placeImportedSources: (sources: Source[], options: PlacementOptions) => PlacementOutcome;
   toggleQueueEnabled: () => void;
   stepImage: (direction: number) => void;
   setFps: (fps: string) => void;
@@ -1411,10 +1411,16 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       }),
     placeImportedSources: (sources, options) => {
       const state = get();
-      if (!sources.length || !canEditStructure(state.editorMode)) return null;
+      if (!sources.length) return { ok: false, reason: 'empty', message: '没有可摆放的素材' };
+      const target = options.target || 'auto';
+      // T16/ADR-0002：审片可 media.stage（仅入库/暂存，不改时间线）；落轨必须 timeline.edit（仅剪辑）。
+      if (target === 'library' ? !canStageMedia(state.editorMode) : !canEditTimeline(state.editorMode)) {
+        return target === 'library'
+          ? { ok: false, reason: 'forbidden-media-stage', message: '当前模式不能管理素材' }
+          : { ok: false, reason: 'need-timeline-edit', message: '审片模式不改时间线；请切到「剪辑」后再摆放' };
+      }
       const prev = state.project;
       const ordered = sortSourcesForSequence(sources);
-      const target = options.target || 'auto';
       const mode = options.mode === 'layer' ? 'layer' : 'sequence';
       let fps = prev.fpsValue || 24;
       const requestedStart = Number(options.start);
@@ -1457,7 +1463,7 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       };
       if (target === 'library') {
         commit('导入到素材库', base, []);
-        return { sourceIds, clipIds: [] };
+        return { ok: true, sourceIds, clipIds: [] };
       }
       const tracks: Track[] = prev.tracks.map((track) => ({ ...track, clips: [...track.clips] }));
       const newVideo: Track[] = [];
@@ -1525,7 +1531,7 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       const merged = [...newVideo, ...tracks, ...newAudio];
       const nextProject = clampFrameFor(syncReviewSequence(syncLinkedClips(prev, { ...base, tracks: merged })));
       commit('导入并摆放素材', nextProject, clipIds, lastTrackId);
-      return { sourceIds, clipIds, trackId: lastTrackId };
+      return { ok: true, sourceIds, clipIds, trackId: lastTrackId };
     },
     importPsdLayers: (layers, projectName) => {
       if (!layers.length) return;
@@ -1622,6 +1628,8 @@ const EFFECT_ACTIONS = ['修改不透明度','修改画面变换','打关键帧'
       })),
     addClip: (sourceId, trackId, start, range) => {
       const state = get();
+      // T16/ADR-0002：防绕过——审片只读时间线结构；直接调用也必须被拒（不入历史、不改 project）。
+      if (!canEditTimeline(state.editorMode)) return null;
       const source = state.project.sources.find((item) => item.id === sourceId);
       if (!source) return null;
       const clip = createClip(source, start == null ? state.project.currentFrame : start, state.project.fpsValue);

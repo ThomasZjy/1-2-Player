@@ -1456,10 +1456,13 @@ export default function App() {
     const pending = pendingQueue[0];
     if (!pending) return;
     const result = placeImportedSources(pending.sources, options);
-    if (!result) {
-      notify('当前是审片模式，不能改动画布；请切回「剪辑」后再摆放', 'error');
-      setPendingQueue([]);
-      importIntentRef.current = 'timeline';
+    if (!result.ok) {
+      // T16：失败必须保留待摆队列与素材；只有成功或用户主动取消才出队。
+      if (result.reason === 'need-timeline-edit') {
+        notify('审片模式不改时间线；请点「切到剪辑并摆放」后再确认', 'error');
+      } else {
+        notify(result.message || '摆放失败；素材仍保留在待摆队列，请重试', 'error');
+      }
       return;
     }
     if (pending.kind === 'fbx') {
@@ -1812,6 +1815,8 @@ export default function App() {
               defaultTarget: importIntentRef.current === 'library' ? 'library' : (pendingQueue[0].sources.length > 1 && pendingQueue[0].kind !== 'audio' ? 'new' : 'auto'),
               defaultStart: useEditorStore.getState().project.currentFrame,
             }}
+            reviewOnly={workspace === 'review'}
+            onSwitchToEdit={() => { workspaceTouched.current = true; restoreEditLayout('timeline'); }}
             onClose={cancelPlacement}
             onPlace={confirmPlacement}
           />

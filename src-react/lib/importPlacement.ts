@@ -27,6 +27,12 @@ export interface PlacementResult {
   trackId?: string;
 }
 
+/** T16：摆放结果带原因，UI 不再用 null 猜失败类型；失败绝不丢待摆队列。 */
+export type PlacementFailureReason = 'empty' | 'forbidden-media-stage' | 'need-timeline-edit';
+export type PlacementOutcome =
+  | ({ ok: true } & PlacementResult)
+  | { ok: false; reason: PlacementFailureReason; message: string };
+
 export function isVisualSource(source: Source): boolean {
   return source.type === 'video' || source.type === 'images' || source.type === 'fbx';
 }

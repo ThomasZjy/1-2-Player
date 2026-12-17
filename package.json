@@ -1,14 +1,14 @@
 {
   "name": "1-2-player",
   "productName": "1-2-Player",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "license": "GPL-3.0-only",
   "private": false,
   "description": "1-2-Player 面向 3D 动画师的本地审片与剪辑播放器",
   "main": "main/main.js",
   "scripts": {
     "start": "cmd /c \"1-2-Player.cmd\"",
-    "test": "node tests/model.test.js && node tests/detectNaming.test.js && node tests/markerCsv.test.js && node tests/exposureCsv.test.js && node tests/outputPath.test.js && node tests/imageMeta.test.js && node tests/sourceUsage.test.js && node tests/sequenceNaming.test.js && node tests/timecode.test.js && node tests/renameRules.test.js && node tests/chromaKey.test.js",
+    "test": "node tests/model.test.js && node tests/detectNaming.test.js && node tests/markerCsv.test.js && node tests/exposureCsv.test.js && node tests/outputPath.test.js && node tests/imageMeta.test.js && node tests/sourceUsage.test.js && node tests/sequenceNaming.test.js && node tests/timecode.test.js && node tests/renameRules.test.js && node tests/chromaKey.test.js && node tests/capabilities.test.js",
     "dev:react": "vite",
     "build:react": "vite build",
     "typecheck": "tsc --noEmit",
