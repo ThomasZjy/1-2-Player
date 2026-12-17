@@ -2,7 +2,7 @@
 
 > **已发布：1.3.0**。源码 tag `v1.3.0`，基线 1.2.5（`v1.2.5-open` / `f11e4ef`）。本版完成 T6–T15：用户 m00998 后 T6 视为验收通过；T6b/T6c 与 T7–T15 开发自测全部通过（T6–T15 合计 12 个 Electron 验证 harness、11 个单测脚本、typecheck 0、vite build 0），随 1.3.0 打包交付，待用户实机复测验收。用户 m00169 确认口径；用户 m01241 指示自主推进并中途自审；用户 m04083 指示「打包发版」。
 
-- 发布产物：`release/1-2-Player-1.3.0-win64.zip`（195.14 MB / 204,623,616 B），SHA256 `d3301d77fd2ce12584e30d4af43be7b3a7e939f7344c56eb288909f1ac2b140e`；源码 tag `v1.3.0` = `76662a16525a85901a93ac9254a8f21e8be131dd`；打包版冒烟 13/13；手册 1.3.0（21 章 / 58 页）；发布说明见 `docs/更新公告/1.3.0-release-notes.md`。
+- 发布产物：`release/1-2-Player-1.3.0-win64.zip`（195.14 MB / 204,623,616 B），SHA256 `d3301d77fd2ce12584e30d4af43be7b3a7e939f7344c56eb288909f1ac2b140e`；GitHub Release：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.3.0（tag `v1.3.0`，资产 digest 与本地一致）；源码 tag `v1.3.0` = `76662a16525a85901a93ac9254a8f21e8be131dd`；打包版冒烟 13/13；手册 1.3.0（21 章 / 58 页）；发布说明见 `docs/更新公告/1.3.0-release-notes.md`。
 - 主题：修复 `dark` 被白名单丢弃（实际回落 Orbit 浅色）。新增 `src-react/lib/theme.ts` 统一 `normalizeTheme`/`applyTheme`；夜间为 `data-theme="orbit"` + `data-tone="dark"`，设置页四主题与顶栏太阳按钮共用同一入口；顶栏太阳在“浅色 Orbit ↔ 夜间 Orbit”即时切换，从浅色/Maya 主题点击直达夜间；保存后重启保持。`index.html` 首帧前按 `p12.appliedTheme` 设 dataset，避免启动闪色。补齐 Orbit 深色的顶栏、导入菜单、检查器、时间线、轨道头、审片 dock、转码器等深蓝玻璃 token；调整 `SettingsDialog` 主题预览走 `applyTheme`。
 - 轨道 M/S：恢复 Orbit 下被隐藏的静音/独奏按钮——视频轨只有 `M`（隐藏该轨画面并静音内嵌音频），音频轨 `S`+`M`；20×20 紧凑按钮、带状态 title/aria-pressed/muted 高亮，复用原 `toggleMute`/`toggleSolo` 可撤销；预览与导出的 muted/solo 语义未改（`activeClips`、`Compositor.trackAudioPercent`、`buildAudioPlan`）。
 - 循环：恢复被 Orbit 隐藏的“导出范围（入点/全部/出点/清除）”；循环开启时播放头从范围外开始会先跳入导出范围，正放/倒放都在范围内回绕，整轨循环在尾部绕回且继续播放，关闭循环仍在尾部停住；🔁 按钮补齐 active 高亮与动态 title；`QueueDialog.play()` 前重置 `playDirection=forward`、`playbackRate=1`。
