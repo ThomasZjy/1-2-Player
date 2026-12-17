@@ -851,7 +851,6 @@ body:has(.p1-shell.immersive)::-webkit-scrollbar { display: none; width: 0; heig
 /* T11 自审修复：最小窗口 1000×640 的紧凑适配（仅 Orbit，≤1120px；1280 宽度不受影响）。 */
 @media (max-width: 1120px) {
   [data-theme="orbit"] .topbar { gap: 6px; padding: 0 6px 0 8px; }
-  [data-theme="orbit"] .topbar .maya-badge,
   [data-theme="orbit"] .topbar .save-status,
   [data-theme="orbit"] .topbar .top-center .project-fps,
   [data-theme="orbit"] .topbar .top-center > .muted { display: none; }

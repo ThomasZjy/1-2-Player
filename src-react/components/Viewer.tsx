@@ -860,7 +860,7 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
             )}
             <PaintOverlay
               project={project}
-              active={!reviewMode && paintActive && !cropEditing && !clipCropEditing}
+              active={paintActive && !cropEditing && !clipCropEditing}
               tool={paintTool}
               color={paintColor}
               width={paintWidth}
@@ -1031,25 +1031,26 @@ export default function Viewer({ compositor, onExport, shortcuts, doubleClickSee
               </div>
             ), document.body)}
           </div>
+          <span className="tool-sep" />
           {!reviewMode && (
-            <>
-              <span className="tool-sep" />
-              <button
-                className={`mini-btn${showStats ? ' active' : ''}`}
-                onClick={onToggleStats}
-                title={tx("显示/隐藏性能信息")}
-              >{tx('性能')}</button>
-              <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
-                {tx('画笔')}
-              </button>
-              <button className={`mini-btn${fbxVisible ? ' active' : ''}`} onClick={onToggleFbx} title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}>
-                FBX
-              </button>
-            </>
+            <button
+              className={`mini-btn${showStats ? ' active' : ''}`}
+              onClick={onToggleStats}
+              title={tx("显示/隐藏性能信息")}
+            >{tx('性能')}</button>
+          )}
+          {/* DEF-001：审片可标注（ADR-0001 不变量 2 / 原则 4）；只保留画笔，性能与 FBX 仍属剪辑工具。 */}
+          <button className={`mini-btn${paintActive ? ' active' : ''}`} onClick={() => setPaintActive((value) => !value)} title={tx("在画面上画线、箭头、矩形、椭圆；Ctrl+Z 撤销")}>
+            {tx('画笔')}
+          </button>
+          {!reviewMode && (
+            <button className={`mini-btn${fbxVisible ? ' active' : ''}`} onClick={onToggleFbx} title={tx('显示/隐藏 FBX 层；360° 按钮仍可环绕查看')}>
+              FBX
+            </button>
           )}
         </div>
 
-        {!reviewMode && !brushDetached && <BrushToolbox
+        {!brushDetached && <BrushToolbox
           active={paintActive}
           tool={paintTool}
           color={paintColor}

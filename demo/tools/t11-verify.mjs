@@ -1,4 +1,4 @@
-// T11 验证：真沉浸（无白边/标题行/底栏，贴边唤出，Esc 退出）；审片导航正常流、不遮画面/HUD、可收起并记忆；编辑浅色 Orbit 去套娃；审片精简编辑控件；快捷键与 T6b 在审片可用。
+// T11 验证：真沉浸（无白边/标题行/底栏，贴边唤出，Esc 退出）；审片导航正常流、不遮画面/HUD、可收起并记忆；编辑浅色 Orbit 去套娃；审片保留画笔（DEF-001，1.3.2 起）、仍隐藏性能/FBX；快捷键与 T6b 在审片可用。
 // 用法：node demo/tools/t11-verify.mjs；交互式 Electron + CDP，输出写入 demo/tools/out/。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -145,8 +145,9 @@ async function run() {
   check('review-dock-hud-no-overlap', !overlap(dockRect, hudRect), { dock: dockRect, hud: hudRect });
   check('review-hud-not-duplicated', p.queueHud === 0, { queueHud: p.queueHud });
   const ctlTexts = p.controls.map((x) => x.text + '|' + (x.aria || '') + '|' + (x.title || ''));
-  check('review-controls-edit-tools-hidden', !ctlTexts.some((t) => /性能|画笔|FBX/.test(t)) && ctlTexts.length >= 4, ctlTexts);
-  check('review-brush-perf-hidden', p.brushTools === 0 && p.perfOverlays === 0, { brush: p.brushTools, perf: p.perfOverlays });
+  // DEF-001（1.3.2）：审片恢复画笔（ADR-0001 不变量 2 / 原则 4）；性能/FBX 仍属剪辑工具，审片不显示；未点画笔前不渲染工具箱。
+  check('review-controls-brush-kept-edit-tools-hidden', ctlTexts.some((t) => /画笔/.test(t)) && !ctlTexts.some((t) => /性能|FBX/.test(t)) && ctlTexts.length >= 4, ctlTexts);
+  check('review-brush-cold-toolbox-and-perf-hidden', p.brushTools === 0 && p.perfOverlays === 0, { brush: p.brushTools, perf: p.perfOverlays });
   check('review-dock-content', /审片/.test(p.dock.text) && /1\/3/.test(p.dock.text) && /开场/.test(p.dock.text) && p.dock.text.includes('上一段') && p.dock.text.includes('下一段') && p.dock.text.includes('队列') && p.dock.text.includes('收起'), p.dock.text);
   check('review-no-horizontal-overflow', p.scrollW <= p.innerW + 1 && dockRect.left >= 0 && dockRect.right <= p.innerW + 1, { scrollW: p.scrollW, innerW: p.innerW, dock: dockRect });
   await shot('t11-review-light-1280');
