@@ -1,0 +1,88 @@
+import type { ImageSource, ScanResult, Source } from '../types';
+
+/** 极薄可用性探针：仅供 hook 在导入入口保留原 `if (!window.api) return` 行为；不缓存、不写状态。 */
+export function hasApi(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.api);
+}
+
+export function pickImageFolder() {
+  return window.api?.p1.pickImageFolder();
+}
+
+export function pickImages() {
+  return window.api?.p1.pickImages();
+}
+
+export function pickVideo() {
+  return window.api?.p1.pickVideo();
+}
+
+export function pickSingleImage() {
+  return window.api?.p1.pickSingleImage();
+}
+
+export function pickAudio() {
+  return window.api?.p1.pickAudio();
+}
+
+export function pickFbx() {
+  return window.api?.p1.pickFbx();
+}
+
+export function pickPsd() {
+  return window.api?.p1.pickPsd();
+}
+
+export function pickExposureCsv() {
+  return window.api?.p1.pickExposureCsv();
+}
+
+export function scanImages(paths: string[]): Promise<ScanResult> | undefined {
+  return window.api?.p1.scanImages(paths);
+}
+
+export function readPsd(filePath: string): Promise<{ name: string; data: Uint8Array }> | undefined {
+  return window.api?.p1.readPsd(filePath);
+}
+
+export function writePsdLayer(dataUrl: string): Promise<string> | undefined {
+  return window.api?.p1.writePsdLayer(dataUrl);
+}
+
+export async function importVideo(filePath: string): Promise<Source | undefined> {
+  const source = await window.api?.p1.importVideo(filePath);
+  return source as Source | undefined;
+}
+
+export async function importSingleImage(filePath: string): Promise<Source | undefined> {
+  const source = await window.api?.p1.importSingleImage(filePath);
+  return source as Source | undefined;
+}
+
+export function getImageSource(sequenceId: string): Promise<ImageSource> | undefined {
+  return window.api?.p1.getImageSource(sequenceId) as Promise<ImageSource> | undefined;
+}
+
+export function getPathForFile(file: File): string | undefined {
+  return window.api?.getPathForFile(file);
+}
+
+export function saveProject(project: unknown) {
+  return window.api?.saveProject(project);
+}
+
+export function openProject() {
+  return window.api?.openProject();
+}
+
+export function loadSession() {
+  return window.api?.p1.loadSession();
+}
+
+export function saveSession(project: unknown) {
+  return window.api?.p1.saveSession(project);
+}
+
+export function clearSession() {
+  return window.api?.p1.clearSession();
+}
