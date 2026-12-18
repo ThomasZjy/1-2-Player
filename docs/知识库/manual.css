@@ -44,7 +44,7 @@ th,td{border:1px solid #d8e4f0;padding:2.2mm 2.6mm;vertical-align:top;text-align
 th{background:#eef6ff;color:#173e61;font-weight:700}
 tbody tr:nth-child(even){background:#f9fcff}
 figure{margin:4mm 0 6mm;break-inside:avoid}
-figure img{width:100%;display:block;border:1px solid #d7e3ef;border-radius:7px;background:#0d1824}
+figure img{width:auto;max-width:100%;height:auto;display:block;margin:0 auto;border:1px solid #d7e3ef;border-radius:7px;background:#0d1824}
 figcaption{font-size:8.8pt;color:var(--muted);margin-top:1.8mm;line-height:1.5}
 .steps{counter-reset:step;list-style:none;padding-left:0}
 .steps li{counter-increment:step;position:relative;padding-left:9mm;margin:2.4mm 0}
