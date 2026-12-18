@@ -18,7 +18,7 @@ import { translatePhrase, useT } from '../lib/i18n';
 import { parse as parseExposureCsv } from '../../shared/exposureCsv.js';
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
 import { EFFECT_PRESETS } from '../lib/effects';
-import { canEditEffects } from '../lib/modePermissions';
+import { canEditEffects, canEditTimeline } from '../lib/modePermissions';
 import EffectsPanel from './EffectsPanel';
 import ChromaKeyPanel from './ChromaKeyPanel';
 const tx = translatePhrase;
@@ -491,6 +491,10 @@ export default function Inspector({
 
   const separateAudio = async (source: { id: string; path?: string; duration?: number; name: string }) => {
     if (!window.api) return;
+    if (!canEditTimeline(useEditorStore.getState().editorMode)) {
+      setDiagnostic({ message: '审片模式不改时间线；请切到「剪辑」后再分离音频' });
+      return;
+    }
     try {
       setSeparating(source.id);
       const related = project.tracks
@@ -529,10 +533,17 @@ export default function Inspector({
           duration: related.duration,
           inFrame: related.type === 'video' || related.type === 'audio' ? related.inFrame : 0,
         });
-        if (audioClipId) linkClips([related.id, audioClipId]);
       } else {
         audioClipId = addClip(audio.id, undefined, start);
       }
+      if (!audioClipId) {
+        // P2a：等待分离期间模式切换使 addClip 被拒时回滚标记与素材，不报成功。
+        updateSource(source.id, { audioDetached: false });
+        removeSource(audio.id);
+        setDiagnostic({ message: '未能把分离出的音频放入音频轨（当前模式不改时间线）；请切到「剪辑」后重试' });
+        return;
+      }
+      if (related) linkClips([related.id, audioClipId]);
       onNotify?.('已分离音频并加入音频轨：' + audio.name, 'ok');
       setTab('audio');
     } catch (err) {

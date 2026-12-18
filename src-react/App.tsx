@@ -129,8 +129,6 @@ export default function App() {
   const toggleKeyframe = useEditorStore((state) => state.toggleKeyframe);
   const setCurrentFrame = useEditorStore((state) => state.setCurrentFrame);
   const setProject = useEditorStore((state) => state.setProject);
-  const addSource = useEditorStore((state) => state.addSource);
-  const addClip = useEditorStore((state) => state.addClip);
   const placeImportedSources = useEditorStore((state) => state.placeImportedSources);
   const updateSource = useEditorStore((state) => state.updateSource);
   const removeClip = useEditorStore((state) => state.removeClip);
@@ -143,6 +141,7 @@ export default function App() {
   const setTimeDisplay = useEditorStore((state) => state.setTimeDisplay);
   const undoable = useEditorStore(canUndo);
   const redoable = useEditorStore(canRedo);
+  const commandError = useEditorStore((state) => state.commandError);
   const compositor = useMemo(() => new Compositor(), []);
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -366,6 +365,7 @@ export default function App() {
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const total = Math.max(1, timelineDuration(project.tracks));
   const toastTimer = useRef<number | null>(null);
+  const handledCommandSeq = useRef(0);
   const workspaceTouched = useRef(false);
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -389,6 +389,13 @@ export default function App() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
+
+  // P2a：统一命令入口的失败原因经既有 toast 呈现；同一 seq 只提示一次（由调用方主动提示过的会先登记）。
+  useEffect(() => {
+    if (!commandError?.message || handledCommandSeq.current === commandError.seq) return;
+    handledCommandSeq.current = commandError.seq;
+    notify(commandError.message, 'error');
+  }, [commandError, notify]);
 
   const reviewPlan = workspace === 'review' ? buildReviewPlan(project, false) : null;
   const reviewAt = reviewPlan ? segmentAtSourceFrame(reviewPlan, project.currentFrame) : null;
@@ -1390,9 +1397,9 @@ export default function App() {
       setBusyText('正在读取视频…');
       const source = (await window.api.p1.importVideo(file)) as Source;
       if (opts?.direct) {
-        addSource(source);
-        addClip(source.id);
-        notify('已导入视频：' + source.name, 'ok');
+        // P2a：旧直通入口统一走命令（首素材跟随画布只在 placeImportedSources 内做）。
+        const placed = placeImportedSources([source], { mode: 'sequence', target: 'auto' });
+        if (placed.ok) notify('已导入视频：' + source.name, 'ok');
       } else {
         setPendingQueue((current) => [...current, { kind: 'video', sources: [source] }]);
       }
@@ -1467,8 +1474,8 @@ export default function App() {
         setPendingQueue((current) => [...current, { kind: 'fbx', sources: [source] }]);
         return;
       }
-      addSource(source);
-      addClip(source.id);
+      const placed = placeImportedSources([source], { mode: 'sequence', target: 'auto' });
+      if (!placed.ok) return;
       if (applyFbxBonesIfNeeded(source)) {
         notify(
           `已导入 FBX：${source.name}（${meta.boneCount} 骨骼 / 无网格）——该文件只有骨骼动画，已切换成「骨骼」显示`,
@@ -1578,9 +1585,8 @@ export default function App() {
       setBusyText('正在读取图片…');
       const source = (await window.api.p1.importSingleImage(file)) as Source;
       if (opts?.direct) {
-        addSource(source);
-        addClip(source.id);
-        notify('已导入单张图片：' + source.name, 'ok');
+        const placed = placeImportedSources([source], { mode: 'sequence', target: 'auto' });
+        if (placed.ok) notify('已导入单张图片：' + source.name, 'ok');
       } else {
         setPendingQueue((current) => [...current, { kind: 'single', sources: [source] }]);
       }
@@ -1690,9 +1696,13 @@ export default function App() {
       workspaceTouched.current = true;
       restoreEditLayout('timeline');
     }
+    const seqBefore = useEditorStore.getState().commandError?.seq ?? 0;
     const result = placeImportedSources(pending.sources, options);
     if (!result.ok) {
       // T16：失败必须保留待摆队列与素材；只有成功或用户主动取消才出队。
+      // P2a：命令失败已写 commandError；这里用更具体的“待摆队列”文案，先登记 seq 避免被通用提示覆盖。
+      const seqNow = useEditorStore.getState().commandError?.seq ?? 0;
+      if (seqNow !== seqBefore) handledCommandSeq.current = seqNow;
       if (result.reason === 'need-timeline-edit') {
         notify('当前不能落轨；请切到「剪辑」后再摆放（素材仍在待摆队列）', 'error');
       } else {

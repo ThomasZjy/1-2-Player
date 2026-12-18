@@ -40,17 +40,22 @@ import {
   timelineDuration,
 } from '../lib/timeline';
 import { buildEffectPatch, mirrorFlags, mirrorKey, resetEffectPatch, setMirror, type MirrorAxis } from '../lib/effects';
-import { canEditEffects, canEditStructure, canEditTimeline, canStageMedia } from '../lib/modePermissions';
+import { canEditTimeline, canStageMedia } from '../lib/modePermissions';
+import { can as canCapability } from '../../shared/capabilities.js';
 import { isVisualSource, sortSourcesForSequence } from '../lib/importPlacement';
 import type { PlacementOptions, PlacementOutcome } from '../lib/importPlacement';
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
 import { normalizeTimeDisplay } from '../../shared/timecode.js';
 import { normalizeChromaKey } from '../../shared/chromaKey.js';
+import { COMMAND_LIST, COMMANDS, authorizeCommand } from '../lib/commands';
+import type { Capability, CommandErrorState, CommandResult, ProjectCommand } from '../lib/commands';
 
 interface HistoryEntry {
   project: Project;
   label: string;
   selectedClipId: string | null;
+  /** P2a：写入该条历史的命令所需能力（仅内存）；撤销/重做按条目能力动态授权，缺失的旧条目拒绝。 */
+  capability?: Capability;
 }
 
 interface HistoryState {
@@ -231,6 +236,10 @@ interface EditorState {
   undo: () => void;
   redo: () => void;
   totalDuration: () => number;
+  /** P2a：统一命令入口；每个写 Project 的命令都在 shared/commands.js 声明能力并经此处校验。 */
+  executeCommand: <T = unknown>(command: ProjectCommand) => CommandResult<T>;
+  /** P2a：最近一次命令失败（含中文原因与递增 seq）；仅内存 UI 状态，不持久化。 */
+  commandError: CommandErrorState | null;
 }
 
 const HISTORY_LIMIT = 80;
@@ -806,35 +815,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     return { ...project, currentFrame: Math.max(0, Math.min(max - 1, project.currentFrame || 0)) };
   };
 
-  const STRUCTURE_ACTIONS = [
-    '添加片段',
-    '删除片段',
-    '添加轨道',
-    '删除轨道',
-    '移动片段',
-    '移动多个片段',
-    '裁剪片段',
-    '分割片段',
-    '合并为嵌套序列',
-    '编辑嵌套序列',
-    '导入 PSD 分层',
-    '批量设置持续帧',
-    '批量持续帧',
-    '链接片段',
-    '解除链接',
-    '多画面构图',
-  ];
-  const EFFECT_ACTIONS = [
-    '修改不透明度',
-    '修改画面变换',
-    '打关键帧',
-    '切换关键帧',
-    '应用效果预设',
-    '重置片段效果',
-    '片段对齐',
-    '镜像画面',
-    '超级键',
-  ];
+  // P2a：当前正在执行命令的能力（仅内存、按调用栈）；mutate/直接 push 历史都记录它。
+  // 栈为空只可能是 store 创建期的 raw 调用兜底；正常写操作都经 executeCommand 压栈。
+  const commandStack: Capability[] = [];
+  let commandErrorSeq = 0;
+  const currentCapability = (): Capability => commandStack[commandStack.length - 1] ?? 'timeline.edit';
   const activeTracksFor = (state: EditorState) => {
     if (state.scopeSequenceId) {
       const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
@@ -844,10 +829,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   };
   const mutate = (label: string, updater: (project: Project) => Project, coalesceKey?: string) => {
     const state = get();
-    if (STRUCTURE_ACTIONS.some((item) => label.includes(item)) && !canEditStructure(state.editorMode)) return;
-    // Orbit 剪辑模式同时拥有结构与效果参数写权限；审片只读。此前只认 effects 会把剪辑下的效果全部拦掉。
-    if (EFFECT_ACTIONS.some((item) => label.includes(item)) && !canEditEffects(state.editorMode)) return;
-    if (label === '片段淡入淡出' && !canEditEffects(state.editorMode)) return;
+    // P2a：权限只由 executeCommand 按命令目录统一判定；这里不再按中文 label 拦截。
     if (state.scopeSequenceId) {
       const sequence = (state.project.sequences || []).find((item) => item.id === state.scopeSequenceId);
       if (!sequence) {
@@ -872,12 +854,18 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         currentFrame: Math.max(0, state.scopeSequenceStart + (state.scopeFrame - state.scopeInFrame)),
       };
       const now = Date.now();
-      const same = !!coalesceKey && state.history.lastKey === coalesceKey && now - state.history.lastTime < COALESCE_MS;
+      const capability = currentCapability();
+      const same =
+        !!coalesceKey &&
+        state.history.lastKey === coalesceKey &&
+        now - state.history.lastTime < COALESCE_MS &&
+        state.history.past[state.history.past.length - 1]?.capability === capability;
       const past = same
         ? state.history.past
-        : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(
-            -HISTORY_LIMIT,
-          );
+        : [
+            ...state.history.past,
+            { project: state.project, label, selectedClipId: state.selectedClipId, capability },
+          ].slice(-HISTORY_LIMIT);
       set({ project, history: { past, future: [], lastKey: coalesceKey || null, lastTime: now } });
       return;
     }
@@ -885,12 +873,18 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     if (nextRaw === state.project) return;
     const next = clampFrameFor(nextRaw);
     const now = Date.now();
-    const same = !!coalesceKey && state.history.lastKey === coalesceKey && now - state.history.lastTime < COALESCE_MS;
+    const capability = currentCapability();
+    const same =
+      !!coalesceKey &&
+      state.history.lastKey === coalesceKey &&
+      now - state.history.lastTime < COALESCE_MS &&
+      state.history.past[state.history.past.length - 1]?.capability === capability;
     const past = same
       ? state.history.past
-      : [...state.history.past, { project: state.project, label, selectedClipId: state.selectedClipId }].slice(
-          -HISTORY_LIMIT,
-        );
+      : [
+          ...state.history.past,
+          { project: state.project, label, selectedClipId: state.selectedClipId, capability },
+        ].slice(-HISTORY_LIMIT);
     set({
       project: next,
       history: { past, future: [], lastKey: coalesceKey || null, lastTime: now },
@@ -908,7 +902,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     return project;
   };
 
-  return {
+  const rawActions: Omit<EditorState, 'executeCommand' | 'commandError'> = {
     project: defaultProject(),
     scopeClipId: null,
     scopeSequenceId: null,
@@ -1155,7 +1149,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         history: {
           past: [
             ...state.history.past,
-            { project: state.project, label: '粘贴片段', selectedClipId: state.selectedClipId },
+            {
+              project: state.project,
+              label: '粘贴片段',
+              selectedClipId: state.selectedClipId,
+              capability: currentCapability(),
+            },
           ].slice(-HISTORY_LIMIT),
           future: [],
           lastKey: null,
@@ -1645,7 +1644,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         history: {
           past: [
             ...state.history.past,
-            { project: state.project, label: '编辑待播序列', selectedClipId: state.selectedClipId },
+            {
+              project: state.project,
+              label: '编辑待播序列',
+              selectedClipId: state.selectedClipId,
+              capability: currentCapability(),
+            },
           ].slice(-HISTORY_LIMIT),
           future: [],
           lastKey: null,
@@ -1705,26 +1709,13 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
     addSource: (source) =>
       set((state) => {
-        const first = state.project.sources.length === 0;
-        const fpsValue = source.type === 'images' ? source.fpsValue : source.fps;
-        // 空工程首次导入时，画布跟随素材尺寸（奇数向下取偶，避免编码器拒绝）。
-        const followSize = first && (source.width || 0) > 0 && (source.height || 0) > 0;
-        const width = followSize ? Math.max(2, Math.floor(source.width / 2) * 2) : state.project.width;
-        const height = followSize ? Math.max(2, Math.floor(source.height / 2) * 2) : state.project.height;
-        return {
-          project: {
-            ...state.project,
-            name: first && state.project.name === '未命名序列' ? source.name : state.project.name,
-            fps: first ? (source.type === 'images' ? source.fps : String(source.fps)) : state.project.fps,
-            fpsValue: first && fpsValue > 0 ? fpsValue : state.project.fpsValue,
-            width,
-            height,
-            sources: [...state.project.sources, source],
-          },
-        };
+        // P2a：addSource 只登记素材，画布保持中立（不改工程名/帧率/尺寸）。
+        // 空画布首次入轨时跟随首个素材尺寸/帧率/名称的逻辑只在 placeImportedSources（非 library）里做。
+        return { project: { ...state.project, sources: [...state.project.sources, source] } };
       }),
     placeImportedSources: (sources, options) => {
       const state = get();
+      options = options || ({} as PlacementOptions);
       if (!sources.length) return { ok: false, reason: 'empty', message: '没有可摆放的素材' };
       const target = options.target || 'auto';
       // T16/ADR-0002：审片可 media.stage（仅入库/暂存，不改时间线）；落轨必须 timeline.edit（仅剪辑）。
@@ -1765,9 +1756,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         set({
           project: nextProject,
           history: {
-            past: [...state.history.past, { project: prev, label, selectedClipId: state.selectedClipId }].slice(
-              -HISTORY_LIMIT,
-            ),
+            past: [
+              ...state.history.past,
+              { project: prev, label, selectedClipId: state.selectedClipId, capability: currentCapability() },
+            ].slice(-HISTORY_LIMIT),
             future: [],
             lastKey: null,
             lastTime: Date.now(),
@@ -2010,7 +2002,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         history: {
           past: [
             ...state.history.past,
-            { project: state.project, label: '添加片段', selectedClipId: state.selectedClipId },
+            {
+              project: state.project,
+              label: '添加片段',
+              selectedClipId: state.selectedClipId,
+              capability: currentCapability(),
+            },
           ].slice(-HISTORY_LIMIT),
           future: [],
           lastKey: null,
@@ -3093,14 +3090,19 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     undo: () => {
       const state = get();
       const entry = state.history.past[state.history.past.length - 1];
-      if (!entry) return;
+      if (!entry || !entry.capability) return;
       const rest = state.history.past.slice(0, -1);
       const project = restore(entry.project, entry.selectedClipId);
       set({
         history: {
           past: rest,
           future: [
-            { project: state.project, label: entry.label, selectedClipId: state.selectedClipId },
+            {
+              project: state.project,
+              label: entry.label,
+              selectedClipId: state.selectedClipId,
+              capability: entry.capability,
+            },
             ...state.history.future,
           ].slice(0, HISTORY_LIMIT),
           lastKey: null,
@@ -3112,14 +3114,19 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     redo: () => {
       const state = get();
       const entry = state.history.future[0];
-      if (!entry) return;
+      if (!entry || !entry.capability) return;
       const rest = state.history.future.slice(1);
       const project = restore(entry.project, entry.selectedClipId);
       set({
         history: {
           past: [
             ...state.history.past,
-            { project: state.project, label: entry.label, selectedClipId: state.selectedClipId },
+            {
+              project: state.project,
+              label: entry.label,
+              selectedClipId: state.selectedClipId,
+              capability: entry.capability,
+            },
           ].slice(-HISTORY_LIMIT),
           future: rest,
           lastKey: null,
@@ -3130,6 +3137,168 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
     totalDuration: () => timelineDuration(get().project.tracks),
   };
+
+  // ————————————————— P2a：统一命令入口 executeCommand/Result 与旧 action facade —————————————————
+  const fail = <T>(
+    reason: 'forbidden' | 'invalid' | 'failed',
+    message: string,
+    capability?: Capability,
+  ): CommandResult<T> => {
+    set({ commandError: { seq: ++commandErrorSeq, message } });
+    return capability ? { ok: false, reason, capability, message } : { ok: false, reason, message };
+  };
+
+  const executeCommand = <T = unknown>(command: ProjectCommand): CommandResult<T> => {
+    const state = get();
+    const type = command && typeof command === 'object' ? command.type : undefined;
+    if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(COMMANDS, type)) {
+      return fail<T>('invalid', `未知命令：${String(type)}；请刷新界面后重试。`);
+    }
+    const def = COMMANDS[type];
+    // 历史命令：先看栈顶条目；空栈是幂等 no-op；非空但缺 capability 的条目由授权拒绝（不 fallback）。
+    const isUndo = type === 'history.undo';
+    const historyEntry =
+      def.dynamic === 'history'
+        ? isUndo
+          ? state.history.past[state.history.past.length - 1]
+          : state.history.future[0]
+        : undefined;
+    if (def.dynamic === 'history' && !historyEntry) return { ok: true, value: undefined as T };
+    const auth = authorizeCommand(
+      state.editorMode,
+      type,
+      command,
+      def.dynamic === 'history' ? { historyCapability: historyEntry?.capability } : undefined,
+      canCapability,
+    );
+    if (!auth.ok) return fail<T>(auth.reason, auth.message, auth.capability ?? undefined);
+    const invalid = (detail: string) => fail<T>('invalid', `无法执行「${def.label}」：${detail}`);
+    // 轻量入参校验：授权之后才检查，保证审片下空/坏参数也先得到 forbidden。
+    if (type === 'media.addSource') {
+      const source = command.source as { id?: unknown } | null | undefined;
+      if (!source || typeof source !== 'object' || typeof source.id !== 'string' || !source.id) {
+        return invalid('缺少素材对象或素材 id。');
+      }
+    }
+    if (type === 'media.updateSource') {
+      if (typeof command.sourceId !== 'string' || !command.sourceId) return invalid('缺少要修改的素材 id。');
+      if (!command.patch || typeof command.patch !== 'object' || Array.isArray(command.patch)) {
+        return invalid('缺少要修改的素材内容。');
+      }
+      if (!state.project.sources.some((source) => source.id === command.sourceId)) {
+        return invalid('目标素材不存在；请刷新素材库后重试。');
+      }
+    }
+    if (type === 'media.placeImportedSources' || type === 'timeline.placeImportedSources') {
+      if (!Array.isArray(command.sources)) return invalid('缺少素材列表。');
+      if (command.options != null && (typeof command.options !== 'object' || Array.isArray(command.options))) {
+        return invalid('摆放选项格式不正确。');
+      }
+    }
+    if (type === 'timeline.importPsdLayers') {
+      if (!Array.isArray(command.layers)) return invalid('缺少 PSD 图层列表。');
+      if (command.layers.length === 0) return invalid('PSD 中没有可导入的图层。');
+    }
+    const raw = rawActions as unknown as Record<string, (...args: unknown[]) => unknown>;
+    commandStack.push(auth.capability);
+    let thrown: unknown = null;
+    let value: unknown;
+    try {
+      value = raw[def.action](...def.args.map((key) => command[key]));
+    } catch (error) {
+      thrown = error;
+    }
+    commandStack.pop();
+    if (thrown) {
+      const detail = thrown instanceof Error ? thrown.message : String(thrown);
+      return fail<T>('failed', `执行「${def.label}」失败：${detail}。请检查输入后重试。`, auth.capability);
+    }
+    const unchanged = get().project === state.project;
+    // 旧 action 以 falsy 表示业务失败：映射为 invalid 并统一提示；facade 再按旧约定返回兜底值。
+    if (type === 'timeline.addClip' && typeof value !== 'string') {
+      return invalid('片段未能添加：素材不存在、无法创建片段，或缺少时间线编辑能力。');
+    }
+    if (type === 'timeline.nestClips' && typeof value !== 'string') {
+      return invalid('未找到可合并的普通视频/图片/FBX 片段（序列片段不能再次嵌套）。');
+    }
+    if (type === 'timeline.createMontageCollection' && typeof value !== 'string') {
+      return invalid('请选择 2–4 个可用的视频/图片/FBX 普通片段后再生成多画面集合。');
+    }
+    if (type === 'timeline.dissolveNestedSequence' && value !== true) {
+      return invalid('目标不是嵌套序列，或其内部序列已不存在。');
+    }
+    if (type === 'media.removeSource' && value !== true) {
+      return invalid('素材仍被时间线引用，无法移除；请先删除相关片段后再试。');
+    }
+    if (type === 'timeline.removeTrack' && value !== true) {
+      return invalid('轨道不存在，或这是最后一条视频轨；至少保留一条视频轨。');
+    }
+    if (type === 'timeline.pasteClip' && unchanged) {
+      return invalid('剪贴板为空，或所选目标轨道不可用。');
+    }
+    if (type === 'timeline.removeClip' && unchanged) return invalid('未找到要删除的片段；它可能已被删除。');
+    if (
+      (type === 'annotation.add' || type === 'annotation.addMarker' || type === 'timeline.importPsdLayers') &&
+      unchanged
+    ) {
+      return invalid('当前没有可写入的时间线上下文；请退出嵌套序列或刷新工程后重试。');
+    }
+    return { ok: true, value: value as T };
+  };
+
+  const legacyFailure = (action: string, result: Extract<CommandResult, { ok: false }>): unknown => {
+    void result;
+    switch (action) {
+      case 'addClip':
+      case 'nestClips':
+      case 'createMontageCollection':
+        return null;
+      case 'dissolveNestedSequence':
+      case 'removeSource':
+      case 'removeTrack':
+        return false;
+      case 'cleanupUnusedSources':
+        return 0;
+      case 'addAnnotation':
+      case 'addMarker':
+        return '';
+      default:
+        return undefined;
+    }
+  };
+
+  const facades: Record<string, (...args: unknown[]) => unknown> = {};
+  for (const def of COMMAND_LIST) {
+    if (def.action === 'placeImportedSources') continue;
+    facades[def.action] = (...args: unknown[]) => {
+      const command: ProjectCommand = { type: def.type };
+      def.args.forEach((key, index) => {
+        command[key] = args[index];
+      });
+      const result = executeCommand(command);
+      return result.ok ? result.value : legacyFailure(def.action, result);
+    };
+  }
+  // 落位双命令：target==='library' 走 media.stage，其余走 timeline.edit；失败保持旧 PlacementOutcome 语义。
+  facades.placeImportedSources = (sources: unknown, options?: unknown) => {
+    const target = options && typeof options === 'object' ? (options as { target?: unknown }).target : undefined;
+    const type = target === 'library' ? 'media.placeImportedSources' : 'timeline.placeImportedSources';
+    const result = executeCommand<PlacementOutcome>({ type, sources, options });
+    if (result.ok) return result.value;
+    if (result.reason === 'invalid') return { ok: false, reason: 'empty', message: result.message };
+    return {
+      ok: false,
+      reason: type === 'media.placeImportedSources' ? 'forbidden-media-stage' : 'need-timeline-edit',
+      message: result.message,
+    };
+  };
+
+  return {
+    ...rawActions,
+    ...facades,
+    executeCommand,
+    commandError: null,
+  } as unknown as EditorState;
 });
 
 export function selectedClip(state: EditorState): Clip | null {

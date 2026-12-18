@@ -129,10 +129,17 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
           duration: related.duration,
           inFrame: related.type === 'video' || related.type === 'audio' ? related.inFrame : 0,
         });
-        if (audioClipId) linkClips([related.id, audioClipId]);
       } else {
         audioClipId = addClip(audio.id, undefined, start);
       }
+      if (!audioClipId) {
+        // P2a：等待分离期间模式切换使 addClip 被拒时回滚标记与素材，不报成功。
+        updateSource(source.id, { audioDetached: false });
+        removeSource(audio.id);
+        onNotify?.('未能把分离出的音频放入音频轨（当前模式不改时间线）；请切到「剪辑」后重试', 'error');
+        return;
+      }
+      if (related) linkClips([related.id, audioClipId]);
       onNotify?.('已分离音频并加入音频轨：' + audio.name, 'ok');
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
