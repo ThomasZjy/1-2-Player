@@ -163,6 +163,14 @@
       "suites": [
         "full"
       ]
+    },
+    {
+      "name": "t24-verify",
+      "file": "demo/tools/t24-verify.mjs",
+      "defaultPort": 9497,
+      "suites": [
+        "full"
+      ]
     }
   ]
 }
