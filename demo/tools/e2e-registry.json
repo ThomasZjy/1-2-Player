@@ -155,6 +155,14 @@
       "suites": [
         "full"
       ]
+    },
+    {
+      "name": "t23-verify",
+      "file": "demo/tools/t23-verify.mjs",
+      "defaultPort": 9496,
+      "suites": [
+        "full"
+      ]
     }
   ]
 }
