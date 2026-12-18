@@ -140,17 +140,17 @@ async function runT21() {
   steps.emptyUndo = { cleaned, emptyUndo };
   check('t21-empty-history-undo-is-idempotent-noop-without-commandError', cleaned.removed === true && emptyUndo.rOk === true && emptyUndo.isUndefined && emptyUndo.projectSame && emptyUndo.seqSame && emptyUndo.pastLen === 0 && emptyUndo.futureLen === 0, { cleaned, emptyUndo });
 
-  // ④ 全量拒绝矩阵：审片 51 条、effects 28 条；拒绝时 project/history/selection/clipboard 不变，commandError.seq 逐次 +1。
+  // ④ 全量拒绝矩阵：审片 51 条；拒绝时 project/history/selection/clipboard 不变，commandError.seq 逐次 +1。
+  // P3b/T23 起旧 effects 角色已删除（归并为 edit），不再有独立的 effects 权限档；见下方 legacy-effects 检查。
   const reviewForbidden = COMMAND_LIST.filter((d) => !d.dynamic && !can('review', d.capability)).map((d) => ({ type: d.type, label: d.label, capability: d.capability }));
-  const effectsForbidden = COMMAND_LIST.filter((d) => !d.dynamic && !can('effects', d.capability)).map((d) => ({ type: d.type, label: d.label, capability: d.capability }));
   const runMatrix = (list) => ev(`(() => { const list = ${JSON.stringify(list)}; const s = window.__p1Test.store; const st0 = s.getState(); const snap = ${SNAP}; const base = snap(st0); let seq = st0.commandError ? st0.commandError.seq : 0; const seqBefore = seq; const bad = []; for (const item of list) { const r = s.getState().executeCommand({ type: item.type }); const a = s.getState(); const same = snap(a) === base; const ce = a.commandError; const ok = r.ok === false && r.reason === 'forbidden' && r.capability === item.capability && typeof r.message === 'string' && r.message.includes('当前模式不允许') && r.message.includes(item.label) && r.message.includes(item.capability) && same && !!ce && ce.seq === seq + 1 && ce.message === r.message; if (ce) seq = ce.seq; if (!ok) bad.push({ type: item.type, r, same, ce }); } return { total: list.length, badCount: bad.length, bad: bad.slice(0, 8), seqBefore, seqAfter: seq, intact: snap(s.getState()) === base }; })()`);
   const matrixReview = await runMatrix(reviewForbidden);
   steps.matrixReview = matrixReview;
   check('t21-review-forbidden-matrix-all-51-leave-state-untouched', matrixReview.total === 51 && matrixReview.badCount === 0 && matrixReview.seqAfter - matrixReview.seqBefore === 51 && matrixReview.intact, matrixReview);
-  const toEffects = await setMode(c, 'effects');
-  const matrixEffects = await runMatrix(effectsForbidden);
-  steps.matrixEffects = { toEffects, ...matrixEffects };
-  check('t21-effects-forbidden-matrix-all-28-timeline-leave-state-untouched', toEffects === 'effects' && matrixEffects.total === 28 && matrixEffects.badCount === 0 && matrixEffects.seqAfter - matrixEffects.seqBefore === 28 && matrixEffects.intact, matrixEffects);
+  const toEdit = await setMode(c, 'edit');
+  const legacyEffectsUi = await c.ev("(() => { const st = window.__p1Test.store.getState(); return { mode: st.editorMode, buttons: [...document.querySelectorAll('.workspace-switch button')].map((b) => b.textContent.trim()) }; })()");
+  steps.legacyEffectsRole = { toEdit, legacyEffectsUi };
+  check('t21-p3b-legacy-effects-role-removed-only-review-edit', toEdit === 'edit' && legacyEffectsUi.mode === 'edit' && legacyEffectsUi.buttons.length === 2 && legacyEffectsUi.buttons.includes('审片') && legacyEffectsUi.buttons.includes('剪辑'), { toEdit, legacyEffectsUi });
   const effectsFlow = await ev(`(() => { const s = window.__p1Test.store; const r = s.getState().executeCommand({ type: 'effect.setClipOpacity', clipId: 'clip-b', opacity: 0.7 }); const a = s.getState(); const cb = a.project.tracks.flatMap((t) => t.clips).find((x) => x.id === 'clip-b'); const top = a.history.past[a.history.past.length - 1]; const u = s.getState().executeCommand({ type: 'history.undo' }); const b = s.getState(); const cb2 = b.project.tracks.flatMap((t) => t.clips).find((x) => x.id === 'clip-b'); return { ok: r.ok, opacity: cb && cb.opacity, topCap: top && top.capability, undoOk: u.ok, opacityAfterUndo: cb2 && cb2.opacity }; })()`);
   steps.effectsFlow = effectsFlow;
   check('t21-effects-allowed-effect-command-and-undo-with-entry-capability', effectsFlow.ok === true && effectsFlow.opacity === 0.7 && effectsFlow.topCap === 'effect.edit' && effectsFlow.undoOk === true && effectsFlow.opacityAfterUndo === 1, effectsFlow);
