@@ -1,0 +1,42 @@
+{
+  "budgetVersion": 1,
+  "approval": "proposed-pending-user-confirmation",
+  "maxRegressionRatio": 0.1,
+  "gateMetrics": [
+    {
+      "key": "startupShellMs",
+      "stat": "p50"
+    },
+    {
+      "key": "startupRafMs",
+      "stat": "p50"
+    },
+    {
+      "key": "preview1080p4TrackPresentedMs",
+      "stat": "p95"
+    },
+    {
+      "key": "chroma4kPresentedMs",
+      "stat": "p95"
+    }
+  ],
+  "absoluteBudgets": {
+    "startupShellMs": 10000,
+    "startupRafMs": 10000,
+    "preview1080p4TrackPresentedMs": 10000,
+    "chroma4kPresentedMs": 10000
+  },
+  "informationalMetrics": [
+    "preview1080p4TrackSubmitMs",
+    "chroma4kSubmitMs",
+    "normalizeProjectMs",
+    "memory.mainWorkingSetMB",
+    "memory.totalProcessWorkingSetMB",
+    "memory.rendererJsHeapMB"
+  ],
+  "notes": [
+    "预算阈值由实测参考基线 × 余量推导；proposed 状态表示待用户/发布负责人在 U 验收时确认，确认前不称“已批准预算”。",
+    "门禁仅用于发布前阻断：相对回退 > maxRegressionRatio 或超过 absoluteBudgets 即 exit 2；环境/脚本/fixture/基线谱系不匹配则不可比并阻断，不比较数值。",
+    "内存、submit 耗时、normalizeProjectMs 仅报告，不进 gate。"
+  ]
+}
