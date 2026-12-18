@@ -1,5 +1,7 @@
 import type { Clip, ImageClip, ImageSource, Project, Source, Track, VideoClip } from '../types';
 
+export { activeClips, cropSize } from '../../shared/renderPlan.js';
+
 export const VIDEO_TRACK_COUNT = 1;
 export const AUDIO_TRACK_COUNT = 0;
 export const TRACK_HEIGHT = 56;
@@ -64,19 +66,6 @@ export function timelineDuration(tracks: Track[]): number {
   return max;
 }
 
-export function activeClips(tracks: Track[], frame: number): { track: Track; clip: Clip }[] {
-  const result: { track: Track; clip: Clip }[] = [];
-  for (let i = tracks.length - 1; i >= 0; i--) {
-    const track = tracks[i];
-    if (track.type !== 'video' || track.muted) continue;
-    for (const clip of track.clips) {
-      if (clip.disabled) continue;
-      if (frame >= clip.start && frame < clipEnd(clip)) result.push({ track, clip });
-    }
-  }
-  return result;
-}
-
 export function imageFrameAt(source: ImageSource, clip: ImageClip, timelineFrame: number): ClipFrame | null {
   const local = timelineFrame - clip.start;
   if (local < 0 || local >= clip.duration) return null;
@@ -120,30 +109,6 @@ export function defaultProject(name = '未命名序列'): Project {
     playQueue: [],
     queueEnabled: false,
   };
-}
-
-export function cropSize(project: Project): { x: number; y: number; width: number; height: number } {
-  const c = project.crop;
-  let left = Math.max(0, Math.min(0.95, c.left));
-  let right = Math.max(0, Math.min(0.95, c.right));
-  let top = Math.max(0, Math.min(0.95, c.top));
-  let bottom = Math.max(0, Math.min(0.95, c.bottom));
-  if (left + right > 0.98) {
-    const scale = 0.98 / (left + right);
-    left *= scale;
-    right *= scale;
-  }
-  if (top + bottom > 0.98) {
-    const scale = 0.98 / (top + bottom);
-    top *= scale;
-    bottom *= scale;
-  }
-  const x = Math.round(project.width * left);
-  const y = Math.round(project.height * top);
-  const even = (value: number) => Math.max(2, Math.round(value / 2) * 2);
-  const width = even(project.width * (1 - left - right));
-  const height = even(project.height * (1 - top - bottom));
-  return { x, y, width, height };
 }
 
 export function makeId(prefix: string): string {

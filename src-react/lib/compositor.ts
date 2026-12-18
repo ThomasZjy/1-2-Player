@@ -4,15 +4,13 @@ import type {
   FbxClip,
   FbxSource,
   ImageSource,
-  Montage,
-  MontagePreset,
   Project,
   Source,
   Track,
   VideoSource,
 } from '../types';
 import { applyChromaKey, normalizeChromaKey } from '../../shared/chromaKey.js';
-import { pointInPolygon, splitRect } from './montage';
+import { buildRenderPlan, montageBoxes, type RenderPlan } from '../../shared/renderPlan.js';
 import { encode as encodePng } from 'fast-png';
 import { ImageCache } from './imageCache';
 import { activeClips, cropSize, imageFrameAt } from './timeline';
@@ -24,78 +22,13 @@ import {
   type CompareMode,
 } from './viewerCompare';
 
+export { montageBoxes };
+
 interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
-}
-
-/** 多画面拼接的格子布局；顺序与 Inspector 中格子编号一致。 */
-export function montageBoxes(
-  preset: MontagePreset,
-  width: number,
-  height: number,
-  boxes?: ({ x: number; y: number; w: number; h: number } | null)[],
-): Box[] {
-  if (preset === 'radial') return [];
-  if (boxes && boxes.length > 0) {
-    return boxes.map((box) =>
-      box
-        ? {
-            x: Math.round(box.x * width),
-            y: Math.round(box.y * height),
-            w: Math.round(box.w * width),
-            h: Math.round(box.h * height),
-          }
-        : { x: 0, y: 0, w: 0, h: 0 },
-    );
-  }
-  const gap = 10;
-  const halfW = Math.round((width - gap) / 2);
-  const halfH = Math.round((height - gap) / 2);
-  if (preset === '2x2') {
-    return [
-      { x: 0, y: 0, w: halfW, h: halfH },
-      { x: halfW + gap, y: 0, w: width - halfW - gap, h: halfH },
-      { x: 0, y: halfH + gap, w: halfW, h: height - halfH - gap },
-      { x: halfW + gap, y: halfH + gap, w: width - halfW - gap, h: height - halfH - gap },
-    ];
-  }
-  const bigW = Math.round(width * 0.66);
-  if (preset === '1+2') {
-    const rightW = width - bigW - gap;
-    const topH = Math.round((height - gap) / 2);
-    return [
-      { x: 0, y: 0, w: bigW, h: height },
-      { x: bigW + gap, y: 0, w: rightW, h: topH },
-      { x: bigW + gap, y: topH + gap, w: rightW, h: height - topH - gap },
-    ];
-  }
-  if (preset === '1+3') {
-    const rightW = width - bigW - gap;
-    const rowH = Math.round((height - gap * 2) / 3);
-    return [
-      { x: 0, y: 0, w: bigW, h: height },
-      { x: bigW + gap, y: 0, w: rightW, h: rowH },
-      { x: bigW + gap, y: rowH + gap, w: rightW, h: rowH },
-      { x: bigW + gap, y: (rowH + gap) * 2, w: rightW, h: height - (rowH + gap) * 2 },
-    ];
-  }
-  const centerW = Math.round(width * 0.54);
-  const centerH = Math.round(height * 0.56);
-  const cx = Math.round((width - centerW) / 2);
-  const cy = Math.round((height - centerH) / 2);
-  const smallW = Math.round(width * 0.22);
-  const smallH = Math.round(height * 0.24);
-  const margin = 18;
-  return [
-    { x: cx, y: cy, w: centerW, h: centerH },
-    { x: margin, y: margin, w: smallW, h: smallH },
-    { x: width - smallW - margin, y: margin, w: smallW, h: smallH },
-    { x: margin, y: height - smallH - margin, w: smallW, h: smallH },
-    { x: width - smallW - margin, y: height - smallH - margin, w: smallW, h: smallH },
-  ];
 }
 
 interface VideoEntry {
@@ -368,19 +301,6 @@ export class Compositor {
 
   private source(project: Project, clip: Clip): Source | undefined {
     return project.sources.find((source) => source.id === clip.sourceId);
-  }
-
-  /** 轨道音量 × Solo/Mute × 片段淡入淡出；0–200。 */
-  private trackAudioPercent(project: Project, track: Track, clip: Clip, frame: number): number {
-    if (clip.disabled || track.muted) return 0;
-    const anySolo = project.tracks.some((item) => item.solo);
-    if (anySolo && !track.solo) return 0;
-    const local = frame - clip.start;
-    let factor = 1;
-    if (clip.fadeIn && clip.fadeIn > 0) factor = Math.min(factor, Math.max(0, (local + 1) / clip.fadeIn));
-    if (clip.fadeOut && clip.fadeOut > 0)
-      factor = Math.min(factor, Math.max(0, (clip.duration - local) / clip.fadeOut));
-    return Math.max(0, Math.min(200, (track.volume ?? 100) * Math.max(0, Math.min(1, factor))));
   }
 
   private clipById(project: Project, clipId: string): { clip: Clip; track: Project['tracks'][number] } | null {
@@ -928,18 +848,6 @@ export class Compositor {
     }
   }
 
-  private previousClip(track: { clips: Clip[] }, clip: Clip): Clip | null {
-    let best: Clip | null = null;
-    for (const candidate of track.clips) {
-      if (candidate.id === clip.id || candidate.disabled) continue;
-      const end = candidate.start + candidate.duration;
-      if (candidate.start >= clip.start) continue;
-      if (end > clip.start) continue;
-      if (!best || end > best.start + best.duration) best = candidate;
-    }
-    return best;
-  }
-
   private async drawTransition(
     ctx: CanvasRenderingContext2D,
     clip: Clip,
@@ -1081,6 +989,7 @@ export class Compositor {
     frame: number,
     forExport: boolean,
     playing: boolean,
+    subplan: RenderPlan,
     box?: Box,
   ): Promise<void> {
     const sequence = (project.sequences || []).find((item) => item.id === clip.sequenceId);
@@ -1110,40 +1019,12 @@ export class Compositor {
     const previousSuppressAudio = this.suppressVideoAudio;
     if (!forExport) this.suppressVideoAudio = true;
     try {
-      if (sequence.montage) {
-        await this.drawMontageNew(
-          surface,
-          { ...project, tracks: sequence.tracks, montage: sequence.montage },
-          sequence.montage,
-          localFrame,
-          forExport,
-          playing,
-        );
-      } else {
-        const items = activeClips(sequence.tracks, localFrame);
-        for (const item of items) {
-          if (item.clip.type === 'sequence') {
-            await this.drawSequence(surface, project, item.clip, localFrame, forExport, playing);
-            continue;
-          }
-          const source = this.source(project, item.clip);
-          if (!source) continue;
-          if (source.type === 'images' && item.clip.type === 'images') {
-            await this.drawImages(item.clip, source, localFrame, forExport, surface);
-          } else if (source.type === 'video' && item.clip.type === 'video') {
-            await this.drawVideo(
-              item.clip,
-              source,
-              project,
-              localFrame,
-              forExport,
-              playing,
-              this.trackAudioPercent(project, item.track, item.clip, localFrame),
-              surface,
-            );
-          }
-        }
-      }
+      // 旧 drawSequence：sequence.montage 时以合成 project 作为执行上下文；普通序列沿用当前 project（仅活动列表用 sequence.tracks）。
+      const execProject =
+        subplan.mode === 'sequence-montage'
+          ? { ...project, tracks: sequence.tracks, montage: sequence.montage }
+          : project;
+      await this.executeRenderPlan(surface, execProject, subplan, localFrame, forExport, playing, sequence.tracks);
     } finally {
       this.suppressVideoAudio = previousSuppressAudio;
       this.nestedDepth -= 1;
@@ -1168,111 +1049,141 @@ export class Compositor {
     }
   }
 
-  private async drawOneClip(
+  /** 执行 buildRenderPlan 产出的纯数据计划；只做 Canvas 绘制，不再做任何可见性/转场/音频决策。 */
+  private async executeRenderPlan(
     ctx: CanvasRenderingContext2D,
     project: Project,
-    item: { clip: Clip; track: Project['tracks'][number] },
+    plan: RenderPlan,
     frame: number,
     forExport: boolean,
     playing: boolean,
-    box?: { x: number; y: number; w: number; h: number },
+    tracks: Track[],
   ): Promise<void> {
-    const { clip, track } = item;
-    if (clip.type === 'sequence') {
-      await this.drawSequence(ctx, project, clip, frame, forExport, playing, box);
-      return;
-    }
-    const source = this.source(project, clip);
-    if (!source) return;
-    if (source.type === 'images' && clip.type === 'images') {
-      await this.drawImages(clip, source, frame, forExport, ctx, box);
-    } else if (source.type === 'fbx' && clip.type === 'fbx') {
-      await this.drawFbx(project, clip, source, frame, forExport, ctx, box);
-    } else if (source.type === 'video' && clip.type === 'video') {
-      await this.drawVideo(
-        clip,
-        source,
-        project,
-        frame,
-        forExport,
-        playing,
-        this.trackAudioPercent(project, track, clip, frame),
-        ctx,
-        box,
-      );
-    }
-  }
-
-  private async drawMontageNew(
-    ctx: CanvasRenderingContext2D,
-    project: Project,
-    montage: Montage,
-    frame: number,
-    forExport: boolean,
-    playing: boolean,
-  ): Promise<void> {
-    const find = (id: string | null | undefined) => (id ? this.clipById(project, id) : null);
-    const active = (item: { clip: Clip } | null) =>
-      !!item && !item.clip.disabled && frame >= item.clip.start && frame < item.clip.start + item.clip.duration;
-    if (montage.mode === 'single') {
-      const base = find(montage.baseClipId);
-      if (active(base)) await this.drawOneClip(ctx, project, base!, frame, forExport, playing);
-      return;
-    }
-    if (montage.mode === 'pip') {
-      const base = find(montage.baseClipId);
-      if (active(base)) await this.drawOneClip(ctx, project, base!, frame, forExport, playing);
-      const pipItem = find(montage.pip?.clipId);
-      const pip = montage.pip;
-      if (!pip || !active(pipItem)) return;
-      const x = Math.round(pip.x * this.full.width);
-      const y = Math.round(pip.y * this.full.height);
-      const w = Math.max(2, Math.round(pip.w * this.full.width));
-      const h = Math.max(2, Math.round(pip.h * this.full.height));
-      ctx.save();
-      if (pip.shadow !== false) {
-        ctx.shadowColor = 'rgba(0,0,0,.55)';
-        ctx.shadowBlur = Math.max(6, Math.round(this.full.width * 0.012));
-        ctx.shadowOffsetY = Math.max(2, Math.round(this.full.height * 0.006));
+    for (const layer of plan.layers) {
+      let track: Track | null = null;
+      let clip: Clip | null = null;
+      for (const candidate of tracks) {
+        if (candidate.id !== layer.trackId) continue;
+        const found = candidate.clips.find((item) => item.id === layer.clipId);
+        if (found) {
+          track = candidate;
+          clip = found;
+          break;
+        }
       }
-      ctx.beginPath();
-      const radius = Math.max(0, Math.min(pip.radius || 0, Math.min(w, h) / 2));
-      ctx.moveTo(x + radius, y);
-      ctx.arcTo(x + w, y, x + w, y + h, radius);
-      ctx.arcTo(x + w, y + h, x, y + h, radius);
-      ctx.arcTo(x, y + h, x, y, radius);
-      ctx.arcTo(x, y, x + w, y, radius);
-      ctx.closePath();
-      ctx.clip();
-      await this.drawOneClip(ctx, project, pipItem!, frame, forExport, playing, { x, y, w, h });
-      ctx.restore();
-      if (pip.border !== false) {
+      if (!track || !clip) continue;
+      const mask = layer.mask;
+      if (mask) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(255,255,255,.85)';
-        ctx.lineWidth = Math.max(2, Math.round(this.full.width * 0.002));
-        ctx.strokeRect(x, y, w, h);
-        ctx.restore();
+        ctx.beginPath();
+        mask.points.forEach((point, index) => {
+          if (index === 0) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        });
+        ctx.closePath();
+        ctx.clip();
       }
-      return;
+      const pip = layer.pip;
+      if (pip) {
+        ctx.save();
+        if (pip.shadow) {
+          ctx.shadowColor = 'rgba(0,0,0,.55)';
+          ctx.shadowBlur = pip.shadowBlur;
+          ctx.shadowOffsetY = pip.shadowOffsetY;
+        }
+        ctx.beginPath();
+        const radius = pip.radius;
+        ctx.moveTo(pip.x + radius, pip.y);
+        ctx.arcTo(pip.x + pip.w, pip.y, pip.x + pip.w, pip.y + pip.h, radius);
+        ctx.arcTo(pip.x + pip.w, pip.y + pip.h, pip.x, pip.y + pip.h, radius);
+        ctx.arcTo(pip.x, pip.y + pip.h, pip.x, pip.y, radius);
+        ctx.arcTo(pip.x, pip.y, pip.x + pip.w, pip.y, radius);
+        ctx.closePath();
+        ctx.clip();
+      }
+      if (layer.subplan) {
+        await this.drawSequence(
+          ctx,
+          project,
+          clip as Extract<Clip, { type: 'sequence' }>,
+          frame,
+          forExport,
+          playing,
+          layer.subplan,
+          layer.box,
+        );
+      } else if (layer.transition) {
+        const transition = layer.transition;
+        const previous = track.clips.find((item) => item.id === transition.previousClipId) || null;
+        const source = this.source(project, clip);
+        const previousSource = previous ? this.source(project, previous) : undefined;
+        if (previous && source && previousSource) {
+          await this.drawTransition(
+            ctx,
+            clip,
+            source,
+            previous,
+            previousSource,
+            project,
+            frame,
+            forExport,
+            playing,
+            layer.audioPercent ?? 0,
+          );
+        }
+      } else {
+        const source = this.source(project, clip);
+        if (source) {
+          if (source.type === 'images' && clip.type === 'images') {
+            await this.drawImages(clip, source, frame, forExport, ctx, layer.box);
+          } else if (source.type === 'fbx' && clip.type === 'fbx') {
+            await this.drawFbx(
+              project,
+              clip,
+              source,
+              frame,
+              forExport,
+              ctx,
+              layer.passBoxToFbx ? layer.box : undefined,
+            );
+          } else if (source.type === 'video' && clip.type === 'video') {
+            await this.drawVideo(
+              clip,
+              source,
+              project,
+              frame,
+              forExport,
+              playing,
+              layer.audioPercent ?? 0,
+              ctx,
+              layer.box,
+            );
+          }
+        }
+      }
+      if (pip) {
+        ctx.restore();
+        if (pip.border) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,.85)';
+          ctx.lineWidth = pip.borderWidth;
+          ctx.strokeRect(pip.x, pip.y, pip.w, pip.h);
+          ctx.restore();
+        }
+      }
+      if (mask) ctx.restore();
     }
-    const polys = splitRect(montage.lines || []);
-    const regions = montage.regions || [];
-    for (let index = 0; index < polys.length; index += 1) {
-      const poly = polys[index];
-      const region = regions.find((item) => pointInPolygon(item.anchor, poly)) || regions[index];
-      const item = find(region?.clipId);
-      if (!active(item)) continue;
+    for (const decoration of plan.decorations) {
+      if (decoration.kind !== 'radial-separators') continue;
       ctx.save();
-      ctx.beginPath();
-      poly.forEach((point, i) => {
-        const px = point.x * this.full.width;
-        const py = point.y * this.full.height;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.closePath();
-      ctx.clip();
-      await this.drawOneClip(ctx, project, item!, frame, forExport, playing);
+      ctx.strokeStyle = 'rgba(255,255,255,.9)';
+      ctx.lineWidth = 2;
+      for (const corner of decoration.corners) {
+        ctx.beginPath();
+        ctx.moveTo(decoration.cx, decoration.cy);
+        ctx.lineTo(corner.x, corner.y);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -1359,129 +1270,12 @@ export class Compositor {
       ctx.fillStyle = this.background;
       ctx.fillRect(0, 0, this.full.width, this.full.height);
     }
-    if (useMontage && montage && montage.mode) {
-      await this.drawMontageNew(ctx, project, montage, frame, forExport, playing);
-    } else if (useMontage && montage && montage.preset === 'radial') {
-      const cx = this.full.width / 2;
-      const cy = this.full.height / 2;
-      const corners = [
-        { x: 0, y: 0 },
-        { x: this.full.width, y: 0 },
-        { x: this.full.width, y: this.full.height },
-        { x: 0, y: this.full.height },
-      ];
-      for (let index = 0; index < 4; index += 1) {
-        const item = montageItems[index];
-        if (!item || !montageActive.includes(item)) continue;
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(corners[index].x, corners[index].y);
-        ctx.lineTo(corners[(index + 1) % 4].x, corners[(index + 1) % 4].y);
-        ctx.closePath();
-        ctx.clip();
-        await this.drawOneClip(ctx, project, item, frame, forExport, playing);
-        ctx.restore();
-      }
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255,255,255,.9)';
-      ctx.lineWidth = 2;
-      for (const corner of corners) {
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(corner.x, corner.y);
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else if (useMontage && montage) {
-      const preset = (montage.preset || '2x2') as MontagePreset;
-      const slots = montage.slots || [];
-      const boxes = montageBoxes(preset, this.full.width, this.full.height, montage.boxes);
-      // 中心+四周：先画四角小格，再画中心大格，重叠区域由中心覆盖。
-      const order = preset === 'center' ? [1, 2, 3, 4, 0] : boxes.map((_, index) => index);
-      for (const index of order) {
-        const item = montageItems[index];
-        if (!item || !montageActive.includes(item)) continue;
-        const box = boxes[index];
-        if (!box) continue;
-        if (item.clip.type === 'sequence') {
-          await this.drawSequence(ctx, project, item.clip, frame, forExport, playing, box);
-          continue;
-        }
-        const source = this.source(project, item.clip);
-        if (!source) continue;
-        if (source.type === 'images' && item.clip.type === 'images') {
-          await this.drawImages(item.clip, source, frame, forExport, ctx, box);
-        } else if (source.type === 'fbx' && item.clip.type === 'fbx') {
-          await this.drawFbx(project, item.clip, source, frame, forExport, ctx);
-        } else if (source.type === 'video' && item.clip.type === 'video') {
-          await this.drawVideo(
-            item.clip,
-            source,
-            project,
-            frame,
-            forExport,
-            playing,
-            this.trackAudioPercent(project, item.track, item.clip, frame),
-            ctx,
-            box,
-          );
-        }
-      }
-      void slots;
-    } else {
-      for (const item of active) {
-        if (item.clip.type === 'sequence') {
-          await this.drawSequence(ctx, project, item.clip, frame, forExport, playing);
-          continue;
-        }
-        const source = this.source(project, item.clip);
-        if (!source) continue;
-        if (source.type === 'fbx' && item.clip.type === 'fbx') {
-          await this.drawFbx(project, item.clip, source, frame, forExport, ctx);
-          continue;
-        }
-        const transition = item.clip.transitionIn;
-        const transitionActive =
-          !!transition &&
-          transition.duration > 0 &&
-          frame >= item.clip.start &&
-          frame < item.clip.start + transition.duration;
-        const previous = transitionActive ? this.previousClip(item.track, item.clip) : null;
-        if (previous) {
-          const previousSource = this.source(project, previous);
-          if (previousSource) {
-            await this.drawTransition(
-              ctx,
-              item.clip,
-              source,
-              previous,
-              previousSource,
-              project,
-              frame,
-              forExport,
-              playing,
-              this.trackAudioPercent(project, item.track, item.clip, frame),
-            );
-            continue;
-          }
-        }
-        if (source.type === 'images' && item.clip.type === 'images') {
-          await this.drawImages(item.clip, source, frame, forExport, ctx);
-        } else if (source.type === 'video' && item.clip.type === 'video') {
-          await this.drawVideo(
-            item.clip,
-            source,
-            project,
-            frame,
-            forExport,
-            playing,
-            this.trackAudioPercent(project, item.track, item.clip, frame),
-            ctx,
-          );
-        }
-      }
-    }
+    // P3a：渲染决策全部来自纯计划；本方法只保留旧的 pending 兜底与执行后的视频清理/标注/兜底帧。
+    const plan = buildRenderPlan(project, frame, {
+      purpose: forExport ? 'export' : 'preview',
+      includeAnnotations,
+    });
+    await this.executeRenderPlan(ctx, project, plan, frame, forExport, playing, project.tracks);
     // 多视口会逐格调用 renderFull：播放中绝不按“本格活跃视频”暂停其他视口的解码器，
     // 否则会反复 pause/play，表现为卡顿、拖影和音频抖动。只清理已经不在工程里的片段。
     if (!playing || forExport) {
@@ -1499,7 +1293,7 @@ export class Compositor {
         if (id.includes('__trans_') && !liveIds.has(id)) entry.element.pause();
       }
     }
-    if (includeAnnotations) this.drawAnnotations(project, frame, ctx, forExport, playing);
+    if (plan.annotations.include) this.drawAnnotations(project, frame, ctx, forExport, playing);
     // 视频首帧未就绪时 full 只有上一帧或背景，不能把黑帧写成新的兜底帧。
     if (frameChanged && !videoPending) this.captureLastFrame();
     return this.full;

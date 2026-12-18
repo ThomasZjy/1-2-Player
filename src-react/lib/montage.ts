@@ -1,10 +1,9 @@
 import type { MontageLine, MontageRegion } from '../types';
+import { centroid, pointInPolygon, splitRect } from '../../shared/renderPlan.js';
+import type { Point, Polygon } from '../../shared/renderPlan.js';
 
-export interface Point {
-  x: number;
-  y: number;
-}
-export type Polygon = Point[];
+export { centroid, pointInPolygon, splitRect };
+export type { Point, Polygon };
 
 export type MontagePresetId = 'threeSlash' | 'crossX' | 'crossDiag' | 'vertical' | 'horizontal' | 'radial';
 
@@ -78,81 +77,6 @@ export function snapToBorder(point: Point, threshold = 0.035): Point {
   return { x: clamp01(x), y: 1 };
 }
 
-function sideOf(line: MontageLine, point: Point): number {
-  return (point.x - line.x1) * (line.y2 - line.y1) - (point.y - line.y1) * (line.x2 - line.x1);
-}
-
-function intersect(a: Point, b: Point, line: MontageLine): Point {
-  const da = sideOf(line, a);
-  const db = sideOf(line, b);
-  const t = Math.abs(da - db) < 1e-9 ? 0 : da / (da - db);
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-}
-
-function clipPolygon(poly: Polygon, line: MontageLine, keepPositive: boolean): Polygon {
-  const result: Polygon = [];
-  for (let i = 0; i < poly.length; i += 1) {
-    const current = poly[i];
-    const next = poly[(i + 1) % poly.length];
-    const dc = sideOf(line, current);
-    const dn = sideOf(line, next);
-    const insideCurrent = keepPositive ? dc >= -1e-9 : dc <= 1e-9;
-    const insideNext = keepPositive ? dn >= -1e-9 : dn <= 1e-9;
-    if (insideCurrent) result.push(current);
-    if (insideCurrent !== insideNext) result.push(intersect(current, next, line));
-  }
-  return result;
-}
-
-function area(poly: Polygon): number {
-  let sum = 0;
-  for (let i = 0; i < poly.length; i += 1) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    sum += a.x * b.y - b.x * a.y;
-  }
-  return Math.abs(sum) / 2;
-}
-
-/** 用若干条直线把画面矩形切成凸多边形，返回归一化顶点。 */
-export function splitRect(lines: MontageLine[]): Polygon[] {
-  let polys: Polygon[] = [
-    [
-      { x: 0, y: 0 },
-      { x: 1, y: 0 },
-      { x: 1, y: 1 },
-      { x: 0, y: 1 },
-    ],
-  ];
-  for (const line of lines.slice(0, 4)) {
-    const next: Polygon[] = [];
-    for (const poly of polys) {
-      const positive = clipPolygon(poly, line, true);
-      const negative = clipPolygon(poly, line, false);
-      if (positive.length >= 3 && area(positive) > 0.0004) next.push(positive);
-      if (negative.length >= 3 && area(negative) > 0.0004) next.push(negative);
-    }
-    if (next.length > 0) polys = next;
-  }
-  return polys;
-}
-
-export function centroid(poly: Polygon): Point {
-  let x = 0;
-  let y = 0;
-  let total = 0;
-  for (let i = 0; i < poly.length; i += 1) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const cross = a.x * b.y - b.x * a.y;
-    total += cross;
-    x += (a.x + b.x) * cross;
-    y += (a.y + b.y) * cross;
-  }
-  if (Math.abs(total) < 1e-9) return { x: 0.5, y: 0.5 };
-  return { x: x / (3 * total), y: y / (3 * total) };
-}
-
 /** 按从上到下、从左到右排序区域，并生成锚点。 */
 export function regionAnchors(polys: Polygon[]): { polygon: Polygon; anchor: Point }[] {
   return polys
@@ -176,18 +100,6 @@ export function rebuildRegions(
     };
   });
   return { regions, polygons: parts.map((part) => part.polygon) };
-}
-
-export function pointInPolygon(point: Point, polygon: Polygon): boolean {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
-    const a = polygon[i];
-    const b = polygon[j];
-    const intersect =
-      a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y || 1e-9) + a.x;
-    if (intersect) inside = !inside;
-  }
-  return inside;
 }
 
 export function polygonPoints(poly: Polygon, width: number, height: number): string {

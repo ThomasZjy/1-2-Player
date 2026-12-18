@@ -12,6 +12,7 @@ import {
   type ReviewPlan,
 } from './reviewSequence';
 import { normalizeSequenceNaming, safeSequenceBase } from '../../shared/sequenceNaming.js';
+import { buildDirectVideoPlan } from '../../shared/renderPlan.js';
 
 interface ExportOptions {
   /** 导出加速：用顺序帧源替代逐帧 seek（默认开启，失败自动回退）。 */
@@ -286,65 +287,6 @@ function buildAudioPlan(
   return plan;
 }
 
-function sourceAlignment(project: Project, clip: { sourceId: string }): string {
-  const source = project.sources.find((item) => item.id === clip.sourceId);
-  return source && 'alignment' in source ? source.alignment : 'automatic';
-}
-
-function directVideoPlan(project: Project, startFrame: number, endFrame: number, options: ExportOptions) {
-  if (project.reviewSequence?.length) return null;
-  if (options.format !== 'mov' || (options.burnIn && options.burnIn !== 'none')) return null;
-  if ((window as unknown as { __PT_DISABLE_DIRECT?: boolean }).__PT_DISABLE_DIRECT) return null;
-  if (project.montage || (project.annotations && project.annotations.length)) return null;
-  const crop = cropSize(project);
-  if (crop.width <= 0 || crop.height <= 0) return null;
-  const pc = project.crop;
-  if (pc && (pc.left || pc.top || pc.right || pc.bottom)) return null;
-  const videoTracks = project.tracks.filter((track) => track.type === 'video');
-  const nonEmpty = videoTracks.filter((track) => track.clips.length);
-  if (nonEmpty.length !== 1 || nonEmpty[0].clips.length !== 1) return null;
-  if (project.tracks.some((track) => track.type === 'audio' && track.clips.length)) return null;
-  const track = nonEmpty[0];
-  const clip = track.clips[0];
-  if (clip.type !== 'video' || clip.disabled) return null;
-  if (clip.start > startFrame || clip.start + clip.duration < endFrame) return null;
-  if (clip.transitionIn || clip.fadeIn || clip.fadeOut) return null;
-  if (clip.keyframes && clip.keyframes.length) return null;
-  if (clip.opacity !== 1 || (clip.crop && (clip.crop.left || clip.crop.top || clip.crop.right || clip.crop.bottom)))
-    return null;
-  const transform = clip.transform;
-  if (
-    transform &&
-    (transform.scale !== 1 || transform.x || transform.y || transform.rotation || transform.flipX || transform.flipY)
-  )
-    return null;
-  // 超级键必须逐帧色键合成，不能走 FFmpeg 单视频直通（否则会丢抠像）。
-  if (clip.chromaKey && clip.chromaKey.enabled) return null;
-  if (clip.reverse || clip.freezeFrame) return null;
-  if ((clip.alignment || sourceAlignment(project, clip)) !== 'automatic') return null;
-  if (track.muted || track.solo) return null;
-  if ((track.volume ?? 100) !== 100) return null;
-  if ((options.masterVolume ?? 100) !== 100 || options.muted) return null;
-  const source = project.sources.find((item) => item.id === clip.sourceId);
-  if (!source || source.type !== 'video' || !source.path) return null;
-  if (source.audioDetached && options.includeAudio !== false) return null;
-  const fps = project.fpsValue || 24;
-  const startSeconds = Math.max(0, (clip.inFrame + (startFrame - clip.start)) / fps);
-  const durationSeconds = Math.max(0.001, (endFrame - startFrame) / fps);
-  return {
-    source: source.path,
-    startSeconds,
-    durationSeconds,
-    width: crop.width,
-    height: crop.height,
-    fpsValue: fps,
-    crf: options.crf,
-    preset: options.preset,
-    includeAudio: options.includeAudio !== false,
-    volume: 1,
-  };
-}
-
 function burnInText(project: Project, frame: number, mode?: string): string | undefined {
   if (!mode || mode === 'none') return undefined;
   if (mode === 'timecode') {
@@ -454,7 +396,11 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
       ? []
       : buildAudioPlan(project, startFrame, endFrame, options.masterVolume ?? 100, options.muted ?? false);
   const streaming = format === 'mov';
-  const direct = streaming ? directVideoPlan(project, startFrame, endFrame, options) : null;
+  const direct = streaming
+    ? buildDirectVideoPlan(project, startFrame, endFrame, options, {
+        disableDirect: !!(window as unknown as { __PT_DISABLE_DIRECT?: boolean }).__PT_DISABLE_DIRECT,
+      })
+    : null;
   if (direct) {
     onProgress(0, total, '正在直接编码视频（无需逐帧渲染）…');
     const result = await window.api!.p1.directVideoExport({ ...direct, outputPath });
