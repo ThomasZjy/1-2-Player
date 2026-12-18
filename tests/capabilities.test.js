@@ -18,11 +18,11 @@ test('能力矩阵：审片只可 media.stage/review.edit/annotation.edit/export
 test('能力矩阵：剪辑具备全部目标能力（含 media.stage/timeline.edit/effect.edit/project.save）', () => {
   for (const cap of C.CAPABILITY_IDS) assert.equal(C.can('edit', cap), true, cap);
 });
-test('能力矩阵：legacy effects 仍可改效果但不可改结构/保存；未知模式按 edit 兼容', () => {
-  assert.equal(C.can('effects', 'effect.edit'), true);
-  assert.equal(C.can('effects', 'timeline.edit'), false);
-  assert.equal(C.can('effects', 'project.save'), false);
-  assert.equal(C.roleOf('effects'), 'effects');
+test('能力矩阵：两模式（review/edit）；旧 effects 与未知模式按 edit 处理（T23 起效果能力并入剪辑）', () => {
+  assert.deepEqual(Object.keys(C.CAPABILITIES).sort(), ['edit', 'review']);
+  assert.equal(C.roleOf('effects'), 'edit');
+  assert.equal(C.can('effects', 'timeline.edit'), true);
+  assert.equal(C.can('effects', 'project.save'), true);
   assert.equal(C.roleOf('bogus'), 'edit');
   assert.equal(C.can('bogus', 'timeline.edit'), true);
 });

@@ -2,13 +2,21 @@
 
 /**
  * 诊断包：把定位问题所需的最小信息打成一个 zip，用户发给开发者即可复现。
- * 不包含任何素材、画面、缩略图；日志里的本机路径会被脱敏。
+ * 不包含任何素材、画面、缩略图；日志/设置/摘要/清单中的本机路径递归脱敏（ADR-0007 §5）。
  */
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { app } = require('electron');
+const {
+  sanitize,
+  sanitizeDeep,
+  sanitizeLogText,
+  buildProjectSummary,
+  buildDiagnosticsReadme,
+  DIAGNOSTICS_UI_NOTE,
+} = require('../shared/diagnostics.js');
 
 const zip = require('./zip');
 
@@ -20,18 +28,6 @@ try {
 }
 
 const MAX_LOG_BYTES = 512 * 1024;
-
-function sanitize(text) {
-  return (
-    String(text)
-      // Windows 绝对路径（含盘符）→ <路径>
-      .replace(/[A-Za-z]:\\[^\s"'<>|]*/g, '<路径>')
-      // UNC 路径
-      .replace(/\\\\[^\s"'<>|]+/g, '<路径>')
-      // 用户名目录
-      .replace(/C:\\Users\\[^\\\s]+/gi, '<路径>')
-  );
-}
 
 function readText(file, limit) {
   try {
@@ -90,12 +86,14 @@ async function buildManifest(payload) {
     generatedAt: new Date().toISOString(),
     app: {
       version: app.getVersion(),
+      projectSchemaVersion: 2,
       packaged: app.isPackaged,
       electron: process.versions.electron,
       chrome: process.versions.chrome,
       node: process.versions.node,
       build: info ? info.text : null,
     },
+    privacy: { localOnly: true, uploaded: false, includesMedia: false },
     system: {
       platform: process.platform,
       osVersion: typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : os.release(),
@@ -123,7 +121,8 @@ async function buildManifest(payload) {
       manifest.ffmpeg = { error: error.message };
     }
   }
-  return manifest;
+  // 清单里也可能含绝对路径（build 文本、GPU 辅助属性、ffmpeg 错误等）：整个清单递归脱敏。
+  return sanitizeDeep(manifest);
 }
 
 function recentLogs(userData) {
@@ -137,11 +136,11 @@ function recentLogs(userData) {
   }
   for (const name of names.slice(0, 8)) {
     const text = readText(path.join(logDir, name), MAX_LOG_BYTES);
-    if (text) out[name] = sanitize(text);
+    if (text) out[name] = sanitizeLogText(text);
   }
   if (!out['error.log']) {
     const fallback = readText(path.join(userData, 'error.log'), MAX_LOG_BYTES);
-    if (fallback) out['error.log'] = sanitize(fallback);
+    if (fallback) out['error.log'] = sanitizeLogText(fallback);
   }
   return out;
 }
@@ -168,7 +167,7 @@ function stamp() {
 }
 
 /**
- * @param {{ projectSummary?: unknown, display?: unknown }} payload
+ * @param {{ project?: unknown, projectSummary?: unknown, display?: unknown }} payload
  * @returns {Promise<{ path: string, bytes: number }>}
  */
 async function create(payload = {}) {
@@ -176,31 +175,27 @@ async function create(payload = {}) {
   const manifest = await buildManifest(payload);
   const logs = recentLogs(userData);
   const settings = readSettings(userData);
+  const summary =
+    payload.projectSummary !== undefined
+      ? payload.projectSummary
+      : payload.project !== undefined
+        ? buildProjectSummary(payload.project)
+        : null;
 
   const entries = [];
   entries.push({
     name: 'README.txt',
-    data: [
-      '1-2-Player 诊断包',
-      '=================',
-      '',
-      '这个压缩包只包含：版本与系统信息、最近日志、设置副本、当前工程摘要。',
-      '不包含任何素材文件、画面截图或缩略图；日志中的本机路径已替换为 <路径>。',
-      '',
-      '请把整个 zip 发给开发者，并附上一句「你做了什么、期望什么、实际发生了什么」。',
-      '',
-      `生成时间：${manifest.generatedAt}`,
-      `版本：${manifest.app.version}`,
-      '',
-    ].join('\r\n'),
+    data: buildDiagnosticsReadme({ generatedAt: manifest.generatedAt, version: manifest.app.version }),
   });
   entries.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 2) });
   for (const [name, text] of Object.entries(logs)) {
     entries.push({ name: `logs/${name}`, data: text });
   }
-  if (settings) entries.push({ name: 'settings.json', data: sanitize(JSON.stringify(settings, null, 2)) });
-  if (payload.projectSummary) {
-    entries.push({ name: 'project.json', data: sanitize(JSON.stringify(payload.projectSummary, null, 2)) });
+  if (settings) {
+    entries.push({ name: 'settings.json', data: JSON.stringify(sanitizeDeep(settings), null, 2) });
+  }
+  if (summary) {
+    entries.push({ name: 'project.json', data: JSON.stringify(sanitizeDeep(summary), null, 2) });
   }
 
   const buffer = zip.createZip(entries);
@@ -211,4 +206,12 @@ async function create(payload = {}) {
   return { path: file, bytes: buffer.length };
 }
 
-module.exports = { create, sanitize };
+module.exports = {
+  create,
+  sanitize,
+  sanitizeDeep,
+  sanitizeLogText,
+  buildProjectSummary,
+  buildDiagnosticsReadme,
+  DIAGNOSTICS_UI_NOTE,
+};

@@ -148,7 +148,7 @@ export function sequenceExportBase(project: Project, startFrame: number): string
 
 /** 审片序列帧导出的文件名 base：多画面合成段没有单一素材，回退工程名；否则取首段起点最上层画面素材名。 */
 export function reviewSequenceExportBase(project: Project, plan?: ReviewPlan): string {
-  const resolved = plan || buildReviewPlan(project, true);
+  const resolved = plan || buildReviewPlan(project);
   const first = resolved.segments[0];
   if (!first || first.composite) return safeSequenceBase(project.name);
   return visualClipBase(project, first.sourceStart) || safeSequenceBase(project.name);
@@ -546,7 +546,7 @@ function reviewAudioPlan(project: Project, plan: ReviewPlan, masterVolume = 100,
 /** 审片序列导出：逐序列帧找到段，再以只含该段的工程渲染；播放/导出同源。 */
 export async function exportReviewSequence(compositor: Compositor, options: ExportOptions): Promise<ExportResult> {
   const { project, format, outputPath, onProgress, signal } = options;
-  const plan = buildReviewPlan(project, true);
+  const plan = buildReviewPlan(project);
   if (!plan.segments.length) throw new Error('审片序列为空，无法导出');
   if (plan.invalid > 0) throw new Error(`审片序列有 ${plan.invalid} 段失效，请先打开审片序列面板重排或删除`);
   const total = plan.duration;

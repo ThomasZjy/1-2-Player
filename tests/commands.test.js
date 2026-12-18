@@ -79,17 +79,13 @@ test('权限矩阵：review 仅允许能力表中的命令，timeline.edit / eff
   assert.strictEqual(forbidden, timeline.length + effect.length);
 });
 
-test('权限矩阵：edit 全部允许；effects 允许 effect/review/annotation/media/export 且拒绝 timeline.edit', () => {
+test('权限矩阵：两模式；edit 全部允许，旧 effects 与未知模式按 edit 处理（效果能力已并入剪辑）', () => {
   for (const def of COMMAND_LIST) {
     if (isHistory(def.type)) continue;
     assert.strictEqual(authorizeCommand('edit', def.type, {}, {}, can).ok, true, 'edit ' + def.type);
-    const res = authorizeCommand('effects', def.type, {}, {}, can);
-    assert.strictEqual(res.ok, can('effects', def.capability), 'effects ' + def.type);
-    if (!res.ok) {
-      assert.strictEqual(def.capability, 'timeline.edit');
-      assert.strictEqual(res.reason, 'forbidden');
-    }
+    assert.strictEqual(authorizeCommand('effects', def.type, {}, {}, can).ok, true, 'effects->edit ' + def.type);
   }
+  assert.strictEqual(roleOf('effects'), 'edit');
   assert.strictEqual(roleOf('unknown-mode'), 'edit');
   assert.strictEqual(authorizeCommand('unknown-mode', 'timeline.addTrack', {}, {}, can).ok, true);
 });
@@ -152,7 +148,7 @@ test('落位双命令按目标区分：仅入库审片允许，摆放审片拒�
   assert.strictEqual(place.capability, 'timeline.edit');
   assert.ok(place.message.includes('导入并摆放素材'));
   assert.strictEqual(authorizeCommand('effects', 'media.placeImportedSources', {}, {}, can).ok, true);
-  assert.strictEqual(authorizeCommand('effects', 'timeline.placeImportedSources', {}, {}, can).ok, false);
+  assert.strictEqual(authorizeCommand('effects', 'timeline.placeImportedSources', {}, {}, can).ok, true);
   assert.strictEqual(authorizeCommand('edit', 'timeline.placeImportedSources', {}, {}, can).ok, true);
 });
 
@@ -170,7 +166,7 @@ test('历史命令动态能力：审片可撤标注，不可撤结构/效果；e
     assert.ok(bad.message.includes('撤销') || bad.message.includes('重做'));
     assert.strictEqual(authorizeCommand('review', type, {}, { historyCapability: 'effect.edit' }, can).ok, false);
     assert.strictEqual(authorizeCommand('effects', type, {}, { historyCapability: 'effect.edit' }, can).ok, true);
-    assert.strictEqual(authorizeCommand('effects', type, {}, { historyCapability: 'timeline.edit' }, can).ok, false);
+    assert.strictEqual(authorizeCommand('effects', type, {}, { historyCapability: 'timeline.edit' }, can).ok, true);
     assert.strictEqual(authorizeCommand('edit', type, {}, { historyCapability: 'timeline.edit' }, can).ok, true);
     const missing = authorizeCommand('edit', type, {}, null, can);
     assert.strictEqual(missing.ok, false);

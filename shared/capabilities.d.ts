@@ -1,4 +1,4 @@
-export type CapabilityRole = 'review' | 'edit' | 'effects';
+export type CapabilityRole = 'review' | 'edit';
 export type Capability = 'media.stage' | 'timeline.edit' | 'effect.edit' | 'review.edit' | 'annotation.edit' | 'export' | 'project.save';
 export const CAPABILITY_IDS: readonly Capability[];
 export const CAPABILITIES: Record<CapabilityRole, readonly Capability[]>;

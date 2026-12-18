@@ -147,7 +147,7 @@ export interface Keyframe {
   easing: EasingMode;
 }
 
-export type EditorMode = 'review' | 'edit' | 'effects';
+export type EditorMode = 'review' | 'edit';
 
 /** 时间线刻度/标注提示的显示方式：纯帧数 / SMPTE 时间码 / 秒+帧（律表式，如 1s+12f）。 */
 export type TimeDisplay = 'frames' | 'timecode' | 'secondsFrames';
@@ -341,7 +341,8 @@ export interface ReviewSegment {
 }
 
 export interface Project {
-  version: 1;
+  /** P3b：工程 schema 版本（1.3.x 及更早为隐含 v1；1.4.0 起为 2）。 */
+  schemaVersion: 2;
   name: string;
   fps: string;
   fpsValue: number;
@@ -368,9 +369,6 @@ export interface Project {
   annotations?: Annotation[];
   /** 标注预览选项：洋葱皮只在预览生效，导出始终关闭。 */
   annotationView?: AnnotationView;
-  /** 串播队列（片段 id 顺序）与开关：只影响播放，不写进导出。 */
-  playQueue?: string[];
-  queueEnabled?: boolean;
   /** 审片序列：观众看到的成片顺序；存在时播放与导出都以它为准。 */
   reviewSequence?: ReviewSegment[];
 }

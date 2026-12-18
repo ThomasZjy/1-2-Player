@@ -116,6 +116,7 @@ contextBridge.exposeInMainWorld('api', {
     saveSession: (project) => invoke('p1:saveSession', project),
     loadSession: () => invoke('p1:loadSession'),
     clearSession: () => invoke('p1:clearSession'),
+    restoreImageProxies: (project) => invoke('p1:restoreImageProxies', project),
     beginStreamExport: (payload) => invoke('p1:beginStreamExport', payload),
     directVideoExport: (payload) => invoke('p1:directVideoExport', payload),
     writeStreamFrame: (jobId, index, buffer) => invoke('p1:writeStreamFrame', { jobId, index, buffer }),

@@ -224,8 +224,6 @@
     var base = Object.assign({}, project, {
       montage: undefined,
       reviewSequence: undefined,
-      playQueue: undefined,
-      queueEnabled: false,
     });
     var topTrack = Object.assign({}, top.track, { muted: false, clips: [top.clip] });
     var bottomTracks = [];

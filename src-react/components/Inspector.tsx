@@ -1,15 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type {
-  AlignmentMode,
-  BlendMode,
-  CropRect,
-  EasingMode,
-  EffectPreset,
-  ImageClip,
-  MontagePreset,
-  VideoClip,
-} from '../types';
+import type { AlignmentMode, BlendMode, CropRect, EasingMode, ImageClip, MontagePreset, VideoClip } from '../types';
 import { cropSize, imageFrames, isImageSource } from '../lib/timeline';
 import { montageBoxes } from '../lib/compositor';
 import { selectedClip, useEditorStore } from '../store/editorStore';
@@ -17,7 +8,6 @@ import { audioMeter } from '../lib/audioMeter';
 import { translatePhrase, useT } from '../lib/i18n';
 import { parse as parseExposureCsv } from '../../shared/exposureCsv.js';
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
-import { EFFECT_PRESETS } from '../lib/effects';
 import { canEditEffects, canEditTimeline } from '../lib/modePermissions';
 import EffectsPanel from './EffectsPanel';
 import ChromaKeyPanel from './ChromaKeyPanel';
@@ -148,10 +138,6 @@ export default function Inspector({
   const setHolds = useEditorStore((state) => state.setHolds);
   const setHoldsBulk = useEditorStore((state) => state.setHoldsBulk);
   const editorMode = useEditorStore((state) => state.editorMode);
-  const applyClipEffect = useEditorStore((state) => state.applyClipEffect);
-  const resetClipEffect = useEditorStore((state) => state.resetClipEffect);
-  const [effectPreset, setEffectPreset] = useState<EffectPreset>('fadeIn');
-  const [effectStrength, setEffectStrength] = useState(70);
   const [sourceMenu, setSourceMenu] = useState(false);
   const [sourceMenuPos, setSourceMenuPos] = useState({ left: 0, top: 0 });
   useEffect(() => {
@@ -1138,55 +1124,7 @@ export default function Inspector({
                 </div>
               </div>
             )}
-            {editorMode !== 'edit' && (
-              <div className="mode-notice">
-                {editorMode === 'effects'
-                  ? tx('效果模式：只改画面参数，结构编辑已锁定。')
-                  : tx('审片模式：只读播放，结构编辑已锁定。')}
-              </div>
-            )}
-            {selected && editorMode === 'effects' && (
-              <div className="effect-strip">
-                <div className="field-row">
-                  <span>{tx('效果预设')}</span>
-                  <select
-                    value={effectPreset}
-                    onChange={(event) => setEffectPreset(event.target.value as EffectPreset)}
-                  >
-                    {EFFECT_PRESETS.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {tx(item.label)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field-row">
-                  <span>{tx('强度')}</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={effectStrength}
-                    onChange={(event) => setEffectStrength(Number(event.target.value))}
-                  />
-                  <b>{effectStrength}%</b>
-                </div>
-                <div className="effect-actions">
-                  <button
-                    className="btn-small"
-                    onClick={() => applyClipEffect(selected.id, effectPreset, effectStrength)}
-                  >
-                    {tx('应用效果')}
-                  </button>
-                  <button className="btn-small" onClick={() => resetClipEffect(selected.id)}>
-                    {tx('一键还原')}
-                  </button>
-                </div>
-                <p className="muted small">
-                  {tx('预设会生成透明度/缩放/位置关键帧，强度只影响本次预设写入的关键帧。')}
-                </p>
-              </div>
-            )}
+            {editorMode !== 'edit' && <div className="mode-notice">{tx('审片模式：只读播放，结构编辑已锁定。')}</div>}
             {!selected && (
               <p className="muted small">{tx('在时间线上选中一个片段，可调 Crop、不透明度、画面变换与关键帧。')}</p>
             )}

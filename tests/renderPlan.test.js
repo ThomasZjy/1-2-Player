@@ -50,7 +50,7 @@ function fbxSource(id = 'sf', over = {}) {
 }
 function project(over = {}) {
   return {
-    version: 1,
+    schemaVersion: 2,
     name: 'p',
     width: 640,
     height: 360,
@@ -234,8 +234,9 @@ test('buildComparePlan：off/无工程/多画面/不足两层返回 null；其�
   assert.strictEqual(overlay.bottomProject.tracks.length, 1);
   assert.strictEqual(overlay.bottomProject.tracks[0].clips[0].id, 'b');
   assert.strictEqual(overlay.topProject.reviewSequence, undefined);
-  assert.strictEqual(overlay.topProject.playQueue, undefined);
-  assert.strictEqual(overlay.topProject.queueEnabled, false);
+  assert.strictEqual(Object.hasOwn(overlay.topProject, 'playQueue'), false);
+  assert.strictEqual(Object.hasOwn(overlay.topProject, 'queueEnabled'), false);
+  assert.strictEqual(overlay.topProject.schemaVersion, 2);
   assert.strictEqual(R.buildComparePlan(two, 0, 'difference').mode, 'difference');
   // 未识别 mode 按旧实现落到 difference
   assert.strictEqual(R.buildComparePlan(two, 0, 'weird').mode, 'difference');

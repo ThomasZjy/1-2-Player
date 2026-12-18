@@ -18,13 +18,11 @@
   var CAPABILITIES = {
     review: ['media.stage', 'review.edit', 'annotation.edit', 'export'],
     edit: ['media.stage', 'timeline.edit', 'effect.edit', 'review.edit', 'annotation.edit', 'export', 'project.save'],
-    effects: ['media.stage', 'effect.edit', 'review.edit', 'annotation.edit', 'export'],
   };
 
-  /** 旧 EditorMode 可能仍传 'effects'（legacy，仅效果参数，不改结构）；未知值按 edit 处理以保持旧行为。 */
+  /** 两模式（审片 / 剪辑）；旧 'effects' 等值按 edit 处理（T23 起效果能力合并进剪辑）。 */
   function roleOf(mode) {
     if (mode === 'review') return 'review';
-    if (mode === 'effects') return 'effects';
     return 'edit';
   }
 

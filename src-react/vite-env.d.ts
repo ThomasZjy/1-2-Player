@@ -44,8 +44,13 @@ interface P1Api {
   ): Promise<{ ok: boolean; data?: { duration: number; buckets: number; peaks: [number, number][] }; error?: string }>;
   separateAudio(payload: unknown): Promise<unknown>;
   saveSession(project: unknown): Promise<boolean>;
-  loadSession(): Promise<{ savedAt: number; project: unknown } | null>;
+  loadSession(): Promise<
+    | { savedAt: number; project: unknown; schemaVersion?: number; migrated?: boolean }
+    | { rejected: true; reason: 'too-new' | 'invalid' | 'unknown'; message: string }
+    | null
+  >;
   clearSession(): Promise<boolean>;
+  restoreImageProxies(project: unknown): Promise<{ started: string[] }>;
   beginExport(payload: unknown): Promise<{ jobId: string }>;
   previewSequenceExport(payload: unknown): Promise<{
     outDir: string;
@@ -181,6 +186,8 @@ declare global {
         filePath?: string;
         project?: unknown;
         missing?: { name: string; path: string }[];
+        schemaVersion?: number;
+        migrated?: boolean;
       }>;
       seqOpen(payload: {
         source: string;

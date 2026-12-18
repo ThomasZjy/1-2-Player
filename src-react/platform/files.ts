@@ -86,3 +86,7 @@ export function saveSession(project: unknown) {
 export function clearSession() {
   return window.api?.p1.clearSession();
 }
+
+export function restoreImageProxies(project: unknown) {
+  return window.api?.p1.restoreImageProxies(project);
+}

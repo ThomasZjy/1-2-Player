@@ -416,15 +416,14 @@ export default function Viewer({
   const viewRef = useRef({ zoom: 1, panX: 0, panY: 0 });
   const panRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
   const total = Math.max(1, timelineDuration(project.tracks));
-  const queueEnabled = useEditorStore((state) => state.queueEnabled);
-  const reviewPlan = useMemo(() => buildReviewPlan(project, false), [project, queueEnabled]);
+  const reviewPlan = useMemo(() => buildReviewPlan(project), [project]);
   const reviewInfo = useMemo(() => {
     if (reviewPlan.source === 'timeline' || !reviewPlan.segments.length) return null;
     const at = segmentAtSourceFrame(reviewPlan, project.currentFrame);
     if (!at) return null;
     const index = reviewPlan.segments.indexOf(at.segment);
     return {
-      kind: reviewPlan.source === 'explicit' ? '审片' : '串播',
+      kind: '审片',
       index: index + 1,
       total: reviewPlan.segments.length,
       name: at.segment.name,
@@ -556,10 +555,8 @@ export default function Viewer({
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       const state = useEditorStore.getState();
-      const reviewActive =
-        Boolean(state.project.reviewSequence?.length) ||
-        (state.queueEnabled && Boolean(state.project.playQueue?.length));
-      const reviewPlanNow = reviewActive ? buildReviewPlan(state.project, false) : null;
+      const reviewActive = Boolean(state.project.reviewSequence?.length);
+      const reviewPlanNow = reviewActive ? buildReviewPlan(state.project) : null;
       const activeReview = reviewPlanNow ? segmentAtSourceFrame(reviewPlanNow, state.project.currentFrame) : null;
       const composite = activeReview ? compositeProjectForSegment(state.project, activeReview.segment) : null;
       const activeProject =

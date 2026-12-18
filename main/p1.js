@@ -14,6 +14,7 @@ const cache = require('./cache');
 const settingsStore = require('./settings');
 const logger = require('./logger');
 const sequenceNaming = require('../shared/sequenceNaming');
+const { asAbsolute, parseSessionData, prepareSessionProject, probeCachedDerived } = require('./projectFormat');
 
 const SAFE_MODE = process.argv.includes('--safe-mode') || process.env.PT_SAFE_MODE === '1';
 const activeExports = new Map();
@@ -428,25 +429,88 @@ async function makeVideoDerivatives(source) {
   }
 }
 
+function hydrateCachedSource(source) {
+  const roots = cache.candidateRoots();
+  if (source.type === 'images') {
+    const found = probeCachedDerived(source, roots);
+    const byId = new Map((found.assets || []).map((entry) => [entry.assetId, entry]));
+    for (const asset of source.assets || []) {
+      const hit = byId.get(asset.id);
+      if (!hit) continue;
+      if (!asset.proxyUrl && hit.proxyPath && fs.existsSync(hit.proxyPath)) {
+        asset.proxyPath = hit.proxyPath;
+        asset.proxyUrl = media.registerFile(hit.proxyPath).url;
+      }
+      if (!asset.thumbUrl && hit.thumbPath && fs.existsSync(hit.thumbPath)) {
+        asset.thumbPath = hit.thumbPath;
+        asset.thumbUrl = media.registerFile(hit.thumbPath).url;
+      }
+    }
+    return;
+  }
+  if (source.type === 'video') {
+    const hit = probeCachedDerived(source, roots);
+    if (!source.proxyUrl && hit.proxyPath && fs.existsSync(hit.proxyPath)) {
+      source.proxyPath = hit.proxyPath;
+      source.proxyUrl = media.registerFile(hit.proxyPath).url;
+    }
+    if (!source.thumbUrl && hit.thumbPath && fs.existsSync(hit.thumbPath)) {
+      source.thumbPath = hit.thumbPath;
+      source.thumbUrl = media.registerFile(hit.thumbPath).url;
+    }
+  }
+}
+
+/** 会话缓存中的相对路径以 userData 为基准；重新注册文件 URL，并探测可重建的派生缓存（B6）。 */
 function rehydrateProject(project) {
   if (!project || !Array.isArray(project.sources)) return project;
+  const baseDir = app.getPath('userData');
   for (const source of project.sources) {
     if (source.type === 'images') {
       for (const asset of source.assets || []) {
+        const abs = asset.path ? asAbsolute(asset.path, baseDir) : null;
+        if (abs) asset.path = abs;
         if (asset.path && fs.existsSync(asset.path)) asset.originalUrl = media.registerFile(asset.path).url;
+        else asset.originalUrl = '';
+        const proxy = asset.proxyPath ? asAbsolute(asset.proxyPath, baseDir) : null;
+        if (proxy) asset.proxyPath = proxy;
         if (asset.proxyPath && fs.existsSync(asset.proxyPath)) asset.proxyUrl = media.registerFile(asset.proxyPath).url;
         else asset.proxyUrl = null;
+        const thumb = asset.thumbPath ? asAbsolute(asset.thumbPath, baseDir) : null;
+        if (thumb) asset.thumbPath = thumb;
         if (asset.thumbPath && fs.existsSync(asset.thumbPath)) asset.thumbUrl = media.registerFile(asset.thumbPath).url;
         else asset.thumbUrl = null;
       }
+      hydrateCachedSource(source);
     } else if (source.type === 'video') {
+      if (source.path) {
+        const abs = asAbsolute(source.path, baseDir);
+        if (abs) source.path = abs;
+      }
       if (source.path && fs.existsSync(source.path)) source.url = media.registerFile(source.path).url;
+      if (source.proxyPath) {
+        const abs = asAbsolute(source.proxyPath, baseDir);
+        if (abs) source.proxyPath = abs;
+      }
       if (source.proxyPath && fs.existsSync(source.proxyPath))
         source.proxyUrl = media.registerFile(source.proxyPath).url;
+      if (source.thumbPath) {
+        const abs = asAbsolute(source.thumbPath, baseDir);
+        if (abs) source.thumbPath = abs;
+      }
       if (source.thumbPath && fs.existsSync(source.thumbPath))
         source.thumbUrl = media.registerFile(source.thumbPath).url;
+      hydrateCachedSource(source);
     } else if (source.type === 'audio') {
+      if (source.path) {
+        const abs = asAbsolute(source.path, baseDir);
+        if (abs) source.path = abs;
+      }
       if (source.path && fs.existsSync(source.path)) source.url = media.registerFile(source.path).url;
+      if (source.waveformPath) {
+        const abs = asAbsolute(source.waveformPath, baseDir);
+        if (abs) source.waveformPath = abs;
+      }
       if (source.waveformPath && fs.existsSync(source.waveformPath))
         source.waveformUrl = media.registerFile(source.waveformPath).url;
       else source.waveformUrl = null;
@@ -457,31 +521,66 @@ function rehydrateProject(project) {
 
 function saveSession(project) {
   if (SAFE_MODE) return false;
-  sessionActive = true;
-  const dir = path.dirname(sessionPath());
-  fs.mkdirSync(dir, { recursive: true });
-  const cleanProject = project && typeof project === 'object' ? { ...project } : project;
-  if (cleanProject && typeof cleanProject === 'object') {
-    delete cleanProject.playQueue;
-    delete cleanProject.queueEnabled;
+  try {
+    const baseDir = app.getPath('userData');
+    const cleanProject = prepareSessionProject(project, baseDir);
+    const dir = path.dirname(sessionPath());
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = sessionPath() + '.tmp';
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify({ version: 2, schemaVersion: 2, savedAt: Date.now(), project: cleanProject }, null, 2),
+      'utf8',
+    );
+    fs.renameSync(tmp, sessionPath());
+    sessionActive = true;
+    return true;
+  } catch {
+    return false;
   }
-  const tmp = sessionPath() + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, savedAt: Date.now(), project: cleanProject }, null, 2), 'utf8');
-  fs.renameSync(tmp, sessionPath());
-  return true;
 }
 
+/** 读取上次会话。过新/损坏返回 rejected（不修改原文件、不置 sessionActive），由界面决定是否覆盖。 */
 function loadSession() {
   if (SAFE_MODE) return null;
   try {
     if (!fs.existsSync(sessionPath())) return null;
     const data = JSON.parse(fs.readFileSync(sessionPath(), 'utf8'));
-    if (!data || !data.project) return null;
+    const parsed = parseSessionData(data, app.getPath('userData'));
+    if (parsed.rejected) return parsed;
     sessionActive = true;
-    return { savedAt: data.savedAt, project: rehydrateProject(data.project) };
+    const project = rehydrateProject(parsed.project);
+    return parsed.migrated
+      ? { savedAt: parsed.savedAt, project, schemaVersion: parsed.schemaVersion, migrated: true }
+      : { savedAt: parsed.savedAt, project, schemaVersion: parsed.schemaVersion };
   } catch {
-    return null;
+    return { rejected: true, reason: 'invalid', message: '上次会话已损坏，未恢复（原文件已保留）。' };
   }
+}
+
+/** B8：旧工程打开/会话恢复后，仅对仍缺代理的 TGA/TIF 图片源补建代理（不 await，事件回流到 App）。 */
+function restoreImageProxies(project) {
+  const started = [];
+  if (!project || !Array.isArray(project.sources)) return { started };
+  const settings = settingsStore.get();
+  for (const source of project.sources) {
+    if (!source || source.type !== 'images' || !Array.isArray(source.assets)) continue;
+    const needs = source.assets.some((asset) => {
+      const ext = String(asset.ext || '').toLowerCase();
+      return (
+        (ext === 'tga' || ext === 'tif' || ext === 'tiff') &&
+        !asset.proxyUrl &&
+        !!asset.path &&
+        fs.existsSync(asset.path)
+      );
+    });
+    if (!needs) continue;
+    started.push(source.id);
+    proxy.start(source, settings, notify).catch((err) => {
+      notify('proxy:error', { sequenceId: source.id, message: (err && err.message) || '代理生成失败' });
+    });
+  }
+  return { started };
 }
 
 function clearSession() {
@@ -1464,4 +1563,5 @@ module.exports = {
   finishFrameExport,
   cancelFrameExport,
   rehydrateProject,
+  restoreImageProxies,
 };

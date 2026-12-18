@@ -1,16 +1,25 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Viewer from './components/Viewer';
-import Timeline from './components/Timeline';
-import Inspector from './components/Inspector';
-import { Compositor } from './lib/compositor';
-import { timelineDuration } from './lib/timeline';
-import { mayaSyncDebug, noteMayaInbound } from './lib/mayaSync';
+import { buildProjectSummary } from '../shared/diagnostics.js';
 import { normalizeTimeDisplay } from '../shared/timecode.js';
-import { setLocale } from './lib/i18n';
-import { useT } from './lib/i18n';
-import { translatePhrase } from './lib/i18n';
-import { canRedo, canUndo, selectedClip, useEditorStore } from './store/editorStore';
+import Inspector from './components/Inspector';
+import Timeline from './components/Timeline';
+import Viewer from './components/Viewer';
+import { useImportPlacement } from './hooks/useImportPlacement';
+import { Compositor } from './lib/compositor';
+import { setLocale, translatePhrase, useT } from './lib/i18n';
+import type { PendingKind } from './lib/importPlacement';
+import { mayaSyncDebug, noteMayaInbound } from './lib/mayaSync';
 import { useApplyPreset } from './lib/presets';
+import { buildReviewPlan, segmentAtSourceFrame } from './lib/reviewSequence';
+import { applyTheme, isOrbitTheme, nextToggleTheme } from './lib/theme';
+import { timelineDuration } from './lib/timeline';
+import * as filesApi from './platform/files';
+import * as mayaApi from './platform/maya';
+import * as settingsApi from './platform/settings';
+import * as storage from './platform/storage';
+import * as transcodeApi from './platform/transcode';
+import * as windowAdapter from './platform/window';
+import { canRedo, canUndo, selectedClip, useEditorStore } from './store/editorStore';
 import type {
   AppSettings,
   CropRect,
@@ -22,16 +31,6 @@ import type {
   ScanResult,
   Source,
 } from './types';
-import { buildReviewPlan, segmentAtSourceFrame } from './lib/reviewSequence';
-import { applyTheme, isOrbitTheme, nextToggleTheme } from './lib/theme';
-import type { PendingKind } from './lib/importPlacement';
-import { useImportPlacement } from './hooks/useImportPlacement';
-import * as filesApi from './platform/files';
-import * as mayaApi from './platform/maya';
-import * as settingsApi from './platform/settings';
-import * as storage from './platform/storage';
-import * as transcodeApi from './platform/transcode';
-import * as windowAdapter from './platform/window';
 
 // T10：弹窗与仅在导入/导出/转码时才用到的重模块按需加载，减少启动时下载与解析量。
 const ImportDialog = lazy(() => import('./components/ImportDialog'));
@@ -39,7 +38,8 @@ const ExportDialog = lazy(() => import('./components/ExportDialog'));
 const SettingsDialog = lazy(() => import('./components/SettingsDialog'));
 const QueueDialog = lazy(() => import('./components/QueueDialog'));
 const tx = translatePhrase;
-import { DEFAULT_SHORTCUTS, comboLabel, isEditableTarget, normalizeCombo } from './lib/shortcuts';
+
+import { comboLabel, DEFAULT_SHORTCUTS, isEditableTarget, normalizeCombo } from './lib/shortcuts';
 
 interface ProxyUpdate {
   assetId: string;
@@ -237,7 +237,12 @@ export default function App() {
   const [safeMode, setSafeMode] = useState(false);
   const [recoverable, setRecoverable] = useState<{ savedAt: number; project: Project } | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [sessionRejected, setSessionRejected] = useState<{
+    reason: 'too-new' | 'invalid' | 'unknown';
+    message: string;
+  } | null>(null);
   const [pendingPlay, setPendingPlay] = useState(false);
+  const [proxyFailures, setProxyFailures] = useState<Record<string, string>>({});
   const [proxyStatus, setProxyStatus] = useState<Record<string, { done: number; total: number }>>({});
   const [mayaStatus, setMayaStatus] = useState<MayaStatus>({ state: 'disconnected', message: 'Maya 未连接' });
   const [mayaBridge, setMayaBridge] = useState<MayaBridgeStatus>({ state: 'stopped', message: '双向桥未启用' });
@@ -391,13 +396,13 @@ export default function App() {
     notify(commandError.message, 'error');
   }, [commandError, notify]);
 
-  const reviewPlan = workspace === 'review' ? buildReviewPlan(project, false) : null;
+  const reviewPlan = workspace === 'review' ? buildReviewPlan(project) : null;
   const reviewAt = reviewPlan ? segmentAtSourceFrame(reviewPlan, project.currentFrame) : null;
   const reviewIndex = reviewAt ? reviewAt.index + 1 : 0;
 
   const jumpReviewSegment = useCallback((direction: -1 | 1) => {
     const state = useEditorStore.getState();
-    const plan = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+    const plan = state.project.reviewSequence?.length ? buildReviewPlan(state.project) : null;
     if (!plan?.segments.length) return;
     const at = segmentAtSourceFrame(plan, state.project.currentFrame);
     const nextIndex = at ? Math.max(0, Math.min(plan.segments.length - 1, at.index + direction)) : 0;
@@ -417,17 +422,15 @@ export default function App() {
     });
   };
 
-  const reviewInvalid = project.reviewSequence?.length ? buildReviewPlan(project, false).invalid : 0;
+  const reviewInvalid = project.reviewSequence?.length ? buildReviewPlan(project).invalid : 0;
   useEffect(() => {
     if (reviewInvalid > 0)
       notify(`审片序列有 ${reviewInvalid} 段引用的片段已失效，已跳过；请打开串播/审片面板重排。`, 'error');
   }, [reviewInvalid, notify]);
 
   const saveProjectFile = useCallback(async () => {
-    const state = useEditorStore.getState();
     try {
-      const { playQueue: _legacyQueue, queueEnabled: _legacyQueueEnabled, ...cleanProject } = state.project;
-      const result = await filesApi.saveProject(cleanProject as typeof state.project);
+      const result = await filesApi.saveProject(useEditorStore.getState().project);
       if (!result) return;
       if (!result.canceled) notify(`${tx('工程已保存')}：${result.filePath || ''}`, 'ok');
     } catch (error) {
@@ -440,7 +443,13 @@ export default function App() {
       const result = await filesApi.openProject();
       if (!result) return;
       if (result.canceled || !result.project) return;
+      const seqBefore = useEditorStore.getState().commandError?.seq ?? 0;
       useEditorStore.getState().setProject(result.project as Project);
+      const failed = (useEditorStore.getState().commandError?.seq ?? 0) !== seqBefore;
+      if (failed) return; // 迁移/校验失败由统一 commandError toast 呈现；不触发丢弃原工程的改动
+      setProxyFailures({});
+      filesApi.restoreImageProxies(result.project)?.catch(() => undefined);
+      const migratedNote = result.migrated ? tx('（已自动升级为当前工程格式）') : '';
       const missing = result.missing || [];
       if (missing.length) {
         const names = missing
@@ -448,11 +457,11 @@ export default function App() {
           .map((item) => item.name)
           .join('、');
         notify(
-          `${tx('工程已打开')}：${missing.length} 个素材未找到（${names}${missing.length > 3 ? ' 等' : ''}），可重新导入后替换`,
+          `${tx('工程已打开')}${migratedNote}：${missing.length} 个素材未找到（${names}${missing.length > 3 ? ' 等' : ''}），可重新导入后替换`,
           'error',
         );
       } else {
-        notify(`${tx('工程已打开')}：${result.filePath || ''}`, 'ok');
+        notify(`${tx('工程已打开')}${migratedNote}：${result.filePath || ''}`, 'ok');
       }
     } catch (error) {
       notify(`${tx('打开工程失败')}：${error instanceof Error ? error.message : String(error)}`, 'error');
@@ -599,31 +608,51 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // 启动时检查上次崩溃恢复快照。
+  // 启动时检查上次崩溃恢复快照。P3b（B1）：过新/损坏的会话被拒绝时绝不自动覆盖，等待用户明确选择。
   useEffect(() => {
-    filesApi
-      .loadSession()
-      ?.then((data) => {
-        if (data && data.project) {
-          setRecoverable({ savedAt: data.savedAt, project: data.project as Project });
-        }
-        setSessionLoaded(true);
-        bootMark('renderer.sessionChecked', { hasRecovery: !!(data && data.project) });
-      })
-      .catch(() => {
-        setSessionLoaded(true);
-        bootMark('renderer.sessionChecked', { hasRecovery: false, failed: true });
-      });
-  }, []);
+    let alive = true;
+    try {
+      filesApi
+        .loadSession()
+        ?.then((data) => {
+          if (!alive) return;
+          if (data && 'rejected' in data && data.rejected) {
+            setSessionRejected({ reason: data.reason, message: data.message });
+          } else if (data && 'project' in data && data.project) {
+            setRecoverable({ savedAt: data.savedAt, project: data.project as Project });
+          }
+          setSessionLoaded(true);
+          bootMark('renderer.sessionChecked', {
+            hasRecovery: !!(data && 'project' in data && data.project),
+            rejected: !!(data && 'rejected' in data && data.rejected),
+          });
+        })
+        .catch(() => {
+          if (!alive) return;
+          setSessionRejected({
+            reason: 'unknown',
+            message: tx('读取上次会话失败，未恢复（原文件已保留）。'),
+          });
+          setSessionLoaded(true);
+          bootMark('renderer.sessionChecked', { hasRecovery: false, failed: true });
+        });
+    } catch {
+      setSessionRejected({ reason: 'unknown', message: tx('读取上次会话失败，未恢复（原文件已保留）。') });
+      setSessionLoaded(true);
+    }
+    return () => {
+      alive = false;
+    };
+  }, [tx]);
 
-  // 自动保存；等待用户处理恢复快照时不覆盖旧快照。
+  // 自动保存；等待用户处理恢复快照或被拒绝的旧会话时不覆盖旧快照。
   useEffect(() => {
-    if (!sessionLoaded || recoverable) return;
+    if (!sessionLoaded || recoverable || sessionRejected) return;
     const timer = window.setTimeout(() => {
       filesApi.saveSession(projectRef.current)?.catch(() => undefined);
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [project, sessionLoaded, recoverable]);
+  }, [project, sessionLoaded, recoverable, sessionRejected]);
 
   // 项目帧率 × 播放速度时钟；正放/倒放共用。开启串播时按队列逐段接续（只改播放层，不动时间线）。
   useEffect(() => {
@@ -638,7 +667,7 @@ export default function App() {
       const reverse = state.playDirection === 'reverse';
       const duration = Math.max(1, timelineDuration(state.project.tracks));
       const delta = ((now - anchorTime) / 1000) * state.project.fpsValue * state.playbackRate;
-      const plan = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+      const plan = state.project.reviewSequence?.length ? buildReviewPlan(state.project) : null;
       const segments = plan?.segments || [];
       let raw = reverse ? anchorFrame - delta : anchorFrame + delta;
       const jumpTo = (frame: number) => {
@@ -740,26 +769,43 @@ export default function App() {
    * 只有渲染层真解不了的格式（TGA/TIF）才需要等代理；PNG/JPG 不管多大都直接用原图播，
    * 代理在后台生成、就绪后自动切过去。代理模式=关闭时永不拦截。
    */
+  const sourceNeedsProxy = (source: Source) => {
+    if (source.type !== 'images') return false;
+    return source.assets.some((asset) => {
+      const ext = String(asset.ext || '').toLowerCase();
+      const undecodable = ext === 'tga' || ext === 'tif' || ext === 'tiff';
+      return undecodable && !asset.proxyUrl;
+    });
+  };
   const sourcesNeedProxy = () => {
     if (proxyMode === 'off') return false;
-    const state = useEditorStore.getState();
-    return state.project.sources.some((source) => {
-      if (source.type !== 'images') return false;
-      return source.assets.some((asset) => {
-        const ext = String(asset.ext || '').toLowerCase();
-        const undecodable = ext === 'tga' || ext === 'tif' || ext === 'tiff';
-        return undecodable && !asset.proxyUrl;
-      });
-    });
+    return useEditorStore.getState().project.sources.some(sourceNeedsProxy);
+  };
+  const failedProxySource = () => {
+    if (proxyMode === 'off') return null;
+    return (
+      useEditorStore
+        .getState()
+        .project.sources.find((source) => sourceNeedsProxy(source) && !!proxyFailures[source.id]) || null
+    );
   };
 
   useEffect(() => {
     if (playing && sourcesNeedProxy()) {
       setPlaying(false);
+      const failed = failedProxySource();
+      if (failed) {
+        // P3b：代理失败后不要再把播放挂入 pendingPlay（永久的“生成中”），提示并保持暂停。
+        notify(
+          `TGA/TIF 代理生成失败，无法播放「${failed.name}」：${proxyFailures[failed.id] || '请检查 FFmpeg 后重新导入'}；可重新导入或改用 PNG/JPG 序列`,
+          'error',
+        );
+        return;
+      }
       setPendingPlay(true);
       notify('TGA/TIF 序列需要先转代理，完成后自动播放', 'ok');
     }
-  }, [playing, project.sources, proxyMode, setPlaying, notify]);
+  }, [playing, project.sources, proxyMode, proxyFailures, setPlaying, notify]);
 
   useEffect(() => {
     if (pendingPlay && !sourcesNeedProxy()) {
@@ -769,12 +815,30 @@ export default function App() {
     }
   }, [pendingPlay, project.sources, proxyMode, setPlaying, notify]);
 
+  // 代理失败后，若已无对应源（重新导入/删除）则清掉失败态；同一源 id 的新的成功更新也会清。
+  useEffect(() => {
+    const ids = new Set(project.sources.map((source) => source.id));
+    setProxyFailures((current) => {
+      const keys = Object.keys(current);
+      if (!keys.some((id) => !ids.has(id))) return current;
+      const next = { ...current };
+      for (const id of keys) if (!ids.has(id)) delete next[id];
+      return next;
+    });
+  }, [project.sources]);
+
   // 代理更新与视频缩略图/代理。
   useEffect(() => {
     if (!window.api) return;
     const offProxy = window.api.on('proxy:updates', (payload) => {
       const data = payload as { sequenceId: string; updates: ProxyUpdate[] };
       const state = useEditorStore.getState();
+      setProxyFailures((current) => {
+        if (!(data.sequenceId in current)) return current;
+        const next = { ...current };
+        delete next[data.sequenceId];
+        return next;
+      });
       const source = state.project.sources.find((item) => item.id === data.sequenceId);
       if (source && source.type === 'images') {
         const assets = source.assets.map((asset) => {
@@ -797,8 +861,12 @@ export default function App() {
       setProxyStatus((current) => ({ ...current, [data.sequenceId]: { done: data.done, total: data.total } }));
     });
     const offError = window.api.on('proxy:error', (payload) => {
+      const data = payload as { sequenceId?: string; message?: string };
       setPendingPlay(false);
-      notify((payload as { message?: string }).message || '代理生成失败', 'error');
+      if (data.sequenceId) {
+        setProxyFailures((current) => ({ ...current, [data.sequenceId as string]: data.message || '代理生成失败' }));
+      }
+      notify(data.message || '代理生成失败', 'error');
     });
     const offVideo = window.api.on('video:derivative', (payload) => {
       const data = payload as {
@@ -1046,7 +1114,7 @@ export default function App() {
       if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
         const current = useEditorStore.getState();
         if (current.project.reviewSequence?.length) {
-          const planNow = buildReviewPlan(current.project, false);
+          const planNow = buildReviewPlan(current.project);
           const at = segmentAtSourceFrame(planNow, current.project.currentFrame);
           if (at) {
             const list = [...current.project.reviewSequence];
@@ -1077,21 +1145,7 @@ export default function App() {
         if (key === 'd' && event.shiftKey) {
           event.preventDefault();
           const project = useEditorStore.getState().project;
-          const clips = project.tracks.flatMap((track) => track.clips);
-          const projectSummary = {
-            fps: project.fpsValue,
-            size: `${project.width}×${project.height}`,
-            duration: clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0),
-            tracks: project.tracks.map((track) => ({ type: track.type, clips: track.clips.length })),
-            clips: clips.slice(0, 200).map((clip) => ({
-              type: clip.type,
-              sourceId: clip.sourceId,
-              start: clip.start,
-              duration: clip.duration,
-              inFrame: clip.inFrame,
-            })),
-            sources: project.sources.map((source) => ({ type: source.type, name: source.name })).slice(0, 200),
-          };
+          const projectSummary = buildProjectSummary(project);
           void windowAdapter
             .createDiagnostics({
               projectSummary,
@@ -1254,7 +1308,7 @@ export default function App() {
         }
         case 'segmentPrev': {
           event.preventDefault();
-          const planPrev = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+          const planPrev = state.project.reviewSequence?.length ? buildReviewPlan(state.project) : null;
           if (planPrev?.segments.length) {
             const at = segmentAtSourceFrame(planPrev, state.project.currentFrame);
             const index = at ? Math.max(0, at.index - 1) : 0;
@@ -1265,7 +1319,7 @@ export default function App() {
         }
         case 'segmentNext': {
           event.preventDefault();
-          const planNext = state.project.reviewSequence?.length ? buildReviewPlan(state.project, false) : null;
+          const planNext = state.project.reviewSequence?.length ? buildReviewPlan(state.project) : null;
           if (planNext?.segments.length) {
             const at = segmentAtSourceFrame(planNext, state.project.currentFrame);
             const index = at ? Math.min(planNext.segments.length - 1, at.index + 1) : 0;
@@ -1379,8 +1433,12 @@ export default function App() {
 
   const restoreSession = () => {
     if (!recoverable) return;
+    const seqBefore = useEditorStore.getState().commandError?.seq ?? 0;
     setProject(recoverable.project);
+    if ((useEditorStore.getState().commandError?.seq ?? 0) !== seqBefore) return; // 恢复失败：保留旧会话，不覆盖
     setRecoverable(null);
+    setProxyFailures({});
+    filesApi.restoreImageProxies(recoverable.project)?.catch(() => undefined);
     requestAnimationFrame(() => bootMark('renderer.sessionRestored'));
     notify('已恢复上次会话', 'ok');
   };
@@ -1389,6 +1447,12 @@ export default function App() {
     await filesApi.clearSession()?.catch(() => undefined);
     setRecoverable(null);
     notify('已丢弃恢复快照');
+  };
+
+  const discardRejectedSession = async () => {
+    await filesApi.clearSession()?.catch(() => undefined);
+    setSessionRejected(null);
+    notify('已丢弃旧会话');
   };
 
   const startInspectorDrag = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1748,8 +1812,25 @@ export default function App() {
         </div>
       </header>
 
-      {(recoverable || proxyEntries.length > 0 || pendingPlay) && (
+      {(recoverable || sessionRejected || proxyEntries.length > 0 || pendingPlay) && (
         <div className="recovery-banner">
+          {sessionRejected && (
+            <>
+              <span>{sessionRejected.message}</span>
+              <button
+                className="mini-btn"
+                onClick={() => {
+                  setSessionRejected(null);
+                  notify('将继续自动保存并覆盖上次会话', 'ok');
+                }}
+              >
+                {tx('忽略并继续（覆盖旧会话）')}
+              </button>
+              <button className="mini-btn" onClick={() => void discardRejectedSession()}>
+                {tx('丢弃旧会话')}
+              </button>
+            </>
+          )}
           {recoverable && (
             <>
               <span>

@@ -1274,6 +1274,7 @@ function registerIpc() {
     return result;
   });
   ipcMain.handle('p1:clearSession', async () => p1.clearSession());
+  ipcMain.handle('p1:restoreImageProxies', async (_event, project) => p1.restoreImageProxies(project));
 
   ipcMain.handle('p1:beginExport', async (_event, payload) => {
     try {
@@ -1561,11 +1562,7 @@ function registerIpc() {
     return info;
   });
 
-  ipcMain.handle('app:saveProject', async (_event, project) => {
-    const cleanProject = project && typeof project === 'object' ? { ...project } : project;
-    if (cleanProject && typeof cleanProject === 'object') { delete cleanProject.playQueue; delete cleanProject.queueEnabled; }
-    return projectStore.save(cleanProject);
-  });
+  ipcMain.handle('app:saveProject', async (_event, project) => projectStore.save(project));
 
   ipcMain.handle('app:openProject', async () => projectStore.open());
 

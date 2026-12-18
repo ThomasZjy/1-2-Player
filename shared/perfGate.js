@@ -125,7 +125,6 @@
       }
       if (!finite(absolute)) {
         blocked('BUDGET_MISSING_METRIC', '预算缺少门禁指标 ' + key + ' 的绝对上限', { metric: key });
-        continue;
       }
     }
     if (reasons.length > 0)

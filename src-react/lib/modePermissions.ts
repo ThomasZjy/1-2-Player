@@ -18,29 +18,12 @@ export function canEditTimeline(mode: EditorMode): boolean {
   return can(mode, 'timeline.edit');
 }
 
-// 兼容旧调用名：语义与 canEditTimeline 相同（legacy effects 模式不可改结构）。
-export function canEditStructure(mode: EditorMode): boolean {
-  return canEditTimeline(mode);
-}
-
 export function canEditEffects(mode: EditorMode): boolean {
-  // Orbit 起“剪辑”承担效果参数层（审片只读）；旧 effects 模式保留兼容。
+  // 两模式：剪辑承担效果参数层，审片只读。
   return can(mode, 'effect.edit');
 }
 
 export function canEditReview(mode: EditorMode): boolean {
   // 审片可重排待播；剪辑也可编辑待播，二者都拥有 review.edit。
   return can(mode, 'review.edit');
-}
-
-export function modeLabel(mode: EditorMode): string {
-  if (mode === 'review') return '审片';
-  if (mode === 'effects') return '效果';
-  return '剪辑';
-}
-
-export function modeHint(mode: EditorMode): string {
-  if (mode === 'review') return '审片模式：可播放、重排审片序列与标注，时间线结构只读。';
-  if (mode === 'effects') return '效果模式：可调不透明度、缩放、位置与淡入淡出，不改片段结构。';
-  return '剪辑模式：可移动、裁剪、分割、删除片段与轨道，也可调效果参数与镜像。';
 }

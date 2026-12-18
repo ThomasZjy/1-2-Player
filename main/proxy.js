@@ -123,11 +123,11 @@ async function generate(job, assets, sourceFor, stage, vf, quality, caps, onProg
       for (const asset of partAssets) {
         const filePath = path.join(outDir, asset.id + '.' + ext);
         const url = media.registerFile(filePath).url;
-        const update =
-          stage === 'proxy'
-            ? sequences.setAssetUrls(job.sequence.id, asset.id, { proxyUrl: url, proxyPath: filePath })
-            : sequences.setAssetUrls(job.sequence.id, asset.id, { thumbUrl: url, thumbPath: filePath });
-        if (update) onProgress(update);
+        const fields =
+          stage === 'proxy' ? { proxyUrl: url, proxyPath: filePath } : { thumbUrl: url, thumbPath: filePath };
+        const update = sequences.setAssetUrls(job.sequence.id, asset.id, fields);
+        // B6/B8：未注册的临时序列（如旧工程重开补建代理）不在 sequences 表里，仍上报同形更新，由 App 按 source.id 回填。
+        onProgress(update || { assetId: asset.id, ...fields });
       }
     }
   }

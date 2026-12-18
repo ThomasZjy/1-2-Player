@@ -4,13 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
 
-function root() {
+/** 候选缓存根（B6）：只列路径、不创建目录；root() 在其上探测可写目录。 */
+function candidateRoots() {
   const userData = app.getPath('userData');
-  const candidates = [
+  return [
     path.join(userData, 'cache'),
     path.join(userData, 'cache-alt'),
     path.join(app.getPath('temp'), '1-2-Player-cache'),
   ];
+}
+
+function root() {
+  const candidates = candidateRoots();
   for (const candidate of candidates) {
     try {
       fs.mkdirSync(candidate, { recursive: true });
@@ -81,4 +86,4 @@ function removeSequence(sequenceId) {
   } catch {}
 }
 
-module.exports = { root, ensure, sequenceDir, cleanup, removeSequence, dirSize };
+module.exports = { candidateRoots, root, ensure, sequenceDir, cleanup, removeSequence, dirSize };

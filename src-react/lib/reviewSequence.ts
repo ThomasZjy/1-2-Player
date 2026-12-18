@@ -31,7 +31,7 @@ export interface ReviewPlanSegment {
 export interface ReviewPlan {
   segments: ReviewPlanSegment[];
   duration: number;
-  source: 'explicit' | 'queue' | 'timeline';
+  source: 'explicit' | 'timeline';
   invalid: number;
 }
 
@@ -157,13 +157,12 @@ function normalizeSegment(
 }
 
 /**
- * 审片序列的唯一定义：
+ * 审片序列的唯一定义（P3b 起移除旧串播队列分支）：
  * 1. 显式 reviewSequence；
- * 2. 旧串播队列（仅在 queueEnabled 打开时）；
- * 3. 时间线顺序。
+ * 2. 时间线顺序。
  * 结果只读，seqStart/seqEnd 每次现算，不写回工程。
  */
-export function buildReviewPlan(project: Project, legacyQueueEnabled = true): ReviewPlan {
+export function buildReviewPlan(project: Project): ReviewPlan {
   const invalid = { count: 0 };
   const explicit = Array.isArray(project.reviewSequence) ? project.reviewSequence : [];
   let source: ReviewPlan['source'] = 'explicit';
@@ -174,44 +173,22 @@ export function buildReviewPlan(project: Project, legacyQueueEnabled = true): Re
       .map((segment, index) => normalizeSegment(project, segment, index, invalid))
       .filter((segment): segment is Omit<ReviewPlanSegment, 'seqStart' | 'seqEnd'> => Boolean(segment));
   } else {
-    source = 'queue';
-    const queue = legacyQueueEnabled && Array.isArray(project.playQueue) ? project.playQueue : [];
-    const byId = new Map(visualClips(project).map((entry) => [entry.clip.id, entry]));
-    const ordered = queue.map((id) => byId.get(id)).filter((entry): entry is FoundClip => Boolean(entry));
-    if (ordered.length) {
-      for (const entry of ordered) {
-        segments.push({
-          id: `queue-${entry.clip.id}`,
-          clipId: entry.clip.id,
-          trackId: entry.track.id,
-          name: entry.clip.name,
-          in: 0,
-          out: Math.max(1, Math.round(entry.clip.duration)),
-          length: Math.max(1, Math.round(entry.clip.duration)),
-          sourceStart: entry.clip.start,
-          sourceEnd: entry.clip.start + Math.max(1, Math.round(entry.clip.duration)),
-          clip: entry.clip,
-          track: entry.track,
-        });
-      }
-    } else {
-      source = 'timeline';
-      for (const entry of timelineClips(project)) {
-        const length = Math.max(1, Math.round(entry.clip.duration));
-        segments.push({
-          id: `timeline-${entry.clip.id}`,
-          clipId: entry.clip.id,
-          trackId: entry.track.id,
-          name: entry.clip.name,
-          in: 0,
-          out: length,
-          length,
-          sourceStart: entry.clip.start,
-          sourceEnd: entry.clip.start + length,
-          clip: entry.clip,
-          track: entry.track,
-        });
-      }
+    source = 'timeline';
+    for (const entry of timelineClips(project)) {
+      const length = Math.max(1, Math.round(entry.clip.duration));
+      segments.push({
+        id: `timeline-${entry.clip.id}`,
+        clipId: entry.clip.id,
+        trackId: entry.track.id,
+        name: entry.clip.name,
+        in: 0,
+        out: length,
+        length,
+        sourceStart: entry.clip.start,
+        sourceEnd: entry.clip.start + length,
+        clip: entry.clip,
+        track: entry.track,
+      });
     }
   }
 
@@ -264,8 +241,6 @@ export function soloProjectForSegment(project: Project, segment: ReviewPlanSegme
     tracks: [track],
     montage: undefined,
     reviewSequence: undefined,
-    playQueue: undefined,
-    queueEnabled: false,
     currentFrame: segment.sourceStart,
   };
 }
@@ -359,8 +334,6 @@ export function compositeProjectForSegment(
       tracks,
       montage: undefined,
       reviewSequence: undefined,
-      playQueue: undefined,
-      queueEnabled: false,
       currentFrame: 0,
     },
     frame: 0,
@@ -409,8 +382,6 @@ export function transitionProjectForSegments(
       tracks: [track],
       montage: undefined,
       reviewSequence: undefined,
-      playQueue: undefined,
-      queueEnabled: false,
     },
     frame: previous.length,
     duration,

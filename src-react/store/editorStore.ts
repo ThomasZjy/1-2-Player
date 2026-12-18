@@ -47,6 +47,7 @@ import type { PlacementOptions, PlacementOutcome } from '../lib/importPlacement'
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
 import { normalizeTimeDisplay } from '../../shared/timecode.js';
 import { normalizeChromaKey } from '../../shared/chromaKey.js';
+import { migrateProject } from '../../shared/projectMigration.js';
 import { COMMAND_LIST, COMMANDS, authorizeCommand } from '../lib/commands';
 import type { Capability, CommandErrorState, CommandResult, ProjectCommand } from '../lib/commands';
 
@@ -153,15 +154,10 @@ interface EditorState {
   updateSequence: (sequenceId: string, updater: (sequence: Sequence) => Sequence, coalesceKey?: string) => void;
   loopPlayback: boolean;
   toggleLoop: () => void;
-  /** 串播队列：按播放顺序排列的片段 id；为空时按时间线位置自动排列。 */
-  playQueue: string[];
-  queueEnabled: boolean;
-  setPlayQueue: (clipIds: string[]) => void;
-  /** 审片序列；null 清除并回退到串播/时间线。 */
+  /** 审片序列；null 清除并回退到时间线。 */
   setReviewSequence: (segments: import('../types').ReviewSegment[] | null) => void;
   /** T13：把刚导入的一批素材按用户选择的摆放方式入库/入轨；一次操作只记一步撤销。 */
   placeImportedSources: (sources: Source[], options: PlacementOptions) => PlacementOutcome;
-  toggleQueueEnabled: () => void;
   stepImage: (direction: number) => void;
   setFps: (fps: string) => void;
   addSource: (source: Source) => void;
@@ -291,18 +287,9 @@ function splitReviewSequence(project: Project, clipId: string, rightClipId: stri
   return { ...project, reviewSequence: next };
 }
 
-function storedQueue(): string[] {
-  try {
-    const raw = window.localStorage.getItem('p12.playQueue');
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-/** 兼容旧会话：补齐 clip.crop / transform / keyframes、source.alignment 等字段。 */
+/** P3b：先迁移到当前 schema（v1→v2 去掉 legacy queue/version），再补齐默认字段。迁移失败会抛出带 code 的错误。 */
 export function normalizeProject(project: Project): Project {
+  project = migrateProject(project) as Project;
   const crop = clampCrop(project.crop || zeroCrop());
   const seen = new Set<string>();
   const tracks = (project.tracks || []).map((track) => ({
@@ -353,7 +340,7 @@ export function normalizeProject(project: Project): Project {
   }));
   return {
     ...project,
-    version: 1,
+    schemaVersion: 2,
     width: Math.max(64, Math.round(project.width || 1920)),
     height: Math.max(64, Math.round(project.height || 1080)),
     crop,
@@ -892,10 +879,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
   };
 
   const restore = (target: Project, selectedId: string | null) => {
-    const current = get();
-    const project = clampFrameFor(
-      normalizeProject({ ...target, playQueue: current.playQueue, queueEnabled: current.queueEnabled }),
-    );
+    const project = clampFrameFor(normalizeProject(target));
     const exists = !!selectedId && project.tracks.some((track) => track.clips.some((clip) => clip.id === selectedId));
     const nextSelected = exists ? selectedId : null;
     set({ project, selectedClipId: nextSelected, selectedClipIds: nextSelected ? [nextSelected] : [], playing: false });
@@ -936,19 +920,11 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     clipboard: null,
     clipboardCut: false,
     loopPlayback: false,
-    playQueue: storedQueue(),
-    queueEnabled: window.localStorage.getItem('p12.queueEnabled') === '1',
     history: emptyHistory(),
     setProject: (project) => {
       const normalized = clampFrameFor(normalizeProject(project));
-      const liveClipIds = new Set(normalized.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
-      const queue = (Array.isArray(normalized.playQueue) ? normalized.playQueue : storedQueue()).filter((id) =>
-        liveClipIds.has(id),
-      );
       set({
         project: normalized,
-        playQueue: queue,
-        queueEnabled: !!normalized.queueEnabled,
         scopeClipId: null,
         scopeSequenceId: null,
         scopeSequenceStart: 0,
@@ -1657,17 +1633,6 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         },
       });
     },
-    setPlayQueue: (clipIds) => {
-      const next = clipIds.filter((id) => typeof id === 'string');
-      window.localStorage.setItem('p12.playQueue', JSON.stringify(next));
-      set({ playQueue: next });
-    },
-    toggleQueueEnabled: () =>
-      set((state) => {
-        const next = !state.queueEnabled;
-        window.localStorage.setItem('p12.queueEnabled', next ? '1' : '0');
-        return { queueEnabled: next };
-      }),
     stepImage: (direction) => {
       const state = get();
       const frame = state.project.currentFrame;

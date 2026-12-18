@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, TimeDisplay } from '../types';
+import { buildProjectSummary, DIAGNOSTICS_UI_NOTE } from '../../shared/diagnostics.js';
 import { normalizeTimeDisplay } from '../../shared/timecode.js';
 import { setLocale, translatePhrase, useT } from '../lib/i18n';
-import { useEditorStore } from '../store/editorStore';
+import { isPresetId, PRESET_OPTIONS } from '../lib/presets';
 import {
-  DEFAULT_SHORTCUTS,
-  SHORTCUT_DEFINITIONS,
-  SHORTCUT_SCOPES,
   comboLabel,
+  DEFAULT_SHORTCUTS,
   findShortcutConflict,
   listShortcutConflicts,
   normalizeCombo,
-  shortcutsByScope,
+  SHORTCUT_DEFINITIONS,
+  SHORTCUT_SCOPES,
   type ShortcutAction,
+  shortcutsByScope,
 } from '../lib/shortcuts';
-import { PRESET_OPTIONS, isPresetId } from '../lib/presets';
 import { applyTheme } from '../lib/theme';
+import { useEditorStore } from '../store/editorStore';
+import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, TimeDisplay } from '../types';
+
 const tx = translatePhrase;
 
 type Tab = 'load' | 'edit' | 'export' | 'maya' | 'perf' | 'keys' | 'project';
@@ -1054,23 +1056,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                         if (diagBusy) return;
                         setDiagBusy(true);
                         const project = useEditorStore.getState().project;
-                        const clips = project.tracks.flatMap((track) => track.clips);
-                        const projectSummary = {
-                          fps: project.fpsValue,
-                          size: `${project.width}×${project.height}`,
-                          duration: clips.reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0),
-                          tracks: project.tracks.map((track) => ({ type: track.type, clips: track.clips.length })),
-                          clips: clips.slice(0, 200).map((clip) => ({
-                            type: clip.type,
-                            sourceId: clip.sourceId,
-                            start: clip.start,
-                            duration: clip.duration,
-                            inFrame: clip.inFrame,
-                          })),
-                          sources: project.sources
-                            .map((source) => ({ type: source.type, name: source.name }))
-                            .slice(0, 200),
-                        };
+                        const projectSummary = buildProjectSummary(project);
                         void window.api
                           ?.createDiagnostics({
                             projectSummary,
@@ -1091,11 +1077,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                       {tx(diagBusy ? '生成中…' : '生成诊断包')}
                     </button>
                   </div>
-                  <p className="muted small">
-                    {tx(
-                      '生成一个 zip：版本与系统信息、最近日志、设置副本和当前工程摘要。不含任何素材与画面，日志中的本机路径已脱敏。出问题时请把它连同「做了什么 / 期望 / 实际」一起发给开发者。',
-                    )}
-                  </p>
+                  <p className="muted small">{tx(DIAGNOSTICS_UI_NOTE)}</p>
                   {diagPath && (
                     <p className="note-ok small">
                       {tx('已生成：')}

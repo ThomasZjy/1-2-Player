@@ -62,7 +62,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   const selectedClip =
     project.tracks.flatMap((track) => track.clips).find((clip) => clip.id === selectedClipId) || null;
   const total = Math.max(1, timelineDuration(project.tracks));
-  const reviewTotal = project.reviewSequence?.length ? buildReviewPlan(project, false).duration : 0;
+  const reviewTotal = project.reviewSequence?.length ? buildReviewPlan(project).duration : 0;
   const initialStart = project.exportRange ? project.exportRange.start + 1 : 1;
   const initialEnd = project.exportRange ? project.exportRange.end : total;
   const [format, setFormat] = useState<'mov' | 'mp4' | 'prores' | 'dnxhr' | 'png' | 'exr' | 'tiff'>('mov');

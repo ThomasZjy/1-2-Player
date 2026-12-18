@@ -1,0 +1,166 @@
+{
+  "format": "1-2-player-project",
+  "formatVersion": 1,
+  "savedAt": "2025-05-01T00:00:00.000Z",
+  "project": {
+    "version": 1,
+    "name": "旧工程 1.2.5（脱敏夹具）",
+    "fps": "24",
+    "fpsValue": 24,
+    "width": 1920,
+    "height": 1080,
+    "playQueue": [
+      "clip-a",
+      "clip-b"
+    ],
+    "queueEnabled": true,
+    "currentFrame": 1,
+    "exportRange": null,
+    "markers": [],
+    "sources": [
+      {
+        "id": "src-a",
+        "type": "images",
+        "name": "shot",
+        "prefix": "shot",
+        "fps": "24",
+        "fpsValue": 24,
+        "width": 1920,
+        "height": 1080,
+        "defaultHold": 1,
+        "alignment": "automatic",
+        "assets": [
+          {
+            "id": "asset-a1",
+            "name": "shot.0001",
+            "path": "./media/shot.0001.png",
+            "ext": "png",
+            "size": 1024,
+            "frameNumber": 1,
+            "originalUrl": "file:///C:/secret/shot.0001.png",
+            "proxyUrl": null,
+            "proxyPath": null,
+            "thumbUrl": null,
+            "thumbPath": null,
+            "width": 1920,
+            "height": 1080,
+            "hasAlpha": false
+          }
+        ],
+        "missingFrames": [],
+        "missingCount": 0
+      }
+    ],
+    "tracks": [
+      {
+        "id": "video-1",
+        "type": "video",
+        "name": "视频 1",
+        "muted": false,
+        "volume": 100,
+        "clips": [
+          {
+            "opacity": 1,
+            "disabled": false,
+            "blendMode": "normal",
+            "reverse": false,
+            "freezeFrame": false,
+            "id": "clip-a",
+            "name": "镜头 A（缺省可选字段）",
+            "type": "images",
+            "sourceId": "src-a",
+            "start": 0,
+            "duration": 2,
+            "inFrame": 1,
+            "outFrame": 1,
+            "holds": {
+              "asset-a1": 2
+            }
+          },
+          {
+            "opacity": 1,
+            "disabled": false,
+            "blendMode": "normal",
+            "reverse": false,
+            "freezeFrame": false,
+            "id": "clip-b",
+            "name": "镜头 B（带裁剪/变换/关键帧）",
+            "type": "images",
+            "sourceId": "src-a",
+            "start": 2,
+            "duration": 2,
+            "inFrame": 1,
+            "outFrame": 1,
+            "holds": {
+              "asset-a1": 2
+            },
+            "crop": {
+              "left": 0.1,
+              "top": 0.05,
+              "right": 0.1,
+              "bottom": 0.05
+            },
+            "transform": {
+              "scale": 1.1,
+              "x": 2,
+              "y": -3,
+              "rotation": 5
+            },
+            "keyframes": [
+              {
+                "frame": 0,
+                "opacity": 1,
+                "scale": 1.1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "id": "seq-nested",
+        "name": "嵌套序列 1.2.5",
+        "tracks": [
+          {
+            "id": "video-1",
+            "type": "video",
+            "name": "视频 1",
+            "muted": false,
+            "volume": 100,
+            "clips": [
+              {
+                "opacity": 1,
+                "disabled": false,
+                "blendMode": "normal",
+                "reverse": false,
+                "freezeFrame": false,
+                "id": "clip-nested",
+                "name": "嵌套镜头",
+                "type": "images",
+                "sourceId": "src-a",
+                "start": 0,
+                "duration": 2,
+                "inFrame": 1,
+                "outFrame": 1,
+                "holds": {
+                  "asset-a1": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "reviewSequence": [
+      {
+        "id": "rs-1",
+        "clipId": "clip-a",
+        "trackId": "video-1",
+        "in": 0,
+        "out": 2,
+        "name": "镜头 A 审片段"
+      }
+    ]
+  }
+}
