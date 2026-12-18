@@ -147,6 +147,14 @@
       "suites": [
         "full"
       ]
+    },
+    {
+      "name": "t22-verify",
+      "file": "demo/tools/t22-verify.mjs",
+      "defaultPort": 9495,
+      "suites": [
+        "full"
+      ]
     }
   ]
 }
