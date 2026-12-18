@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { AnnotationLayer, AnnotationTool } from '../types';
+import type { AnnotationLayer, BrushTool } from '../types';
 
 const COLORS = ['#ff4d4f', '#ffd166', '#4ade80', '#38bdf8', '#ffffff', '#111827'];
-const TOOLS: [AnnotationTool, string][] = [
+const TOOLS: [BrushTool, string][] = [
   ['pen', '画笔'],
   ['line', '直线'],
   ['arrow', '箭头'],
   ['rect', '矩形'],
   ['ellipse', '椭圆'],
+  ['eraser', '橡皮擦'],
 ];
 
 interface BrushState {
-  tool: AnnotationTool;
+  tool: BrushTool;
   color: string;
   width: number;
   layer: AnnotationLayer;
@@ -27,7 +28,7 @@ function loadState(): BrushState {
     const raw = window.localStorage.getItem('p12.brushState');
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<BrushState>;
-      const tool = TOOLS.some(([id]) => id === parsed.tool) ? (parsed.tool as AnnotationTool) : 'pen';
+      const tool = TOOLS.some(([id]) => id === parsed.tool) ? (parsed.tool as BrushTool) : 'pen';
       return {
         tool,
         color: typeof parsed.color === 'string' ? parsed.color : '#ff4d4f',
@@ -41,7 +42,7 @@ function loadState(): BrushState {
     }
   } catch {}
   return {
-    tool: 'pen' as AnnotationTool,
+    tool: 'pen' as BrushTool,
     color: '#ff4d4f',
     width: 6,
     layer: 'foreground',
@@ -284,6 +285,20 @@ export default function BrushToolboxWindow() {
         <div className="brush-os-actions">
           <button className="mini-btn" onClick={() => send({ type: 'undo' })}>
             撤销上一笔
+          </button>
+          <button
+            className="mini-btn"
+            title="一次清除全部帧、前景和背景里的所有画笔标注"
+            onClick={() => send({ type: 'clearAll' })}
+          >
+            清空全部标注
+          </button>
+          <button
+            className="mini-btn"
+            title="清除当前帧画面可见的全部画笔标注（包括背景和跨帧持续到当前帧的笔）"
+            onClick={() => send({ type: 'clearFrame' })}
+          >
+            清空当前帧
           </button>
           <button className="mini-btn" onClick={closeBrush}>
             退出画笔

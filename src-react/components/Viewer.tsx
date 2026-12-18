@@ -20,7 +20,7 @@ import {
 } from '../lib/reviewSequence';
 import { comboLabel } from '../lib/shortcuts';
 import { useEditorStore } from '../store/editorStore';
-import type { AnnotationLayer, AnnotationTool } from '../types';
+import type { AnnotationLayer, AnnotationTool, BrushTool } from '../types';
 import { useT } from '../lib/i18n';
 import { translatePhrase } from '../lib/i18n';
 import { compareModeLabel, type CompareMode } from '../lib/viewerCompare';
@@ -282,7 +282,7 @@ export default function Viewer({
   }, [compareOpen]);
   const brushDefaults = useRef(loadBrushState()).current;
   const [paintActive, setPaintActive] = useState(false);
-  const [paintTool, setPaintTool] = useState<AnnotationTool>((brushDefaults.tool as AnnotationTool) || 'pen');
+  const [paintTool, setPaintTool] = useState<BrushTool>((brushDefaults.tool as BrushTool) || 'pen');
   const [paintColor, setPaintColor] = useState(String(brushDefaults.color || '#ff4d4f'));
   const [paintWidth, setPaintWidth] = useState(Number(brushDefaults.width) || 6);
   const [paintLayer, setPaintLayer] = useState<AnnotationLayer>(
@@ -302,6 +302,9 @@ export default function Viewer({
   const addAnnotation = useEditorStore((state) => state.addAnnotation);
   const setAnnotationView = useEditorStore((state) => state.setAnnotationView);
   const undoAnnotationAtFrame = useEditorStore((state) => state.undoAnnotationAtFrame);
+  const clearAnnotations = useEditorStore((state) => state.clearAnnotations);
+  const clearAnnotationsAtFrame = useEditorStore((state) => state.clearAnnotationsAtFrame);
+  const eraseAnnotations = useEditorStore((state) => state.eraseAnnotations);
 
   useEffect(() => {
     window.localStorage.setItem(
@@ -376,7 +379,7 @@ export default function Viewer({
   useEffect(() => {
     const off = window.api?.on('p1:brush-command', (data) => {
       const command = data as { type?: string; value?: unknown };
-      if (command?.type === 'tool') setPaintTool(command.value as AnnotationTool);
+      if (command?.type === 'tool') setPaintTool(command.value as BrushTool);
       else if (command?.type === 'color') setPaintColor(String(command.value || '#ff4d4f'));
       else if (command?.type === 'width') setPaintWidth(Math.max(1, Math.min(24, Number(command.value) || 6)));
       else if (command?.type === 'layer') setPaintLayer(command.value === 'background' ? 'background' : 'foreground');
@@ -392,9 +395,11 @@ export default function Viewer({
         setPaintOnionCount(value);
         setAnnotationView({ onionCount: value });
       } else if (command?.type === 'undo') undoAnnotationAtFrame(project.currentFrame, paintLayer);
+      else if (command?.type === 'clearAll') clearAnnotations();
+      else if (command?.type === 'clearFrame') clearAnnotationsAtFrame(project.currentFrame);
     });
     return off;
-  }, [undoAnnotationAtFrame, project.currentFrame, paintLayer]);
+  }, [undoAnnotationAtFrame, clearAnnotations, clearAnnotationsAtFrame, project.currentFrame, paintLayer]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1030,7 +1035,8 @@ export default function Viewer({
               width={paintWidth}
               duration={paintDuration}
               view={viewRef.current}
-              onCommit={(points) =>
+              onCommit={(points) => {
+                if (paintTool === 'eraser') return;
                 addAnnotation({
                   tool: paintTool,
                   color: paintColor,
@@ -1040,8 +1046,9 @@ export default function Viewer({
                   layer: paintLayer,
                   opacity: paintOpacity,
                   points,
-                })
-              }
+                });
+              }}
+              onErase={(points, eraserWidth) => eraseAnnotations(project.currentFrame, paintLayer, points, eraserWidth)}
             />
             {showStats && !reviewMode && <PerfOverlay compositor={compositor} onClose={onHideStats} />}
             <span className="viewport-label">

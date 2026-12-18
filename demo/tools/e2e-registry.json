@@ -131,6 +131,14 @@
       "suites": [
         "full"
       ]
+    },
+    {
+      "name": "t20-verify",
+      "file": "demo/tools/t20-verify.mjs",
+      "defaultPort": 9492,
+      "suites": [
+        "full"
+      ]
     }
   ]
 }

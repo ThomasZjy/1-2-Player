@@ -466,6 +466,7 @@ export interface MontageWindowPayload {
 
 export type AnnotationTool = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse';
 export type AnnotationLayer = 'foreground' | 'background';
+export type BrushTool = AnnotationTool | 'eraser';
 export interface AnnotationView {
   onion?: boolean;
   onionCount?: number;
@@ -474,6 +475,12 @@ export interface AnnotationView {
 export interface AnnotationPoint {
   x: number;
   y: number;
+}
+
+/** 橡皮擦局部遮罩：归一化点列 + 与 width 同单位的擦除宽度。 */
+export interface AnnotationErasure {
+  points: AnnotationPoint[];
+  width: number;
 }
 
 export interface Annotation {
@@ -489,6 +496,8 @@ export interface Annotation {
   layer?: AnnotationLayer;
   /** 不透明度 0–100，旧数据缺省 100。 */
   opacity?: number;
+  /** T19 橡皮擦遮罩：沿这些擦除轨迹挖空本标注，不改变原始几何。 */
+  erasures?: AnnotationErasure[];
 }
 
 export interface ScanGroup {

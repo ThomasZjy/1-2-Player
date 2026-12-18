@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import type {
   PsdLayerInput,
   AlignmentMode,
+  Annotation,
+  AnnotationErasure,
+  AnnotationLayer,
+  AnnotationPoint,
   AudioClip,
   ChromaKeySettings,
   Clip,
@@ -132,6 +136,8 @@ interface EditorState {
   updateAnnotation: (id: string, patch: Partial<Omit<import('../types').Annotation, 'id'>>) => void;
   removeAnnotation: (id: string) => void;
   clearAnnotations: () => void;
+  clearAnnotationsAtFrame: (frame: number) => void;
+  eraseAnnotations: (frame: number, layer: AnnotationLayer, points: AnnotationPoint[], width: number) => void;
   setAnnotationView: (patch: Partial<import('../types').AnnotationView>) => void;
   undoAnnotationAtFrame: (frame: number, layer?: import('../types').AnnotationLayer) => void;
   /** 把选中的片段合并成一条嵌套序列，并用一个序列片段替换它们（最多两层）。 */
@@ -432,6 +438,7 @@ export function normalizeProject(project: Project): Project {
         duration: Math.max(1, Math.round(item.duration || 1)),
         layer: (item.layer === 'background' ? 'background' : 'foreground') as import('../types').AnnotationLayer,
         opacity: Math.max(0, Math.min(100, Math.round(Number(item.opacity ?? 100)))),
+        erasures: normalizeAnnotationErasures(item.erasures),
         points: item.points
           .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
           .map((point) => ({ x: Math.max(0, Math.min(1, point.x)), y: Math.max(0, Math.min(1, point.y)) })),
@@ -741,6 +748,54 @@ function resolveInsertStart(clips: Clip[], movingId: string, desired: number, du
     next = hit.start + hit.duration;
   }
   return next;
+}
+
+function annotationNearEraser(
+  item: Annotation,
+  stroke: AnnotationPoint[],
+  eraserWidth: number,
+  projectWidth: number,
+  projectHeight: number,
+): boolean {
+  if (!item.points.length) return false;
+  let ax0 = Infinity,
+    ay0 = Infinity,
+    ax1 = -Infinity,
+    ay1 = -Infinity;
+  for (const point of item.points) {
+    if (point.x < ax0) ax0 = point.x;
+    if (point.x > ax1) ax1 = point.x;
+    if (point.y < ay0) ay0 = point.y;
+    if (point.y > ay1) ay1 = point.y;
+  }
+  let ex0 = Infinity,
+    ey0 = Infinity,
+    ex1 = -Infinity,
+    ey1 = -Infinity;
+  for (const point of stroke) {
+    if (point.x < ex0) ex0 = point.x;
+    if (point.x > ex1) ex1 = point.x;
+    if (point.y < ey0) ey0 = point.y;
+    if (point.y > ey1) ey1 = point.y;
+  }
+  const half = (item.width + eraserWidth) / 2;
+  const padX = half / Math.max(1, projectWidth);
+  const padY = half / Math.max(1, projectHeight);
+  return ax0 - padX <= ex1 && ax1 + padX >= ex0 && ay0 - padY <= ey1 && ay1 + padY >= ey0;
+}
+
+function normalizeAnnotationErasures(list: AnnotationErasure[] | undefined): AnnotationErasure[] | undefined {
+  if (!Array.isArray(list) || list.length === 0) return undefined;
+  const cleaned: AnnotationErasure[] = [];
+  for (const erasure of list) {
+    if (!erasure || !Array.isArray(erasure.points)) continue;
+    const points = erasure.points
+      .filter((point) => point && Number.isFinite(point.x) && Number.isFinite(point.y))
+      .map((point) => ({ x: Math.max(0, Math.min(1, point.x)), y: Math.max(0, Math.min(1, point.y)) }));
+    if (points.length < 2) continue;
+    cleaned.push({ points, width: Math.max(1, Math.min(500, Number(erasure.width) || 24)) });
+  }
+  return cleaned.length ? cleaned.slice(-200) : undefined;
 }
 
 export const useEditorStore = create<EditorState>()((set, get) => {
@@ -1307,6 +1362,39 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         annotations: (project.annotations || []).filter((item) => item.id !== id),
       })),
     clearAnnotations: () => mutate('清空画笔标注', (project) => ({ ...project, annotations: [] })),
+    clearAnnotationsAtFrame: (frame) =>
+      mutate('清空当前帧标注', (project) => {
+        const annotations = project.annotations || [];
+        const next = annotations.filter((item) => {
+          const itemLayer = item.layer || 'foreground';
+          if (itemLayer === 'background') return false;
+          const end = item.frame + Math.max(1, item.duration);
+          return frame < item.frame || frame >= end;
+        });
+        if (next.length === annotations.length) return project;
+        return { ...project, annotations: next };
+      }),
+    eraseAnnotations: (frame, layer, points, width) =>
+      mutate('橡皮擦标注', (project) => {
+        const stroke = points
+          .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
+          .map((point) => ({ x: Math.max(0, Math.min(1, point.x)), y: Math.max(0, Math.min(1, point.y)) }));
+        if (stroke.length < 2) return project;
+        const annotations = project.annotations || [];
+        const eraserWidth = Math.max(1, Math.min(500, Number(width) || 24));
+        const next = annotations.map((item) => {
+          const itemLayer = item.layer || 'foreground';
+          if (itemLayer !== layer) return item;
+          if (itemLayer === 'foreground') {
+            const end = item.frame + Math.max(1, item.duration);
+            if (frame < item.frame || frame >= end) return item;
+          }
+          if (!annotationNearEraser(item, stroke, eraserWidth, project.width, project.height)) return item;
+          return { ...item, erasures: [...(item.erasures || []), { points: stroke, width: eraserWidth }] };
+        });
+        if (next.every((item, index) => item === annotations[index])) return project;
+        return { ...project, annotations: next };
+      }),
     setAnnotationView: (patch) =>
       mutate('调整标注显示', (project) => ({
         ...project,

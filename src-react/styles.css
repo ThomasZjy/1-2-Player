@@ -1879,6 +1879,8 @@ input:focus, select:focus { border-color: var(--accent); }
 
 .paint-overlay.active { pointer-events:auto; cursor:crosshair; }
 
+.paint-overlay.eraser { cursor:cell; }
+
 .paint-overlay canvas { position:absolute; inset:0; display:block; }
 
 .paint-tip { position:absolute; left:10px; bottom:10px; padding:3px 8px; border-radius:6px; background:rgba(10,11,14,.72); border:1px solid var(--border); color:var(--muted); font-size:11px; }
@@ -2472,8 +2474,8 @@ input:focus, select:focus { border-color: var(--accent); }
 .brush-os-width { flex: 1; min-width: 0; accent-color: var(--accent); }
 .brush-os-value { width: 36px; text-align: right; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .brush-os-note { color: var(--muted); font-size: 10px; line-height: 1.45; border-top: 1px dashed var(--line); padding-top: 8px; }
-.brush-os-actions { display: flex; gap: 6px; }
-.brush-os-actions .mini-btn { flex: 1; height: 28px; }
+.brush-os-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.brush-os-actions .mini-btn { flex: 1 1 calc(50% - 3px); height: 28px; }
 
 .montage-audio { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 7px; }
 .montage-audio-head { font-size: 11px; font-weight: 600; color: var(--text); }

@@ -272,6 +272,7 @@ export class Compositor {
   private lastPreviewFrame = -1;
   private lastPreviewAt = 0;
   private lastPreviewCanvas: HTMLCanvasElement | null = null;
+  private annotationScratch: HTMLCanvasElement | null = null;
   private lastDrawKey = '';
   // 图片解码完成不会触发 React 状态变化：这里标记"素材还没就绪"，让预览循环继续重绘，避免首帧黑屏卡住。
   private previewDirty = false;
@@ -1519,34 +1520,38 @@ export class Compositor {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const stroke = (item: NonNullable<Project['annotations']>[number], alpha: number) => {
+    const rawStroke = (
+      item: NonNullable<Project['annotations']>[number],
+      alpha: number,
+      target: CanvasRenderingContext2D,
+    ) => {
       const points = item.points.map((point) => ({ x: point.x * width, y: point.y * height }));
       if (points.length === 0) return;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.strokeStyle = item.color;
-      ctx.fillStyle = item.color;
-      ctx.lineWidth = Math.max(1, item.width * (width / Math.max(1, project.width)));
-      ctx.beginPath();
+      target.save();
+      target.globalAlpha = Math.max(0, Math.min(1, alpha));
+      target.strokeStyle = item.color;
+      target.fillStyle = item.color;
+      target.lineWidth = Math.max(1, item.width * (width / Math.max(1, project.width)));
+      target.beginPath();
       if (item.tool === 'pen') {
-        ctx.moveTo(points[0].x, points[0].y);
-        for (let index = 1; index < points.length; index += 1) ctx.lineTo(points[index].x, points[index].y);
-        ctx.stroke();
+        target.moveTo(points[0].x, points[0].y);
+        for (let index = 1; index < points.length; index += 1) target.lineTo(points[index].x, points[index].y);
+        target.stroke();
       } else if (item.tool === 'line' || item.tool === 'arrow') {
         const start = points[0];
         const end = points[points.length - 1];
-        ctx.moveTo(start.x, start.y);
-        ctx.lineTo(end.x, end.y);
-        ctx.stroke();
+        target.moveTo(start.x, start.y);
+        target.lineTo(end.x, end.y);
+        target.stroke();
         if (item.tool === 'arrow') {
           const angle = Math.atan2(end.y - start.y, end.x - start.x);
-          const head = Math.max(12, ctx.lineWidth * 5);
-          ctx.beginPath();
-          ctx.moveTo(end.x, end.y);
-          ctx.lineTo(end.x - head * Math.cos(angle - Math.PI / 7), end.y - head * Math.sin(angle - Math.PI / 7));
-          ctx.lineTo(end.x - head * Math.cos(angle + Math.PI / 7), end.y - head * Math.sin(angle + Math.PI / 7));
-          ctx.closePath();
-          ctx.fill();
+          const head = Math.max(12, target.lineWidth * 5);
+          target.beginPath();
+          target.moveTo(end.x, end.y);
+          target.lineTo(end.x - head * Math.cos(angle - Math.PI / 7), end.y - head * Math.sin(angle - Math.PI / 7));
+          target.lineTo(end.x - head * Math.cos(angle + Math.PI / 7), end.y - head * Math.sin(angle + Math.PI / 7));
+          target.closePath();
+          target.fill();
         }
       } else {
         const start = points[0];
@@ -1555,13 +1560,57 @@ export class Compositor {
         const y = Math.min(start.y, end.y);
         const w = Math.abs(end.x - start.x);
         const h = Math.abs(end.y - start.y);
-        if (item.tool === 'rect') ctx.strokeRect(x, y, w, h);
+        if (item.tool === 'rect') target.strokeRect(x, y, w, h);
         else {
-          ctx.beginPath();
-          ctx.ellipse(x + w / 2, y + h / 2, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2);
-          ctx.stroke();
+          target.beginPath();
+          target.ellipse(x + w / 2, y + h / 2, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2);
+          target.stroke();
         }
       }
+      target.restore();
+    };
+
+    const stroke = (item: NonNullable<Project['annotations']>[number], alpha: number) => {
+      const masks = item.erasures || [];
+      if (masks.length === 0) {
+        rawStroke(item, alpha, ctx);
+        return;
+      }
+      if (!this.annotationScratch) this.annotationScratch = document.createElement('canvas');
+      const scratch = this.annotationScratch;
+      if (scratch.width !== width || scratch.height !== height) {
+        scratch.width = width;
+        scratch.height = height;
+      }
+      const sctx = scratch.getContext('2d');
+      if (!sctx) {
+        rawStroke(item, alpha, ctx);
+        return;
+      }
+      sctx.save();
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.globalCompositeOperation = 'source-over';
+      sctx.globalAlpha = 1;
+      sctx.clearRect(0, 0, width, height);
+      rawStroke(item, 1, sctx);
+      sctx.globalCompositeOperation = 'destination-out';
+      sctx.globalAlpha = 1;
+      sctx.lineCap = 'round';
+      sctx.lineJoin = 'round';
+      for (const mask of masks) {
+        if (!Array.isArray(mask.points) || mask.points.length < 2) continue;
+        sctx.lineWidth = Math.max(1, Math.max(1, Number(mask.width) || 24) * (width / Math.max(1, project.width)));
+        sctx.beginPath();
+        sctx.moveTo(mask.points[0].x * width, mask.points[0].y * height);
+        for (let index = 1; index < mask.points.length; index += 1) {
+          sctx.lineTo(mask.points[index].x * width, mask.points[index].y * height);
+        }
+        sctx.stroke();
+      }
+      sctx.restore();
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.drawImage(scratch, 0, 0);
       ctx.restore();
     };
 

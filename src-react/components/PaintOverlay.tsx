@@ -1,18 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AnnotationPoint, AnnotationTool, Project } from '../types';
+import type { AnnotationPoint, BrushTool, Project } from '../types';
+
+const ERASER_SCREEN_WIDTH = 24;
 
 interface Props {
   project: Project;
   active: boolean;
-  tool: AnnotationTool;
+  tool: BrushTool;
   color: string;
   width: number;
   duration: number;
   view: { zoom: number; panX: number; panY: number };
   onCommit: (points: AnnotationPoint[]) => void;
+  onErase: (points: AnnotationPoint[], width: number) => void;
 }
 
-export default function PaintOverlay({ project, active, tool, color, width, duration, view, onCommit }: Props) {
+export default function PaintOverlay({
+  project,
+  active,
+  tool,
+  color,
+  width,
+  duration,
+  view,
+  onCommit,
+  onErase,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState<AnnotationPoint[]>([]);
@@ -55,11 +68,25 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
       x: dx + point.x * project.width * scale,
       y: dy + point.y * project.height * scale,
     }));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (tool === 'eraser') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let index = 1; index < points.length; index += 1) ctx.lineTo(points[index].x, points[index].y);
+      ctx.lineWidth = ERASER_SCREEN_WIDTH + 2;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.stroke();
+      ctx.lineWidth = ERASER_SCREEN_WIDTH;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = Math.max(1, width * scale);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
     if (tool === 'pen') {
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
@@ -125,7 +152,7 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
     const point = locate(event);
     if (!point) return;
     setDraft((current) => {
-      if (tool === 'pen') return [...current, point];
+      if (tool === 'pen' || tool === 'eraser') return [...current, point];
       return [current[0] || point, point];
     });
   };
@@ -134,25 +161,43 @@ export default function PaintOverlay({ project, active, tool, color, width, dura
     if (!drawing.current) return;
     drawing.current = false;
     const points = draft.length === 1 ? [draft[0], draft[0]] : draft;
-    if (points.length >= 2) onCommit(points);
+    if (tool === 'eraser') {
+      if (points.length >= 2) {
+        const { scale } = geometry();
+        onErase(points, ERASER_SCREEN_WIDTH / Math.max(0.01, scale));
+      }
+    } else if (points.length >= 2) {
+      onCommit(points);
+    }
+    setDraft([]);
+  };
+
+  const cancel = () => {
+    drawing.current = false;
     setDraft([]);
   };
 
   return (
     <div
       ref={hostRef}
-      className={`paint-overlay${active ? ' active' : ''}`}
+      className={`paint-overlay${active ? ' active' : ''}${tool === 'eraser' ? ' eraser' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finish}
-      onPointerCancel={finish}
+      onPointerCancel={cancel}
       onDoubleClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
       }}
     >
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />
-      {active && <span className="paint-tip">画笔 · 拖动画出 · Ctrl+Z 撤销 · 持续 {duration} 帧</span>}
+      {active && (
+        <span className="paint-tip">
+          {tool === 'eraser'
+            ? '橡皮擦 · 按住拖动局部擦除当前图层'
+            : `画笔 · 拖动画出 · Ctrl+Z 撤销 · 持续 ${duration} 帧`}
+        </span>
+      )}
     </div>
   );
 }
