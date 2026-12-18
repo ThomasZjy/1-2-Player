@@ -21,10 +21,10 @@
     }
   ],
   "absoluteBudgets": {
-    "startupShellMs": 10000,
-    "startupRafMs": 10000,
-    "preview1080p4TrackPresentedMs": 10000,
-    "chroma4kPresentedMs": 10000
+    "startupShellMs": 1500,
+    "startupRafMs": 1600,
+    "preview1080p4TrackPresentedMs": 50,
+    "chroma4kPresentedMs": 60
   },
   "informationalMetrics": [
     "preview1080p4TrackSubmitMs",
@@ -35,7 +35,8 @@
     "memory.rendererJsHeapMB"
   ],
   "notes": [
-    "预算阈值由实测参考基线 × 余量推导；proposed 状态表示待用户/发布负责人在 U 验收时确认，确认前不称“已批准预算”。",
+    "预算阈值由 2026-12-19 实测参考基线（commit 7b1d137，buildHash 0c803100…，clean）推导：startupShell p50 392.18ms、startupRaf p50 408.52ms、preview1080p4TrackPresented p95 14.6ms、chroma4kPresented p95 14.8ms。绝对预算取约 3–4× 余量（1500/1600/50/60ms）作粗保护，10% 相对回退为紧约束。",
+    "proposed 状态表示待用户/发布负责人在 U 验收时确认，确认前不称“已批准预算”；预算确认与真实参考基线一起归档在 demo/tools/fixtures/p3b-perf-baseline.json。",
     "门禁仅用于发布前阻断：相对回退 > maxRegressionRatio 或超过 absoluteBudgets 即 exit 2；环境/脚本/fixture/基线谱系不匹配则不可比并阻断，不比较数值。",
     "内存、submit 耗时、normalizeProjectMs 仅报告，不进 gate。"
   ]
