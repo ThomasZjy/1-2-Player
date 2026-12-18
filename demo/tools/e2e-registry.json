@@ -139,6 +139,14 @@
       "suites": [
         "full"
       ]
+    },
+    {
+      "name": "t21-verify",
+      "file": "demo/tools/t21-verify.mjs",
+      "defaultPort": 9494,
+      "suites": [
+        "full"
+      ]
     }
   ]
 }
