@@ -262,3 +262,66 @@ test('perfGate: aggregates multiple reasons and precomputed totals are not neede
   assert.ok(r.reasons.length >= 2);
   assert.deepEqual(r.metrics, []);
 });
+
+test('perfGate: per-metric maxRegressionRatio overrides global ratio and is validated', () => {
+  const b = budget({
+    maxRegressionRatio: 0.1,
+    gateMetrics: [
+      { key: 'startupShellMs', stat: 'p50', maxRegressionRatio: 0.25 },
+      { key: 'preview1080p4TrackPresentedMs', stat: 'p95' },
+    ],
+    absoluteBudgets: { startupShellMs: 1500, preview1080p4TrackPresentedMs: 50 },
+  });
+  let r = evaluatePerfGate(
+    input({
+      budget: b,
+      candidate: candidate({
+        metrics: { startupShellMs: { p50: 500 }, preview1080p4TrackPresentedMs: { p95: 16.4 } },
+      }),
+    }),
+  );
+  assert.equal(r.ok, true);
+  assert.equal(r.metrics[0].regressionRatio, 0.25);
+  assert.equal(r.metrics[0].regressionLimit, 500);
+  assert.equal(r.metrics[1].regressionRatio, 0.1);
+  assert.equal(r.metrics[1].regressionLimit, 16.5);
+
+  // 启动 25% 内通过；预览仍按全局 10%：16.6 > 16.5 回退阻断。
+  r = evaluatePerfGate(
+    input({
+      budget: b,
+      candidate: candidate({
+        metrics: { startupShellMs: { p50: 500 }, preview1080p4TrackPresentedMs: { p95: 16.6 } },
+      }),
+    }),
+  );
+  assert.equal(r.ok, false);
+  assert.ok(codes(r).includes('REGRESSION_EXCEEDED'));
+  assert.deepEqual(
+    r.reasons.map((x) => x.metric),
+    ['preview1080p4TrackPresentedMs'],
+  );
+
+  // 启动超过该指标 25% 上限同样阻断。
+  r = evaluatePerfGate(
+    input({
+      budget: b,
+      candidate: candidate({
+        metrics: { startupShellMs: { p50: 501 }, preview1080p4TrackPresentedMs: { p95: 16 } },
+      }),
+    }),
+  );
+  assert.equal(r.ok, false);
+  assert.ok(codes(r).includes('REGRESSION_EXCEEDED'));
+  assert.equal(r.reasons[0].metric, 'startupShellMs');
+
+  r = evaluatePerfGate(
+    input({
+      budget: budget({
+        gateMetrics: [{ key: 'startupShellMs', stat: 'p50', maxRegressionRatio: -0.1 }],
+      }),
+    }),
+  );
+  assert.equal(r.ok, false);
+  assert.ok(codes(r).includes('BUDGET_INVALID'));
+});

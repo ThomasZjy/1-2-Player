@@ -26,7 +26,7 @@ const WRITE = ARGS.has('--write-baseline');
 const GATE = ARGS.has('--gate');
 if (WRITE && GATE) { console.error('--write-baseline 与 --gate 不能同时使用'); process.exit(1); }
 const BASE_PORT = Number(process.env.PT_E2E_BENCH_PORT || 9498);
-const STARTUP_MEASURED = 10;
+const STARTUP_MEASURED = 30;
 const RENDER_WARMUPS = 2;
 const RENDER_SAMPLES = 30;
 const RUN_ID = String(process.pid) + '-' + Date.now();
@@ -344,7 +344,7 @@ async function measure() {
 }
 
 const METHODOLOGY = {
-  startupShellMs: 'spawn→CDP 轮询可见 .p1-shell 的墙钟（含 target 发现与 WebSocket 连接）；1 次预热不计，10 次冷启动各用全新临时 userData；gate 用 p50。',
+  startupShellMs: 'spawn→CDP 轮询可见 .p1-shell 的墙钟（含 target 发现与 WebSocket 连接）；1 次预热不计，30 次冷启动各用全新临时 userData；gate 用 p50。',
   startupRafMs: 'spawn→.p1-shell 出现后首个 requestAnimationFrame 回调完成；gate 用 p50。',
   preview1080p4TrackPresentedMs: '4×1920×1080 图片源各 1 轨；暂停 Viewer RAF 后 compositor.renderFull(project,0,false,false)；预热 2 + 30 采样；每样本 = renderFull 提交 → 两次 rAF 呈现栅栏；gate 用 p95（nearest-rank）。',
   preview1080p4TrackSubmitMs: '同上，仅 renderFull 调用返回到提交完成；仅报告，不进 gate。',

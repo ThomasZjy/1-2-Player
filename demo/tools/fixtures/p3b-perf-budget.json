@@ -1,15 +1,18 @@
 {
   "budgetVersion": 1,
-  "approval": "proposed-pending-user-confirmation",
+  "approval": "user-confirmed-2026-12-19",
+  "approvedBy": "用户 m05404（2026-12-19 选择方案 B）",
   "maxRegressionRatio": 0.1,
   "gateMetrics": [
     {
       "key": "startupShellMs",
-      "stat": "p50"
+      "stat": "p50",
+      "maxRegressionRatio": 0.2
     },
     {
       "key": "startupRafMs",
-      "stat": "p50"
+      "stat": "p50",
+      "maxRegressionRatio": 0.2
     },
     {
       "key": "preview1080p4TrackPresentedMs",
@@ -35,9 +38,10 @@
     "memory.rendererJsHeapMB"
   ],
   "notes": [
-    "预算阈值由 2026-12-19 实测参考基线（commit 7b1d137，buildHash 0c803100…，clean）推导：startupShell p50 392.18ms、startupRaf p50 408.52ms、preview1080p4TrackPresented p95 14.6ms、chroma4kPresented p95 14.8ms。绝对预算取约 3–4× 余量（1500/1600/50/60ms）作粗保护，10% 相对回退为紧约束。",
-    "proposed 状态表示待用户/发布负责人在 U 验收时确认，确认前不称“已批准预算”；预算确认与真实参考基线一起归档在 demo/tools/fixtures/p3b-perf-baseline.json。",
-    "门禁仅用于发布前阻断：相对回退 > maxRegressionRatio 或超过 absoluteBudgets 即 exit 2；环境/脚本/fixture/基线谱系不匹配则不可比并阻断，不比较数值。",
+    "2026-12-19 用户 m05404 验收 T23 时确认性能预算方案 B：启动两项相对回退上限放宽到 20%（原 10%），冷启动样本从 10 次增至 30 次；预览 1080p / 4K 抠像保持原绝对预算 50/60ms 与全局 10% 相对上限；启动绝对预算 1500/1600ms 不变。",
+    "per-metric maxRegressionRatio 仅对 startupShellMs / startupRafMs 覆盖为 0.20；其余 gate 指标沿用全局 maxRegressionRatio 0.10（perfGate.js 支持逐指标覆盖；缺省用全局值）。",
+    "参考基线见 demo/tools/fixtures/p3b-perf-baseline.json（在干净提交上用 30 次冷启动 + 30 次渲染采样的 --write-baseline 重生成；旧 10 样本基线已被替代）。",
+    "门禁仅用于发布前阻断：相对回退 > 对应上限或超过 absoluteBudgets 即 exit 2；环境/脚本/fixture/基线谱系不匹配则不可比并阻断，不比较数值。",
     "内存、submit 耗时、normalizeProjectMs 仅报告，不进 gate。"
   ]
 }

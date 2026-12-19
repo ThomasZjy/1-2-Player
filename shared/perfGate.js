@@ -126,6 +126,9 @@
       if (!finite(absolute)) {
         blocked('BUDGET_MISSING_METRIC', '预算缺少门禁指标 ' + key + ' 的绝对上限', { metric: key });
       }
+      if (def.maxRegressionRatio !== undefined && (!finite(def.maxRegressionRatio) || def.maxRegressionRatio < 0)) {
+        blocked('BUDGET_INVALID', '门禁指标 ' + key + ' 的 maxRegressionRatio 不是非负有限数。', { metric: key });
+      }
     }
     if (reasons.length > 0)
       return { ok: false, blocked: true, status: 'incomparable', reasons: reasons, metrics: metrics };
@@ -137,7 +140,8 @@
       var b = baseline.metrics[k][s];
       var a = candidate.metrics[k][s];
       var absLimit = budget.absoluteBudgets[k];
-      var regressionLimit = Math.round(b * (1 + budget.maxRegressionRatio) * 10000) / 10000;
+      var regRatio = finite(d.maxRegressionRatio) ? d.maxRegressionRatio : budget.maxRegressionRatio;
+      var regressionLimit = Math.round(b * (1 + regRatio) * 10000) / 10000;
       var limit = Math.min(absLimit, regressionLimit);
       var ratio = b > 0 ? a / b : a === 0 ? 1 : Infinity;
       var rowOk = a <= limit;
@@ -161,7 +165,7 @@
             'ms（baseline ' +
             b +
             'ms × ' +
-            (1 + budget.maxRegressionRatio) +
+            (1 + regRatio) +
             '，比例 ' +
             Math.round(ratio * 1000) / 1000 +
             '）',
@@ -174,6 +178,7 @@
         actual: a,
         baseline: b,
         absoluteLimit: absLimit,
+        regressionRatio: regRatio,
         regressionLimit: regressionLimit,
         limit: limit,
         ratio: ratio === Infinity ? 'Infinity' : Math.round(ratio * 1000) / 1000,
