@@ -80,7 +80,7 @@
 - 门禁（HEAD `7ac104c` 同构建；证据为 gitignored 的 `demo/tools/out/verify-140.log`、`smoke-140.log`、`e2e-full-summary.log`）：`pnpm verify` exit 0（Biome 121、tsc 0 错、单测、c8 覆盖率、Vite build `dist-react/assets/index-ClhHrtkQ.js` 645.77 kB / `index-CDSPAsY6.css` 134.10 kB）；`pnpm e2e:smoke` 43/43 通过（12 张截图、动态端口 8881、11.9s）；全量 `pnpm e2e:full` **21/21 harness 全部 exit 0**（`DONE 2026-12-19T18:02:50.014Z scripts=21 bad=0 totalSec=1161.0`，动态端口顺序运行）。
 - 打包干跑：`pack-1-2-Player.ps1 -OutDir demo/tools/out/release-dryrun-140 -SourceTag v1.4.0-candidate -SkipBuild` exit 0；461 MB；`BUILD_INFO.txt` version 1.4.0、source_commit `7ac104ca3b7d3311783ec155c132b269e182714b`、electron 44.7.0、renderer_bundle `index-ClhHrtkQ.js`；exe FileVersion/ProductVersion=1.4.0。临时占位 zip 210,155,191 B sha256 `1869E202DCEFD64F3B3DBFC3C2ED0B3E0D75F4EA97C3A147F05F2ADEEB9AC4EA`（非 Release 资产）解压到独立目录后，启动解压出的真实 `1-2-Player.exe` 做任务冒烟：**10/10 通过**（React 壳 `1-2-Player/1.4.0 Chrome/152.0.7977.130`、仅审片/剪辑、preload bridge、画笔窗打开/渲染/关闭、诊断包生成本地 zip 并含 README.txt/manifest.json/project.json/logs/error.log 且无绝对路径/无媒体）。
 - 观察项（未擅自改打包脚本/产品，待用户决定）：干跑包内 `使用说明.pdf` 来自旧 `docs/manual/使用说明.pdf`（11 页，内部测试版 1.2.4-beta.4），与当前 v1.4.0 手册（`docs/知识库/1-2-Player-使用手册-1.4.0.pdf`，21 章 / 68 页）不同源；发布前是否让打包脚本改用当前手册需用户决定。
-- 证据目录：`demo/tools/out/release-dryrun-140/`（构建信息、干跑与解压冒烟日志、截图）与台账「1.4.0 收口（候选）」小节；CI：候选提交 `7ac104c` 的 run 50519606242 success；本回填文档提交的 CI 结果见交接 §10。
+- 证据目录：`demo/tools/out/release-dryrun-140/`（构建信息、干跑与解压冒烟日志、截图）与台账「1.4.0 收口（候选）」小节；CI：候选提交 `7ac104c` 的 run 50519606242 success；回填文档提交 `02dfcea` 的 run 50521689489 success。
 - 边界：以上为开发 D 证据与干跑，不等于用户验收；未打 tag、未上传 Release（对外最新发布仍为 v1.3.3）；P4、验收自动化阶段 2、MMR/代理 spike 未启动；不重开 T17–T23 与 DEF-001–003；不改旧撤销。
 
 # 1.3.3（2026-12-17，画笔工具箱拖动跟手、独立窗可拖出主窗口修复）
