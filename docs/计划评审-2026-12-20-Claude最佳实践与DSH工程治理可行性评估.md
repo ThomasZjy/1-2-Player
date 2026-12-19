@@ -1,6 +1,6 @@
 # 计划评审：Claude Code 最佳实践文章、DSH 可行性对照与本项目落地评估（2026-12-20）
 
-> 状态：**只读调研与 L0 文档建议；未安装任何插件/依赖，未修改 AGENTS.md、权限、沙箱、CI、分支保护或产品代码，未启动 P4/MMR/代理 spike，未发 tag/Release**。
+> 状态：**只读调研与 L0 文档建议；未安装任何插件/依赖，未修改 AGENTS.md、权限、沙箱、CI、分支保护或产品代码，未启动 P4/MMR/代理 spike，未发 tag/Release**。提交 `176e173` 已推送 origin/main（CI run 50509685103 success）。
 > 来源：用户 m06205 分享 [Rethinking Claude Code best practices（Lydia Hallie，claude.dev，2026-12-16）](https://claude.dev/blog/rethinking-claude-code-best-practices/) 及其后的 DSH 逐项可行性摘要；用户 m06206/m06207 分享两张手机截图（「AI 自动化测试最佳实践来了」麦小／「七、我对 AI 自动化测试的一点思考」小麦；长截图被压成 144×2560，只读到概览标题与结构，不据此引用细节）。
 > 相关基线：`docs/产品改造台账.md` T1–T23、验收自动化阶段1（用户 m05864 选①，提交 `c2e1b4c`）、`docs/知识库/playbacktool-结构与流程-思维导图-2026-12-19.md`、`docs/计划评审-2026-12-19-外部方案对比与可行性评估.md`、`docs/计划评审-2026-12-19-验收自动化与证据流程.md`、AGENTS.md 变更分级。取证时间 2026-12-20；仓库 HEAD `c2e1b4c`（origin/main 同步）。
 
