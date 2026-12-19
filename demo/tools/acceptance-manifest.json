@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "description": "验收自动化阶段1（用户 m05864 选①）：T→U 项/断言/截图/人工项映射。工具只收集证据并起草摘要，不写「已验收」。",
+  "proposal": "docs/计划评审-2026-12-19-验收自动化与证据流程.md",
+  "targets": {
+    "T23": {
+      "title": "P3b/T23 数据契约、legacy 清理与可观测性",
+      "versionLabel": "统一 1.4.0 候选（内部 1.3.4，未发版）",
+      "historicalAcceptance": "已验收（用户 m05404，2026-12-19：「凭证据 + 我的复测直接通过」）。本轮为验收自动化阶段1 的试运行/自检，不改写验收记录。",
+      "expected": {
+        "commit": "87795c96a504c1b9fc7c9dbbb4c3c604b0591074",
+        "commitNote": "T23 验收（a9b3859）之后、阶段1 试运行前的 main；产品构建与 T23 验收时相同（index-ClhHrtkQ.js / index-CDSPAsY6.css）。",
+        "build": {
+          "entry": "index-ClhHrtkQ.js",
+          "sha256": "76fe8535977794644681d9df4de750f98ededaa53163047c9f65bfbd21a8fabb",
+          "css": "index-CDSPAsY6.css",
+          "cssSha256": "2b9a0cd6174446f3ff209cc99ba0ca3d9d892dbb416b9c0ef938c73bca51ed64"
+        }
+      },
+      "allowedPaths": [
+        "docs/",
+        "demo/tools/",
+        "tests/",
+        "README.md",
+        "CHANGELOG.md",
+        "AGENTS.md",
+        "使用手册.md"
+      ],
+      "archiveEvidence": "demo/tools/out/workbuddy-u-acceptance-2026-12-19",
+      "archiveExtraFiles": [
+        "00-环境.md",
+        "证据报告.md"
+      ],
+      "harnesses": [
+        {
+          "name": "t24-verify",
+          "file": "demo/tools/t24-verify.mjs",
+          "outEnv": "T24_OUT",
+          "resultFile": "t24-verify-result.json",
+          "progressLog": "t24-progress.log",
+          "consoleLog": "t24-verify.console.log",
+          "runLog": "t24-run.log",
+          "exitCodeMarker": "T24_EXIT_CODE=",
+          "timeoutMs": 180000
+        },
+        {
+          "name": "t23-verify",
+          "file": "demo/tools/t23-verify.mjs",
+          "outEnv": "T23_OUT",
+          "resultFile": "t23-verify-result.json",
+          "progressLog": "t23-progress.log",
+          "consoleLog": "t23-verify.console.log",
+          "runLog": "t23-run.log",
+          "exitCodeMarker": "T23_EXIT_CODE=",
+          "timeoutMs": 120000
+        }
+      ],
+      "uItems": [
+        {
+          "id": "U1",
+          "text": "旧工程（1.2.5）可打开、出现自动升级提示；另存为 v2 后重开不再提示",
+          "assertions": [
+            {
+              "harness": "t24-verify",
+              "check": "t24-ptproj-open-legacy-dialog-migrates"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-ptproj-save-via-dialog-writes-v2-envelope"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-ptproj-reopen-saved-v2-no-migration-note"
+            }
+          ],
+          "screenshots": [
+            "t24-ptproj-opened"
+          ],
+          "notes": "t24 自动只覆盖 1.2.5；1.3.0 真实打开见 U11（需人工）。"
+        },
+        {
+          "id": "U2",
+          "text": "过新或损坏的 .ptproj 被拒绝，且保留当前工程不被替换",
+          "assertions": [
+            {
+              "harness": "t24-verify",
+              "check": "t24-ptproj-too-new-rejected-keeps-current-project"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-ptproj-corrupt-rejected-keeps-current-project"
+            }
+          ],
+          "screenshots": [],
+          "notes": ""
+        },
+        {
+          "id": "U3",
+          "text": "旧会话迁移后编辑/撤销/重做正常，自动保存为 v2，重启可恢复",
+          "assertions": [
+            {
+              "harness": "t24-verify",
+              "check": "t24-v1-session-migrated-without-data-loss"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-v1-session-edit-undo-redo-keeps-capability-and-nested"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-autosave-writes-v2-envelope-no-legacy-keys"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-restart-restores-v2-session-values"
+            }
+          ],
+          "screenshots": [
+            "t24-recovered-v2"
+          ],
+          "notes": ""
+        },
+        {
+          "id": "U4",
+          "text": "过新/损坏会话不被静默覆盖；忽略或丢弃须显式确认",
+          "assertions": [
+            {
+              "harness": "t24-verify",
+              "check": "t24-too-new-session-not-overwritten-with-hint"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-too-new-session-explicit-ignore-then-overwrites-v2"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-corrupt-session-not-overwritten-with-hint"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-corrupt-session-discard-clears-old-session"
+            }
+          ],
+          "screenshots": [],
+          "notes": "过新/损坏会话场景由 t24 隔离 userData 断言（不改真实 userData）。"
+        },
+        {
+          "id": "U5",
+          "text": "TGA/TIF 旧工程：缓存命中、缺失代理补建，播放不卡在待播",
+          "assertions": [
+            {
+              "harness": "t24-verify",
+              "check": "t24-tga-session-cache-hit-rehydrates-userdata-and-temp"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-tga-missing-proxy-restore-generates-and-updates"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-tga-playback-not-stuck-pending-after-proxy-ready"
+            }
+          ],
+          "screenshots": [
+            "t24-tga-proxy-playing"
+          ],
+          "notes": ""
+        },
+        {
+          "id": "U6",
+          "text": "工作区仅有审片/剪辑两模式（无 effects）；审片不可改时间线结构",
+          "assertions": [
+            {
+              "harness": "t24-verify",
+              "check": "t24-effects-workspace-only-review-edit"
+            },
+            {
+              "harness": "t24-verify",
+              "check": "t24-effects-review-boundary-still-forbidden"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-review-mode-timeline-edit-still-forbidden"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-back-to-edit-after-review-check"
+            }
+          ],
+          "screenshots": [],
+          "notes": "旧 effects 角色已删除，归入剪辑；仅保留 review/edit。"
+        },
+        {
+          "id": "U7",
+          "text": "预览/标注/溶解转场/旧 2×2 多画面渲染回归（含可见 UI 截图）",
+          "assertions": [
+            {
+              "harness": "t23-verify",
+              "check": "t23-boot-seeded-main-project"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-preview-annotation-drawn"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-preview-dissolve-transition-and-normal-frames"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-preview-legacy-montage-2x2-four-quadrants"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-preview-legacy-montage-visible-ui-screenshot"
+            }
+          ],
+          "screenshots": [
+            "t23-preview-legacy-montage",
+            "t23-final"
+          ],
+          "notes": ""
+        },
+        {
+          "id": "U8",
+          "text": "导出回归：带标注 PNG；MOV 直通（begin→finish 无 fallback、可解码）；带标注 MOV 绕开直通并烧录",
+          "assertions": [
+            {
+              "harness": "t23-verify",
+              "check": "t23-export-png-with-annotation-visible"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-export-direct-mov-logs-begin-finish-no-fallback"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-export-direct-mov-decodable-blue-video"
+            },
+            {
+              "harness": "t23-verify",
+              "check": "t23-export-annotated-mov-bypasses-direct-and-burns-annotation"
+            }
+          ],
+          "screenshots": [],
+          "notes": ""
+        },
+        {
+          "id": "U9",
+          "text": "诊断包仅本地生成、已脱敏、含素材文件名但不含画面",
+          "assertions": [
+            {
+              "harness": "t24-verify",
+              "check": "t24-diagnostics-zip-local-audited-sanitized"
+            }
+          ],
+          "screenshots": [],
+          "notes": ""
+        },
+        {
+          "id": "U10",
+          "text": "真实桌面启动与实机画笔窗口（打开/绘制/撤销上一笔/旧撤销仍正常）",
+          "assertions": [],
+          "screenshots": [],
+          "manualSteps": [
+            "双击桌面「1-2-Player 测试版」快捷方式（scripts/launch-test-build.vbs 启动的开发构建），确认主窗在屏可见；顶栏只有「审片／剪辑」两种模式，没有 effects 特效条。",
+            "打开任一工程（可用 tests/fixtures/projects/legacy-1.2.5.ptproj 的副本），确认审片下顶部「画笔」按钮可见；点击它或按 F8，确认出现独立置顶「画笔工具箱」窗口。",
+            "在工具箱选「画笔」，在画面拖画一笔；点「撤销上一笔」确认笔迹消失；关闭工具箱后确认标注仍在，按 Ctrl+Z / Ctrl+Shift+Z 确认旧撤销/重做仍正常。",
+            "若画笔窗未出现，记录红色 toast 原文与发生时间并保留截图；若窗口出现但位置/操作异常，也请记录（本轮不写通过）。"
+          ],
+          "notes": "阶段1 不自动操作真实桌面/键鼠；画笔窗见 t19/t20（不在本轮 harness 范围），故此 U 项只能人工确认。"
+        },
+        {
+          "id": "U11",
+          "text": "旧工程 1.3.0 真实打开→升级提示→另存 v2→重开无提示（t24 自动只覆盖 1.2.5）",
+          "assertions": [],
+          "screenshots": [],
+          "manualSteps": [
+            "把 tests/fixtures/projects/legacy-1.3.0.ptproj 复制到临时目录后再用应用打开（不要改原件）；确认出现「已自动升级」的提示（素材未找到提示属预期）。",
+            "确认时间线、标注与旧多画面设置仍在，且审片只读边界正常。",
+            "另存为新的 .ptproj（v2），关闭后重新打开该新文件，确认不再出现升级提示且内容仍在。",
+            "记录截图与任何异常原文；如有问题请附工程文件副本路径。"
+          ],
+          "notes": "t24 自动覆盖 1.2.5；1.3.0 的完整人工路径见上方步骤。"
+        },
+        {
+          "id": "U12",
+          "text": "审阅性能报告与预算 B（阶段1 不自动跑 bench）",
+          "assertions": [],
+          "screenshots": [],
+          "manualSteps": [
+            "打开 docs/质量/性能基准-1.4.0.md 与 demo/tools/fixtures/p3b-perf-budget.json，确认预算 B：全局 10%，启动 shell/raf 20%，绝对 1500/1600/50/60ms，30 样本，approval=user-confirmed-2026-12-19。",
+            "确认接受当前归档报告（demo/tools/fixtures/p3b-bench-report-1.4.0.json）与门禁三连 PASS 结论；如需亲测，请在空载机器上按文档运行 pnpm 对应 bench --gate，记录 PASS 或 BLOCK 及原因。",
+            "如有异议，请写明指标、数值与期望阈值；无异议则视为已审阅（不改变既有验收记录）。"
+          ],
+          "notes": "阶段1 只做证据汇总，不自动运行 bench，也不修改预算/基线。"
+        }
+      ],
+      "limitations": [
+        "阶段1 只自动运行 t24-verify 与 t23-verify；t19/t20（独立置顶画笔窗、橡皮擦、两处清空）、t21 权限矩阵、t22 parity、其余全量 E2E、bench 均不在本轮自动范围。",
+        "真实桌面快捷方式启动、旧工程 1.3.0、真实画笔窗操作、性能报告复核标记为「需人工」；自动摘要不替用户判断通过。",
+        "自动断言通过 ≠ 用户验收；本工具不写「已验收」、不自动关闭缺陷、不自动修改台账/CHANGELOG。",
+        "T23 已于 2026-12-19 由用户 m05404 验收；本轮仅为验收自动化阶段1 的试运行/自检，不改写历史验收记录。",
+        "harness 运行期间不要操作键鼠或并发跑其他 E2E；阶段1 不做自动重试（失败/超时保留原证据，重跑会新建证据目录）。",
+        "归档汇总（--archive）只读汇总既有证据、不重新执行 harness；Electron/Chrome 版本在归档无启动日志时标为「归档未记录」。",
+        "性能预算 B 与 30 样本基线不由本工具重跑；仅在 U12 的人工复核中引用。"
+      ]
+    }
+  }
+}
