@@ -143,6 +143,10 @@ $pkgVersion = (Get-Content -LiteralPath (Join-Path $root "package.json") -Raw | 
 $sourceTag = if ($SourceTag) { $SourceTag } else { "v$pkgVersion" }
 $headCommit = ""
 try { $headCommit = (git -C $root rev-parse HEAD) } catch { $headCommit = "" }
+$manualPdf = Join-Path $root "docs\知识库\1-2-Player-使用手册-$pkgVersion.pdf"
+if (-not (Test-Path -LiteralPath $manualPdf)) {
+  throw "缺少当前版本手册 PDF：$manualPdf。请先同批生成 docs\知识库\1-2-Player-使用手册-$pkgVersion.pdf（勿再用旧 docs\manual\使用说明.pdf）"
+}
 $buildLines = @(
   ("built_at: {0}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss")),
   ("version: {0}" -f $pkgVersion),
@@ -150,6 +154,8 @@ $buildLines = @(
   ("source_commit: {0}" -f $headCommit),
   ("electron: {0}" -f $electronVersion),
   ("renderer_bundle: {0}" -f $bundleName),
+  ("manual_pdf: 1-2-Player-使用手册-$pkgVersion.pdf"),
+  ("manual_pdf sha256: {0}" -f (Get-FileHash -LiteralPath $manualPdf -Algorithm SHA256).Hash),
   ("main/p1.js sha256: {0}" -f (Get-FileHash -LiteralPath (Join-Path $packedApp "main\p1.js") -Algorithm SHA256).Hash),
   ("main/main.js sha256: {0}" -f (Get-FileHash -LiteralPath (Join-Path $packedApp "main\main.js") -Algorithm SHA256).Hash),
   ("launcher.exe sha256: {0}" -f (Get-FileHash -LiteralPath $targetExe -Algorithm SHA256).Hash),
@@ -158,8 +164,8 @@ $buildLines = @(
 [System.IO.File]::WriteAllLines((Join-Path $target "BUILD_INFO.txt"), $buildLines, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "[7.5/8] 复制使用说明与许可说明"
-$manualPdf = Join-Path $root "docs\manual\使用说明.pdf"
-if (Test-Path -LiteralPath $manualPdf) { Copy-Item -LiteralPath $manualPdf -Destination (Join-Path $target "使用说明.pdf") -Force }
+if (-not (Test-Path -LiteralPath $manualPdf)) { throw "缺少当前版本手册 PDF：$manualPdf" }
+Copy-Item -LiteralPath $manualPdf -Destination (Join-Path $target "使用说明.pdf") -Force
 $licenseTxt = Join-Path $root "docs\manual\许可说明.txt"
 if (Test-Path -LiteralPath $licenseTxt) { Copy-Item -LiteralPath $licenseTxt -Destination (Join-Path $target "许可说明.txt") -Force }
 $changeLog = Join-Path $root "CHANGELOG.md"
