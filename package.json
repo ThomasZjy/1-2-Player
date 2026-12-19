@@ -1,7 +1,7 @@
 {
   "name": "1-2-player",
   "productName": "1-2-Player",
-  "version": "1.3.4",
+  "version": "1.4.0",
   "license": "GPL-3.0-only",
   "private": false,
   "description": "1-2-Player 面向 3D 动画师的本地审片与剪辑播放器",
