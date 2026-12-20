@@ -387,59 +387,59 @@
           "text": "手册 DEF-005 已修：1.4.1 手册封面/4.1/21.14/21.15/末页不再出现候选/未发布旧状态文案，封面为 v1.4.1；旧 1.4.0 手册已归档；源/HTML/PDF 同步",
           "assertions": [
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-sources-status-clean"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-sources-141-markers"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-html-present-and-matches-sources"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-html-status-clean"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-html-141-markers"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-pdf-141-readable"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-pdf-141-68-pages"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-pdf-status-clean"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-pdf-141-text-markers"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-pdf-five-previously-stale-pages-corrected"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-140-archived-and-root-cleared"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-141-pdf-differs-from-140"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-status-script-probe"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-manual-141-cover-screenshot"
             }
           ],
@@ -456,27 +456,27 @@
           "text": "版本与边界：package.json 1.4.1；相对 1.4.0 基线 07d0640 无产品源码/运行时/门禁脚本改动；v1.4.0 tag 未变；发布/版本/交接/知识库文档同批含 1.4.1；manifest T25 完备且与当前构建一致",
           "assertions": [
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-package-version-141"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-no-product-runtime-or-gate-script-changes-since-140"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-tag-v140-commit-unchanged"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-release-docs-mention-141"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-ledger-and-notes-reference-def005"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t25-verify",
               "check": "t25-acceptance-manifest-t25-target-complete"
             }
           ],
@@ -491,35 +491,35 @@
           "text": "旧工程：1.3.0/1.2.5 打开自动升级并提示未找到素材；另存 v2 后重开无升级提示；过新/损坏 .ptproj 被拒且当前工程不变；TGA/TIF 旧工程重开/补建代理并起播",
           "assertions": [
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-ptproj-open-legacy-dialog-migrates"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-ptproj-save-via-dialog-writes-v2-envelope"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-ptproj-reopen-saved-v2-no-migration-note"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-ptproj-too-new-rejected-keeps-current-project"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-ptproj-corrupt-rejected-keeps-current-project"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-tga-session-cache-hit-rehydrates-userdata-and-temp"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-tga-missing-proxy-restore-generates-and-updates"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-tga-playback-not-stuck-pending-after-proxy-ready"
             }
           ],
@@ -537,35 +537,35 @@
           "text": "旧会话迁移、自动保存与异常会话保护：v1 会话迁移后可撤销/重做并自动保存；重启恢复；过新/损坏会话不静默覆盖且有中文提示，显式忽略/丢弃才处理",
           "assertions": [
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-v1-session-migrated-without-data-loss"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-v1-session-edit-undo-redo-keeps-capability-and-nested"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-autosave-writes-v2-envelope-no-legacy-keys"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-restart-restores-v2-session-values"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-too-new-session-not-overwritten-with-hint"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-too-new-session-explicit-ignore-then-overwrites-v2"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-corrupt-session-not-overwritten-with-hint"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-corrupt-session-discard-clears-old-session"
             }
           ],
@@ -580,47 +580,47 @@
           "text": "审片只读边界与回归：审片不改时间线结构；仅审片/剪辑两模式（无 effects 工作模式）；标注/转场/集合单轨预览正常；旧撤销/重做与画笔撤销上一笔语义不变",
           "assertions": [
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-boot-seeded-main-project"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-preview-annotation-drawn"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-preview-dissolve-transition-and-normal-frames"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-preview-legacy-montage-2x2-four-quadrants"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-preview-legacy-montage-visible-ui-screenshot"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-review-mode-timeline-edit-still-forbidden"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-back-to-edit-after-review-check"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-effects-workspace-only-review-edit"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-effects-review-boundary-still-forbidden"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-brush-focused-ctrlz-undo"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-undo-last-stroke-button"
             }
           ],
@@ -638,131 +638,131 @@
           "text": "唯一独立置顶画笔窗（F8/画笔按钮开关、拖标题/边界恢复/最小化隐藏/关闭无孤窗）与 T19/T20：橡皮擦局部擦除、清空全部/清空当前帧、旧撤销/重做、设置持久",
           "assertions": [
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-cold-no-inapp-toolbox-no-window"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-single-entry-no-legacy-api-or-ui"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-open-failure-toast-no-window"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-open-failure-retry-succeeds-clean"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-native-brush-topmost-title-copy"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-settings-tool-color-width-start-end-sync"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-onion-duration-main-synced"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-draw-line-uses-native-settings"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-draw-does-not-change-timeline-frame"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-background-layer-line-stored"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-undo-only-current-layer-keeps-foreground"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-brush-f8-close-keeps-annotation"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-main-f8-opens-native-window"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-reopen-restores-settings-and-annotation"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-main-f8-closes-brush-keeps-annotation"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-rapid-toggle-never-more-than-one-window"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-rapid-toggle-final-state-consistent"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-opening-minimized-main-keeps-brush-hidden-until-restore"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-header-drag-to-outside-main-still-topmost"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-bounds-debounce-saved"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-bounds-reopen-restores-size-and-position"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-offscreen-bounds-clamped-into-workarea"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-corrupt-bounds-fall-back-to-visible-default"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-bounds-resize-before-restart-saved"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-minimize-main-hides-brush"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-restore-main-shows-brush-again"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-close-main-no-brush-target-no-orphan-window"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-restart-restores-brush-bounds"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-restart-restores-brush-settings"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-edit-mode-available"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-edit-mode-uses-same-single-native-brush-window"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t19-verify",
               "check": "t19-review-still-hides-edit-tools-after-switch-back"
             },
             {
@@ -831,23 +831,23 @@
           "text": "导出与本地诊断包回归：PNG 带标注、直通 MOV、带标注 MOV 烧录；Ctrl+Shift+D 诊断包仅本地、脱敏、不含媒体",
           "assertions": [
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-export-png-with-annotation-visible"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-export-direct-mov-logs-begin-finish-no-fallback"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-export-direct-mov-decodable-blue-video"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t23-verify",
               "check": "t23-export-annotated-mov-bypasses-direct-and-burns-annotation"
             },
             {
-              "harness": "t20-verify",
+              "harness": "t24-verify",
               "check": "t24-diagnostics-zip-local-audited-sanitized"
             }
           ],
