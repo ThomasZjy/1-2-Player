@@ -27,6 +27,7 @@
 /demo/tools/fixtures/p3b-perf-* @ThomasZjy
 /scripts/run-e2e-*.mjs @ThomasZjy
 /scripts/run-unit.mjs @ThomasZjy
+/scripts/check-shared-types.mjs @ThomasZjy
 /shared/perfGate.js @ThomasZjy
 /shared/perfGate.d.ts @ThomasZjy
 /shared/commands.js @ThomasZjy
