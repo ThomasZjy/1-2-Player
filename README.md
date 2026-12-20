@@ -1,11 +1,11 @@
 # 1-2-Player（本地审片 / 多轨剪辑）
 
-> **v1.4.1 文档更正版（2026-12-20；已验收，用户 m08336/m08358 确认 U1–U9 通过；已获发布同意，发布执行中）**：仅修正 1.4.0 手册 5/68 页（p1、p4、p64、p66、p68）残留的候选阶段发布状态文案并同步版本号；功能、工程格式、导出与旧撤销与 1.4.0 相同，相对 1.4.0 基线 `07d0640` 无产品源码改动。用户 m07516 2026-12-20「按你的建议和计划进行」批准该补丁与 T25 验收自动化；[1.4.1 更新公告](docs/更新公告/1.4.1-release-notes.md)；手册 [v1.4.1 PDF](docs/知识库/1-2-Player-使用手册-1.4.1.pdf)（21 章 / 68 页，旧 1.4.0 手册已归档）。**D 通过**：T25 20/20、`pnpm verify` exit0、smoke 43/43、全量 e2e 22/22、打包干跑 + 解压真实冒烟 13/13、`acceptance-run --target T25` 7 通过 / 0 失败 / 2 需人工（U8/U9）；WorkBuddy 独立复核 96/96、42 图；异常 A（manifest allowedPaths 漏 `release/README.md`）由 `098bb38` 修复（CI 50629760196 success），异常 B 经复核为 WorkBuddy 启动环境限制、非候选回归（同包正常冒烟 13/13）；修复后干净重跑摘要 `demo/tools/out/acceptance/T25-20261220-212414/summary.md`（7/0/2）；回填 `5ebec28` CI 50631364846 success。用户 m08336 2026-12-20「其他的都通过了」→ U1–U3、U5–U8 通过；用户 m08358「U4 通过，U9 同意沿用」→ U4 凭自动证据通过、U9 同意沿用方案 B；**U1–U9 全部通过（验证人：用户）**；用户 m08358 按前一条明示流程确认发布 v1.4.1，发布执行中，tag/Release 待回填。对外最新发布仍为下方 v1.4.0（待 v1.4.1 发布）。
+> **v1.4.1 文档更正版（2026-12-20 已发布；已验收，用户 m08336/m08358 确认 U1–U9 通过）**：仅修正 1.4.0 手册 5/68 页（p1、p4、p64、p66、p68）残留的候选阶段发布状态文案并同步版本号；功能、工程格式、导出与旧撤销与 1.4.0 相同，相对 1.4.0 基线 `07d0640` 无产品源码改动。用户 m07516 2026-12-20「按你的建议和计划进行」批准该补丁与 T25 验收自动化；[1.4.1 更新公告](docs/更新公告/1.4.1-release-notes.md)；手册 [v1.4.1 PDF](docs/知识库/1-2-Player-使用手册-1.4.1.pdf)（21 章 / 68 页，旧 1.4.0 手册已归档）。**D 通过**：T25 20/20、`pnpm verify` exit0、smoke 43/43、全量 e2e 22/22、打包干跑 + 解压真实冒烟 13/13、`acceptance-run --target T25` 7 通过 / 0 失败 / 2 需人工（U8/U9）；WorkBuddy 独立复核 96/96、42 图；异常 A（manifest allowedPaths 漏 `release/README.md`）由 `098bb38` 修复（CI 50629760196 success），异常 B 经复核为 WorkBuddy 启动环境限制、非候选回归（同包正常冒烟 13/13）；修复后干净重跑摘要 `demo/tools/out/acceptance/T25-20261220-212414/summary.md`（7/0/2）；回填 `5ebec28` CI 50631364846 success。用户 m08336 2026-12-20「其他的都通过了」→ U1–U3、U5–U8 通过；用户 m08358「U4 通过，U9 同意沿用」→ U4 凭自动证据通过、U9 同意沿用方案 B；**U1–U9 全部通过（验证人：用户）**；用户 m08358 按前一条明示流程确认发布 v1.4.1。**已发布（2026-12-20）**：annotated tag `v1.4.1` → commit `5efd104`，[GitHub Release 490077525](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.1)，zip `1-2-Player-1.4.1-win64.zip` 207,999,046 B / SHA256 `32844ebbe388dab7244b62a53a99c2e1a394fce0849c132be54fd34dd27e4a93`，终包解压真实冒烟 13/13；**对外最新发布为 v1.4.1**。
 >
 
-> **对外最新发布：v1.4.0（2026-12-20）**：审片只读边界、旧工程自动升级与本地诊断包；统一收口 T17–T23 与 P2a→P2b→P3a→P3b。源码 tag `v1.4.0` → commit `5fd83a8`；[GitHub Release 489362770](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0)；详见 [CHANGELOG.md](CHANGELOG.md) 与 [1.4.0 更新公告](docs/更新公告/1.4.0-release-notes.md)。
+> **上一发布：v1.4.0（2026-12-20）**：审片只读边界、旧工程自动升级与本地诊断包；统一收口 T17–T23 与 P2a→P2b→P3a→P3b。源码 tag `v1.4.0` → commit `5fd83a8`；[GitHub Release 489362770](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0)；详见 [CHANGELOG.md](CHANGELOG.md) 与 [1.4.0 更新公告](docs/更新公告/1.4.0-release-notes.md)。
 >
-> **1.4.0 已发布（2026-12-20；tag `v1.4.0` → `5fd83a8`，[GitHub Release 489362770](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0)）**：在原 1.3.3 基础上收口内部 1.3.4 迭代与 P2a→P2b→P3a→P3b 全部已验收架构阶段：审片模式只读（时间线与检查器隐藏，保留标注与逐段导航）、统一命令入口 `executeCommand`/Result（91 条命令，ADR-0004）、编排抽取与 `src-react/platform/` 薄适配（ADR-0005）、统一渲染计划 `buildRenderPlan`（65/65 场景 RGBA 与旧实现全等，ADR-0006）、数据契约 `schemaVersion:2` + `migrateProject`/旧工程自动升级/过新或损坏会话不被静默覆盖 + 本地脱敏诊断包 + 性能预算门禁（30 样本基线，方案 B：启动 20%、其余 10%，ADR-0007）、T17 唯一独立置顶画笔窗与 T19 一键清除/局部橡皮擦。**使用手册 v1.4.0（21 章 / 68 页）**见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.4.0.pdf)；下载 [1-2-Player-1.4.0-win64.zip](https://github.com/ThomasZjy/1-2-Player/releases/download/v1.4.0/1-2-Player-1.4.0-win64.zip)（207,995,010 B，SHA256 `b0267c1257ae3685a53b7b6e0cb26cacd6aa4db056b156d0119594c6242d0645`，附 `.sha256`；终包解压真实任务冒烟 12/12），详见 [发布说明](docs/更新公告/1.4.0-release-notes.md)、[CHANGELOG.md](CHANGELOG.md) 与 [台账](docs/产品改造台账.md)。
+> **1.4.0 已发布（2026-12-20；tag `v1.4.0` → `5fd83a8`，[GitHub Release 489362770](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0)）**：在原 1.3.3 基础上收口内部 1.3.4 迭代与 P2a→P2b→P3a→P3b 全部已验收架构阶段：审片模式只读（时间线与检查器隐藏，保留标注与逐段导航）、统一命令入口 `executeCommand`/Result（91 条命令，ADR-0004）、编排抽取与 `src-react/platform/` 薄适配（ADR-0005）、统一渲染计划 `buildRenderPlan`（65/65 场景 RGBA 与旧实现全等，ADR-0006）、数据契约 `schemaVersion:2` + `migrateProject`/旧工程自动升级/过新或损坏会话不被静默覆盖 + 本地脱敏诊断包 + 性能预算门禁（30 样本基线，方案 B：启动 20%、其余 10%，ADR-0007）、T17 唯一独立置顶画笔窗与 T19 一键清除/局部橡皮擦。**使用手册 v1.4.0（21 章 / 68 页）**见 [使用手册 PDF（已归档）](docs/知识库/archive/1-2-Player-使用手册-1.4.0.pdf)；下载 [1-2-Player-1.4.0-win64.zip](https://github.com/ThomasZjy/1-2-Player/releases/download/v1.4.0/1-2-Player-1.4.0-win64.zip)（207,995,010 B，SHA256 `b0267c1257ae3685a53b7b6e0cb26cacd6aa4db056b156d0119594c6242d0645`，附 `.sha256`；终包解压真实任务冒烟 12/12），详见 [发布说明](docs/更新公告/1.4.0-release-notes.md)、[CHANGELOG.md](CHANGELOG.md) 与 [台账](docs/产品改造台账.md)。
 >
 > > **1.3.2 修复版（2026-12-17）**：修复实机反馈的两条 1.3.1 问题——审片模式恢复「画笔」按钮、浮动画笔工具箱与画面标注（F8 开关、Ctrl+Z 撤销，性能/FBX 仍只在剪辑）；Orbit 主题窄窗（≤1120px，含最小 1000×640）顶栏恢复 Maya 连接按钮（左键开关双向桥、右键直达设置 → Maya 同步）。源码 tag `v1.3.2`；手册已更新到 **v1.3.2（21 章 / 62 页）**。详见 [CHANGELOG.md](CHANGELOG.md) 与 [1.3.2 更新公告](docs/更新公告/1.3.2-release-notes.md)。
 >
@@ -104,7 +104,7 @@ pnpm pack
 python scripts/make-icon.py
 ```
 
-> v1.2.0 起打包脚本用 rcedit 写入 `assets/icon.ico`、产品名、版本 1.2.2、公司/版权 `1-2-Player Dev`；完整用法见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.4.0.pdf) 与 [知识库索引](docs/知识库/README.md)。
+> v1.2.0 起打包脚本用 rcedit 写入 `assets/icon.ico`、产品名、版本 1.2.2、公司/版权 `1-2-Player Dev`；完整用法见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.4.1.pdf) 与 [知识库索引](docs/知识库/README.md)。
 
 ## 使用
 
@@ -256,7 +256,7 @@ CI 在 windows-latest 执行 lint → format:check → typecheck → unit → co
 ## 下一阶段
 
 - **P1b**：已完成（含音频波形/混音、翻译覆盖）。
-- **P2/P3**：P2 全部完成；P3 插件系统已按用户决定永久取消；P4c FBX 进导出已在 1.2.4-beta.19 实装；日常使用见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.4.0.pdf)。
+- **P2/P3**：P2 全部完成；P3 插件系统已按用户决定永久取消；P4c FBX 进导出已在 1.2.4-beta.19 实装；日常使用见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.4.1.pdf)。
 
 阶段状态以 [需求文档.md](需求文档.md) 为准。
 
