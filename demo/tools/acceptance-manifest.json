@@ -328,7 +328,8 @@
         "CHANGELOG.md",
         "AGENTS.md",
         "使用手册.md",
-        "package.json"
+        "package.json",
+        "release/README.md"
       ],
       "harnesses": [
         {
