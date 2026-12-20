@@ -77,6 +77,6 @@
 
 ## 6. 最近更新（2026-12-21，P4-3 S1 实现）
 
-- **P4-3 S1（用户 m09681「确认实施s1」）**：按 [ADR-0008](知识库/架构决策/ADR-0008-P4-3-结构治理总纲与S1-shared声明契约.md) 补齐 `shared/markerCsv`/`model`/`namingDetect` 3 个 `.d.ts`、`tests/types` 契约，新增 `scripts/check-shared-types.mjs` 接入 `pnpm typecheck`；实现提交 `f103600` 经 PR #8 校验 CI `50649725099` 后快进 main（push CI `50649869847`）。D1–D6 通过（含合入前本地 `pnpm e2e:full` 22/22、`totalSec 1170.3`）；**待用户验收**；S4 等其余切片未启动。详见台账 T26 与交接 §16.1。
+- **P4-3 S1（用户 m09681「确认实施s1」）**：按 [ADR-0008](知识库/架构决策/ADR-0008-P4-3-结构治理总纲与S1-shared声明契约.md) 补齐 `shared/markerCsv`/`model`/`namingDetect` 3 个 `.d.ts`、`tests/types` 契约，新增 `scripts/check-shared-types.mjs` 接入 `pnpm typecheck`；实现提交 `f103600` 经 PR #8 校验 CI `50649725099` 后快进 main（push CI `50649869847`）。D1–D6 通过（含合入前本地 `pnpm e2e:full` 22/22、`totalSec 1170.3`）；**待用户验收**；S4 等其余切片未启动。详见台账 T26 与交接 §16.1。 文档回填 `46e5a90`（PR #9 校验 CI `50650399545` success → 快进 main；main push CI `50650536336` success）。
 - 2026-12-20（用户 m08963 批准）：1b 边界页、1c 状态快照瘦身归档、1e 陈旧数字修正；P4-2 CODEOWNERS、main 分支保护、故意失败演练（CI 50640996715 failure 后清理，main 未动）；`t25-verify` 历史边界适配 v1.4.1（20/20）。详见台账 P4 小节与交接 §15。
 - 未改产品运行时/数据模型/导出/依赖/已发布 tag（S1 只增声明与静态检查）；未启动其余 P4-3 切片、1a/1d、阶段 2/MMR/代理/外部工具。
