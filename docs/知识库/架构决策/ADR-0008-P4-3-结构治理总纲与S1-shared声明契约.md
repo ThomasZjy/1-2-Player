@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | **Proposed（首轮「需修改后再评审」→ 按 B1/B2/S1–S7 修订 → 二轮定向复核【可进入实现】，无阻断；待用户确认 S1 实施）· S1 仅方案/探针阶段：未写仓库源码、未改构建、未确认实施**；已提交 `5483a3a`（PR #5 校验 CI `50646131540`、main push CI `50646247677` success）；回填 `c5e1b26`（PR #6 校验 CI `50646450350`、main push CI `50646594432` success）。用户 m09282 2026-12-20「按你的建议和计划进行吧」批准先出 ADR + 独立设计评审；S1 实现须待用户确认。P4-3 其余切片（S2–S6）未启动。 |
+| 状态 | **Accepted（2026-12-21 用户 m09681「确认实施s1」；S1 已实现并 D1–D6 通过，待用户验收）**。设计阶段：首轮「需修改后再评审」→ 按 B1/B2/S1–S7 修订 → 二轮定向复核【可进入实现】。实现提交 `f103600`（PR #8 校验 CI `50649725099`、main push CI `50649869847` success）；D 证据见 §5.1。用户 m09282 2026-12-20 批准先出 ADR + 独立设计评审；用户 m09681 2026-12-21「确认实施s1」确认实施。P4-3 其余切片（S2–S6）未启动、未确认。 |
 | 日期 | 2026-12-20 |
 | 相关 | [P4 体系与知识持续治理方案](../../计划评审-2026-12-20-P4体系与知识持续治理方案.md)；[架构与代码目录索引](../架构与代码目录索引.md)；[状态快照](../../状态快照.md)；[产品改造台账](../../产品改造台账.md) T26 执行卡；[项目边界与拒绝清单](../项目边界与拒绝清单.md)；[ADR-0003](ADR-0003-质量门禁工具链.md)；[ADR-0007](ADR-0007-P3b-数据契约遗留清理与可观测性.md)；AGENTS.md 变更分级 L3 |
 
@@ -12,14 +12,14 @@
 - **S1 做什么**：给缺的 3 个模块补 `.d.ts`；加一份最小类型契约测试；加一个只读检查脚本 `scripts/check-shared-types.mjs`，核对「每个 shared JS 都有同名声明」「声明具名值导出 == 运行时导出」「契约文件存在，且全部 shared/*.d.ts 与契约文件真正进入 tsc 程序（`--listFilesOnly` 覆盖 + tsconfig strict/skipLibCheck/include 校验）」「声明能通过严格 tsc 契约检查」；把它接到现有 `pnpm typecheck`（因此现有 CI `verify` 自动执行，不改 workflow）。
 - **不改什么**：不改任何运行时 JS、产品界面、数据模型、能力矩阵、IPC、导出格式、依赖、发布脚本或已发布 tag/资产；不改现有 13 份 `.d.ts` 和主 `tsconfig.json`。
 - **成本/风险**：约 0.5 人日；低风险（纯类型/检查器/测试）；可单 commit revert。主要风险是声明不精确或漏检 → 用「运行时键一致性 + 严格 tsc 契约 + 契约/声明进程序覆盖校验 + 负向自检」缓解。
-- **状态**：本 ADR 是方案，不是完成记录；S1 实现前需用户确认。
+- **状态**：本 ADR 原为方案；S1 已于 2026-12-21 经用户 m09681「确认实施s1」确认实施并落地，实现/D 证据见 §5.1；用户验收待确认，不写成已验收。
 
 ## 1. 背景与问题
 
 1. **缺声明**：`shared/` 16 个 JS / 13 个 `.d.ts`；缺 `markerCsv.d.ts`、`model.d.ts`、`namingDetect.d.ts`。`src-react` 目前没有直接引用这三个模块，但 `main/sequences.js`、`main/exporter.js`、`main/proxy.js`、`main/main.js` 在用；任何新 TS 消费方、测试或编辑器跳转都没有契约。
 2. **声明没有门禁**：主 `tsconfig.json` 的 `include` 只有 `src-react`，不检查 `shared` 的声明/JS；`skipLibCheck: true`。13 份既有声明只能靠人工维护，新增 shared 模块漏写 `.d.ts` 或导出名对不上不会被任何命令拦住。
 3. **P4-3 起点**：P4 方案把 S1 列为结构治理的首个低风险切片（补 3 个 `.d.ts` + 一致性检查），后续 S4（types 拆）、S2（p1.js 按域拆）、S3（window.api 收口）、S5（大文件）都依赖更可靠的共享类型边界。
-4. **约束**：用户 m09282 只批准先出方案与独立评审；本轮不写结构代码。本文同时作为 P4-3 总纲（切片顺序/边界）与 S1 的详细设计；S2–S6 仍需各自的设计确认。
+4. **约束**：用户 m09282 只批准先出方案与独立评审；S1 随后于 2026-12-21 经用户 m09681「确认实施s1」确认实施。本文同时作为 P4-3 总纲（切片顺序/边界）与 S1 的详细设计；S2–S6 仍需各自的设计确认。
 
 ## 2. 目标与非目标
 
@@ -42,7 +42,7 @@
 
 - **顺序**：S1 → S4 → S2 → S3 → S5（逐文件）；S6 可穿插。每个切片单独设计说明/ADR 增量、独立评审、用户确认、单独提交、可单独 revert；上一片 D 证据齐全再开下一片。
 - **原则**：行为保持优先（先 characterization 测试/基线，再搬迁）；不改数据模型/公开 API/导出格式；不夹带新功能；奥卡姆——不新增实体，优先复用已有类型/模块边界。
-- **本 ADR 的授权范围仅到 S1 方案**；S1 代码实现前必须：独立设计评审通过 + 用户确认。S2–S6 未确认、未启动。
+- **本 ADR 的授权范围仅到 S1**；S1 已经独立设计评审通过 + 用户 m09681 2026-12-21「确认实施s1」确认并落盘实现。S2–S6 未确认、未启动。
 - **边界**：不重开 T17–T23/DEF-001–003/005；不改旧撤销；不动 v1.4.0/v1.4.1 tag 与资产；不启动阶段 2/MMR/代理/外部工具；不新增订阅/服务。
 
 ## 4. S1 设计
@@ -264,6 +264,18 @@ export function formatFrame(n: number): string;
 - **S10 D2 覆盖/留档**：补「一行多 export」负向项（D2 变 17 项）；`run-negatives.mjs` 在 gitignored 探针内，落地时在台账记录 D2 复现命令与日志（或把最小负向脚本纳入 tests/scripts 由用户确认范围）。
 - **S11 流程措辞**：P4 方案「用户确认后才合入/进入下一片」与 4.11 的「先合入 main、再请用户确认验收」需区分「实施前确认」与「验收确认」；本 ADR 的「用户确认」指 **实施前确认**（4.11 第 3 步合入后，第 4 步再请用户确认验收/下一片）。
 - **S12**：`--listFilesOnly` 缺失路径在 Windows 显示反斜杠，仅可读性；落地时可统一为 `/`。
+
+### 5.1 实现与验证（2026-12-21；用户 m09681「确认实施s1」）
+
+- **实现提交**：`f103600` `feat(types): 补齐 shared 声明与一致性门禁`（8 files +594/−1）经受保护 main 流程（PR #8 校验 CI `50649725099` success → 快进 main、自动 merged/删临时分支）；main push CI `50649869847` success（2026-12-20T16:23:40Z→16:24:37Z，即本地 2026-12-21 00:23–00:24）。改动范围与 4.6 一致：新增 `shared/{markerCsv,model,namingDetect}.d.ts`、`tests/types/{tsconfig.json,shared-contracts.ts}`、`scripts/check-shared-types.mjs`；改 `package.json`（`typecheck` 接门禁 + `check:shared-types`）、`.github/CODEOWNERS`（只加检查器脚本）；version 仍 `1.4.1`。
+- **D1**：`node scripts/check-shared-types.mjs` → `SHARED_TYPES_OK modules=16 declarations=16 valueExports=105 tsc=0 program=ok`，exit 0。
+- **D2**：`node demo/tools/out/p4s1-negatives.mjs`（gitignored；用 `--root` 在 `out/p4s1-negatives/<case>` 临时副本上运行仓库检查器）→ **23 个负向全部 exit 1 + 1 个正例 `arrow-type-positive` exit 0（valueExports=106）**；`D2_NEGATIVES total=23 bad=0 positiveArrow=pass`。23 项 = 首轮 16 项（缺声明/孤儿/多声明/漏声明/`export default`/缩进 export/`declare module`/一行多声明/契约类型错/缺契约文件/include 删契约/include 收窄/exclude 契约/exclude shared/`skipLibCheck:true`/`strict:false`）+ `multi-export-one-line`、`nocheck-true`、`strictNullChecks-false`、`contract-ts-nocheck`、`dts-ts-ignore`、`extends-tsconfig`、`files-tsconfig`。日志 `demo/tools/out/p4s1-negatives.log`、`demo/tools/out/p4s1-d2-negatives.log`（最后一行 `D2_EXIT=0`）。
+- **D3**：`pnpm typecheck` exit 0；`pnpm verify` exit 0（`out/verify-p4-s1.log` 末行 `VERIFY_EXIT=0`；Biome Checked 122 files；`SHARED_TYPES_OK...`；`UNIT_SUMMARY files=21 failed=0`；c8 通过；Vite build 同 1.4.1 哈希：`index-ClhHrtkQ.js` `76FE8535…` 645.77 kB、`index-CDSPAsy6.css` `2B9A0CD6…` 134.10 kB）。`pnpm e2e:smoke` 43/43（附加）：`out/smoke-p4-s1.log`（seconds 13.4，port 6118，shots 12，problems 0）。
+- **D4（L3 全量回归）**：合入前本地 `pnpm e2e:full` → **`DONE 2026-12-20T16:21:54.697Z scripts=22 bad=0 totalSec=1170.3`**（START 16:02:24.356Z；22 个 harness 全部 exit 0：21 个 Electron + t25 静态/手册检查；日志 `demo/tools/out/e2e-full-141-s1.log`、`out/e2e-full-summary.log`，`FULL_E2E_EXIT=0`）。L3 发布干跑不适用（未改打包/发布/产物/版本，未 tag/Release，非发版）。
+- **D5**：`git diff --check` 0；相对链接扫描（docs + 根 README/AGENTS/CHANGELOG + demo/tools/README；含归档）0 死链；`t25-verify` 20/20 exit 0。
+- **D6 范围核对**：相对 1.4.1 基线 `7819582`，实现提交仅 4.6 清单的 8 个文件；未改 `shared/*.js`、既有 13 个 `.d.ts`、`src-react/**`、`main/**`、`tests/*.test.js`、主 `tsconfig.json`、`biome.json`、`.c8rc.json`、`.github/workflows/ci.yml`、打包/发布脚本。
+- **S8–S12 落地处理**：S8 拒绝 `noCheck:true`、显式放宽 `strict` 家族、`extends`/`files`/`references`，并扫描 d.ts 与契约中的 `@ts-nocheck`/`@ts-ignore`；S9 跳过 `=>` 并补 arrow-type 正例；S10 D2 增补「一行多 export」等负向（共 23 项，脚本/日志在 gitignored `demo/tools/out/`，台账 T26 留档）；S11 区分实施前确认（m09681）与验收确认（待用户）；S12 `--listFilesOnly` 缺失路径统一 `/`。
+- **待用户**：① 确认 S1 验收（不自行写已验收）；② 是否启动下一片 S4（`types.ts` 按域拆，另行出设计/评审；未确认前不启动）；S2–S6 仍未启动。
 
 ## 6. 参考
 
