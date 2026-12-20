@@ -4,7 +4,7 @@
 
 > **发布状态**：1.4.0 已于 2026-12-20 发布（annotated tag `v1.4.0` → commit `5fd83a8`；[GitHub Release 489362770](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0)；`release/1-2-Player-1.4.0-win64.zip` 207,995,010 B，SHA256 `b0267c1257ae3685a53b7b6e0cb26cacd6aa4db056b156d0119594c6242d0645`）。不创建 v1.3.4 tag/Release；对外最新发布为 [1.4.0](docs/更新公告/1.4.0-release-notes.md)。
 
-> **验收记录（2026-12-20）**：用户 m07037 对「对 1.4.0 候选的实机验收与明确发布同意」回复「同意」→ 1.4.0 已验收（验证人：用户；基于 D 证据与用户确认，未逐项实机操作）并明确同意发布。正式发布记录见下方「1.4.0 正式发布记录」、release notes 与台账。
+> **发布同意与记录更正（2026-12-20）**：用户 m07037 对「对 1.4.0 候选的实机验收与明确发布同意」回复「同意」→ 仅记为同意发布；**未逐项实机验收（U 验收待补）**。2026-12-20 用户 m07394 指出发布前未让其实际操作为验收；按 AGENTS.md「已验收只用于用户实际逐项点过并确认」，已将原「已验收」记录更正为「同意发布、未逐项实机验收」。正式发布记录见下方「1.4.0 正式发布记录」、release notes 与台账。
 
 ## 1.4.0 收口新增 / 面向用户的最终变化
 
@@ -78,7 +78,7 @@
 
 ## 1.4.0 正式发布记录（2026-12-20）
 
-- 用户 m07037 2026-12-20 对「对 1.4.0 候选的实机验收与明确发布同意」回复「同意」→ **1.4.0 已验收**（验证人：用户；基于 D 证据与用户确认，未逐项实机操作）并**明确同意发布**；验收记录提交 `5fd83a8` 已推送 origin/main（CI run 50526711965 success）。
+- 用户 m07037 2026-12-20 对「对 1.4.0 候选的实机验收与明确发布同意」回复「同意」→ **仅记为同意发布；未逐项实机验收（U 验收待补）**（2026-12-20 用户 m07394 反馈后更正原「已验收」记录）；发布同意记录提交 `5fd83a8` 已推送 origin/main（CI run 50526711965 success；commit 信息为历史原文）。
 - 发布执行：annotated tag `v1.4.0`（对象 `1cba2de7837da7b606721b17b74f67e76843bb1a` → commit `5fd83a8b01537393e7288b7245c85e21f3c48fda`，已推送，tag 后文档回填不回写）；从 tag 工作树（HEAD `5fd83a8`，干净）正式打包 `dist/1-2-Player` 464 MB（`BUILD_INFO.txt` built_at 2026-12-20 03:01:03 / version 1.4.0 / source_tag v1.4.0 / source_commit `5fd83a8b…` / electron 44.7.0 / renderer_bundle `index-ClhHrtkQ.js` / manual_pdf `1-2-Player-使用手册-1.4.0.pdf` sha256 `F3C8BE6E…`；launcher exe sha256 `04AE3171…`、electron app exe sha256 `6BDAF510…`；exe FileVersion/ProductVersion 1.4.0）。
 - 发布产物：`release/1-2-Player-1.4.0-win64.zip` 207,995,010 B，SHA256 `b0267c1257ae3685a53b7b6e0cb26cacd6aa4db056b156d0119594c6242d0645`（entries=134，badTop=0，forbidden=0）与 `release/1-2-Player-1.4.0-win64.zip.sha256` 93 B（sha256 `61dfc0dc025f40c2090fd282d5a9b70c5a67db5a8e22afe6db64da31ea5458b8`）；旧 1.3.3 zip/sha 移入 `release/archive/`。
 - GitHub Release **489362770**：https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0 ，名称「1-2-Player 1.4.0 — 审片只读边界、旧工程升级与本地诊断包」，draft=false / prerelease=false，published_at `2026-12-19T19:02:45Z`；资产 zip id `907309053`（207,995,010 B，digest `sha256:b0267c12…d0645`）、`.sha256` id `907311908`（93 B，digest `sha256:61dfc0dc…5458b8`），state 均 uploaded，与本地一致。
