@@ -11,7 +11,10 @@
 
 ## 验证（开发 D 证据）
 
-- 待回填：T25 harness、`pnpm verify`、smoke、全量 E2E、打包干跑、解压真实任务冒烟、acceptance-run T25 与 CI。
+- **T25 验收自动化**：`node demo/tools/t25-verify.mjs` → `T25_RESULT {"checks":20,"failed":0,"problems":0,"shots":1,"fatal":false}`（20/20；`check-manual-status.py` 12 项全 PASS）。`node demo/tools/acceptance-run.mjs --target T25` → `auto-pass` exit 0，**自动取证 7 通过 / 0 失败 / 2 需人工（U8 真实包启动+手册、U9 性能预算沿用）**；96 条断言一次映射、未映射 0；摘要 `demo/tools/out/acceptance/T25-20261220-114634/summary.md`（gitignored；不写「已验收」）。首次 harness 映射错误（0/7/2）与自动项误挂人工清单（1/0/8）已由 `847cdb5`、`3391955` 修正，历史证据保留。
+- **质量门禁**：`pnpm verify` exit 0（Biome 121、tsc 0、单测 21 文件 0 失败、c8 过、Vite build 同哈希 `index-ClhHrtkQ.js` 645.77 kB / `index-CDSPAsY6.css` 134.10 kB；`out/verify-141.log`）；`pnpm e2e:smoke` 43/43（`out/smoke-141.log`）；全量 `pnpm e2e:full` **22/22 exit 0**（`DONE 2026-12-20T03:37:44.658Z scripts=22 bad=0 totalSec=1171.6`，`out/e2e-full-summary.log`；t25 为第 22 个加入 registry）。
+- **打包干跑与解压真实任务冒烟**：`pack-1-2-Player.ps1 -OutDir demo/tools/out/release-dryrun-141 -SourceTag v1.4.1-candidate -SkipBuild` → exit 0，464 MB；`BUILD_INFO.txt` version 1.4.1 / source_tag v1.4.1-candidate / source_commit `0b93fdfc3e7ef83b22d1027b45d24795ef681699` / manual_pdf `1-2-Player-使用手册-1.4.1.pdf` sha256 `ACEE8ADD…`；launcher sha256 `1D5EC736FB1EAFA3E9250C079E22227C5028E403BCAA652E9BB610C02B79D43E`、app sha256 `EE8DE7FC71549072678B593BF3ECB911BD3EFB638EA21E4408F7D8DA111E1434`；候选占位 zip `demo/tools/out/release-dryrun-141/1-2-Player-1.4.1-candidate-win64.zip` **207,997,452 B**，SHA256 `b437ca27e7d9d2cfec8224c44f9636bb5d4fe08d1f773c50039fce4360420836`（gitignored 占位包，**不是 Release 资产**）；解压后启动真实 `1-2-Player.exe` 冒烟 **13/13 通过**（`out/release-dryrun-141/final/smoke-141-result.json`，端口 9541，2 图，残留进程 0；含包内 1.4.1 手册同 sha 且无旧状态词、`BUILD_INFO`/exe 1.4.1、React 壳、仅审片/剪辑、画笔窗、诊断包）。
+- **候选提交与 CI**：`e327275`（v1.4.1 文档更正候选与 T25 验收自动化）→ `0b93fdf`（manifest 指向候选）→ `847cdb5`（修正 T25 断言 harness 映射）→ `3391955`（自动 U 项不再挂人工清单）已推送 origin/main；CI：`0b93fdf` run 50574955917 success、`847cdb5` run 50577043703 success、`3391955` run 50577583115 success（`e327275` 无独立 run，同次 push 只触发 head）。**仍为候选、未验收、未 tag/Release**；后续文档回填提交与 CI 见台账《T25 执行卡》。
 
 # 1.4.0（2026-12-20）
 
