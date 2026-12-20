@@ -207,7 +207,7 @@ dist/          打包输出（不纳入版本控制）
 pnpm install --frozen-lockfile
 pnpm verify            # biome lint + format:check + typecheck + test + test:coverage + build:react
 pnpm e2e:smoke         # 真实 Electron + CDP 快速冒烟（当前 t15，约 13 秒；动态端口）
-pnpm e2e:full          # 本地全量 16 个 Electron harness（动态端口；约 18 分钟）
+pnpm e2e:full          # 本地全量 22 个 E2E harness（21 个 Electron + t25 静态/手册检查；动态端口；约 19.5 分钟）
 ```
 
 CI 在 windows-latest 执行 lint → format:check → typecheck → unit → coverage → build → E2E smoke，并上传 `coverage/` 与 `demo/tools/out/e2e-smoke*` artifacts。详见 [ADR-0003](docs/知识库/架构决策/ADR-0003-质量门禁工具链.md) 与 [P1 质量门禁基线报告](docs/质量/P1-质量门禁基线-2026-12-18.md)。

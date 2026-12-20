@@ -1,0 +1,37 @@
+# CODEOWNERS — 平台保护清单（P4-2；用户 m08963 2026-12-20 批准）
+#
+# 作用：为质量门禁、验收/性能基线与架构决策建立评审路由与所有权记录。
+# 说明：GitHub 仅在仓库分支保护/规则集开启 “Require review from Code Owners” 时
+#       才强制要求 CODEOWNERS 审批；当前 main 分支保护（P4-2）只要求 CI verify 通过、
+#       未要求 PR 审批，因此本文件当前是“所有权与评审路由”，不宣称已强制审批。
+# 单维护人仓库：owner 为仓库所有者 @ThomasZjy（单人时自我审批限制未启用）。
+# 修改本文件自身也在保护范围内；规则来源见 docs/计划评审-2026-12-20-P4体系与知识持续治理方案.md §7。
+
+# 平台与 CI
+/.github/CODEOWNERS @ThomasZjy
+/.github/workflows/ci.yml @ThomasZjy
+
+# 规则与架构决定
+/AGENTS.md @ThomasZjy
+/docs/知识库/架构决策/ @ThomasZjy
+
+# 质量门禁与验收/性能基线
+/tests/ @ThomasZjy
+/demo/tools/e2e-registry.json @ThomasZjy
+/demo/tools/acceptance-manifest.json @ThomasZjy
+/demo/tools/acceptance-run.mjs @ThomasZjy
+/demo/tools/check-manual-status.py @ThomasZjy
+/demo/tools/t*-verify.mjs @ThomasZjy
+/demo/tools/p3a-parity.mjs @ThomasZjy
+/demo/tools/p3b-bench.mjs @ThomasZjy
+/demo/tools/fixtures/p3b-perf-* @ThomasZjy
+/scripts/run-e2e-*.mjs @ThomasZjy
+/scripts/run-unit.mjs @ThomasZjy
+/shared/perfGate.js @ThomasZjy
+/shared/perfGate.d.ts @ThomasZjy
+/shared/commands.js @ThomasZjy
+/shared/commands.d.ts @ThomasZjy
+
+# 打包与发布说明
+/pack-1-2-Player.ps1 @ThomasZjy
+/release/README.md @ThomasZjy

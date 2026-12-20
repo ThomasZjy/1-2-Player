@@ -56,15 +56,19 @@ if (!py) {
 const pkg = JSON.parse(read("package.json"));
 check("t25-package-version-141", pkg.version === "1.4.1", { version: pkg.version });
 const diffBase = "07d0640";
+// 1.4.1 的“自 1.4.0 起无产品源码/门禁脚本改动”是发布当时的历史事实；固定比对到不可变的 v1.4.1 tag。
+// P4-1e（2026-12-20 用户 m08963 批准）修正 scripts/run-e2e-full.mjs 头注释计数（仅注释），
+// 属于 1.4.1 之后的文档澄清，不应让本历史边界检查误报；产品行为改动仍应由后续单测/E2E 把关。
+const diffEnd = "v1.4.1^{commit}";
 let diffFiles = []; let diffOk = false; let diffErr = null;
 try {
-  const r = spawnSync("git", ["diff", "--name-only", diffBase, "--", "src-react", "main", "shared", "tests", "scripts", "runtime", "pack-1-2-Player.ps1", ".github"], { cwd: ROOT, encoding: "utf8", timeout: 30000 });
+  const r = spawnSync("git", ["diff", "--name-only", diffBase, diffEnd, "--", "src-react", "main", "shared", "tests", "scripts", "runtime", "pack-1-2-Player.ps1", ".github"], { cwd: ROOT, encoding: "utf8", timeout: 30000 });
   diffOk = r.status === 0;
   diffFiles = (r.stdout || "").split(/\r?\n/).filter(Boolean);
   if (r.status !== 0) diffErr = (r.stderr || "").slice(0, 300);
 } catch (e) { diffErr = String(e); }
-steps.productDiff = { base: diffBase, ok: diffOk, files: diffFiles, error: diffErr };
-check("t25-no-product-runtime-or-gate-script-changes-since-140", diffOk && diffFiles.length === 0, { base: diffBase, files: diffFiles, error: diffErr });
+steps.productDiff = { base: diffBase, to: diffEnd, ok: diffOk, files: diffFiles, error: diffErr };
+check("t25-no-product-runtime-or-gate-script-changes-since-140", diffOk && diffFiles.length === 0, { base: diffBase, to: diffEnd, files: diffFiles, error: diffErr });
 let tagCommit = null; let tagErr = null;
 try { const r = spawnSync("git", ["rev-parse", "v1.4.0^{commit}"], { cwd: ROOT, encoding: "utf8", timeout: 15000 }); if (r.status === 0) tagCommit = (r.stdout || "").trim(); else tagErr = (r.stderr || "").slice(0, 200); } catch (e) { tagErr = String(e); }
 steps.tag140 = { tagCommit, error: tagErr };

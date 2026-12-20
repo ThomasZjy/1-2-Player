@@ -1,5 +1,5 @@
 // P1/T18 E2E full：本地全量回归 runner（不计入 PR 门禁；CI 只跑 e2e:smoke）。
-// 用 e2e-registry 的 16 个 harness 顺序执行，每个动态分配空闲端口 PT_E2E_PORT，日志与结果留在 demo/tools/out。
+// 用 e2e-registry 的 22 个 harness 顺序执行，每个动态分配空闲端口 PT_E2E_PORT，日志与结果留在 demo/tools/out。
 // 可选：node scripts/run-e2e-full.mjs t15-verify t17-verify（只跑指定项）。需要本地 runtime/playbacktool.exe 与已构建 dist-react。
 import fs from 'node:fs';
 import path from 'node:path';
