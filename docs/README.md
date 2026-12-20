@@ -77,7 +77,7 @@
 
 ## 6. 最近更新（2026-12-21，P4-3 S1 验收 + S4 方案阶段）
 
-- **P4-3 S1 验收 + S4 方案（用户 m09985「s1通过，启动下一片s4」）**：S1 已验收（验证人：用户；用户 m09985 2026-12-21）；S4 已起草 [ADR-0009](知识库/架构决策/ADR-0009-P4-3-S4-types域拆分与类型桶兼容.md)（Proposed，独立设计评审通过【可进入实现】，待用户确认实施，未实现）与台账 T27：拟拆 `src-react/types.ts` 为 8 域 + 类型桶 + 第 22 个单测 `tests/typesSplit.test.js`；用户确认实施前不写 S4 代码；S2/S3/S5/S6 未启动。
+- **P4-3 S1 验收 + S4 方案（用户 m09985「s1通过，启动下一片s4」）**：S1 已验收（验证人：用户；用户 m09985 2026-12-21）；S4 已起草 [ADR-0009](知识库/架构决策/ADR-0009-P4-3-S4-types域拆分与类型桶兼容.md)（Proposed，独立设计评审通过【可进入实现】，待用户确认实施，未实现）与台账 T27：拟拆 `src-react/types.ts` 为 8 域 + 类型桶 + 第 22 个单测 `tests/typesSplit.test.js`；用户确认实施前不写 S4 代码；S2/S3/S5/S6 未启动；评审/docs 提交 `746b3e7`（PR #12 校验 CI `50655111747`、main push CI `50655228615` success）。
 - **P4-3 S1 实现（用户 m09681「确认实施s1」）**：按 [ADR-0008](知识库/架构决策/ADR-0008-P4-3-结构治理总纲与S1-shared声明契约.md) 补齐 `shared/markerCsv`/`model`/`namingDetect` 3 个 `.d.ts`、`tests/types` 契约，新增 `scripts/check-shared-types.mjs` 接入 `pnpm typecheck`；实现提交 `f103600` 经 PR #8 校验 CI `50649725099` 后快进 main（push CI `50649869847`）。D1–D6 通过（含合入前本地 `pnpm e2e:full` 22/22、`totalSec 1170.3`）。详见台账 T26 与交接 §16.1。 文档回填 `46e5a90`（PR #9 校验 CI `50650399545` success → 快进 main；main push CI `50650536336` success）。
 - 2026-12-20（用户 m08963 批准）：1b 边界页、1c 状态快照瘦身归档、1e 陈旧数字修正；P4-2 CODEOWNERS、main 分支保护、故意失败演练（CI 50640996715 failure 后清理，main 未动）；`t25-verify` 历史边界适配 v1.4.1（20/20）。详见台账 P4 小节与交接 §15。
 - 未改产品运行时/数据模型/导出/依赖/已发布 tag（S1 只增声明与静态检查）；未启动其余 P4-3 切片、1a/1d、阶段 2/MMR/代理/外部工具。
