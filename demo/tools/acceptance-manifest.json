@@ -446,9 +446,6 @@
           "screenshots": [
             "t25-manual-141-cover"
           ],
-          "manualSteps": [
-            "打开 docs/知识库/1-2-Player-使用手册-1.4.1.pdf，查看 p1 封面、p4 4.1 版本与兼容、p64 21.14、p66 21.15、p68 末页/页脚；确认无“候选版 / 尚未打 tag / 尚未发布 / 对外最新发布仍为 v1.3.3”等旧状态句。"
-          ],
           "notes": "自动检查含四段源、完整 HTML、PDF 逐页与全量 BANNED 扫描；封面无头截图 t25-manual-141-cover。"
         },
         {
@@ -481,9 +478,6 @@
             }
           ],
           "screenshots": [],
-          "manualSteps": [
-            "打开 package.json、完整包的 BUILD_INFO.txt 与 exe 文件属性，确认版本号 1.4.1；确认应用仍可正常启动。"
-          ],
           "notes": "相对 07d0640 的 git diff 覆盖 src-react/main/shared/tests/scripts/runtime/pack-1-2-Player.ps1/.github，应为空；本轮仅 docs、package.json、demo/tools 变更。"
         },
         {
@@ -527,9 +521,6 @@
             "t24-ptproj-opened",
             "t24-tga-proxy-playing"
           ],
-          "manualSteps": [
-            "（可选实机）打开 tests/fixtures/projects/legacy-1.3.0.ptproj 与 legacy-1.2.5.ptproj 看升级提示；另存后重开。"
-          ],
           "notes": "t24 自动覆盖；旧工程夹具无媒体文件，“素材未找到”属预期。"
         },
         {
@@ -572,7 +563,6 @@
           "screenshots": [
             "t24-recovered-v2"
           ],
-          "manualSteps": [],
           "notes": "t24 隔离 userData 断言；不动真实用户 session-cache。"
         },
         {
@@ -627,9 +617,6 @@
           "screenshots": [
             "t23-preview-legacy-montage",
             "t23-final"
-          ],
-          "manualSteps": [
-            "（可选实机）审片模式确认时间线/检查器隐藏、上/下一段禁用；切回剪辑后 Ctrl+Z / Ctrl+Shift+Z 正常。"
           ],
           "notes": "t23 预览/回归 + t24 effects/会话 undo + t19 画笔撤销。"
         },
@@ -821,9 +808,6 @@
             "t20-eraser-partial-gap",
             "t20-clear-all-after"
           ],
-          "manualSteps": [
-            "（可选实机）按 F8 或点「画笔」打开独立画笔窗；选橡皮擦画过洋红线中段；点「清空当前帧」/「清空全部标注」后 Ctrl+Z 看恢复。"
-          ],
           "notes": "t19 34/34（其中 2 条撤销断言归 U5）+ t20 12/12；不启真实桌面，仅 Electron/CDP + Win32 只读。"
         },
         {
@@ -852,9 +836,6 @@
             }
           ],
           "screenshots": [],
-          "manualSteps": [
-            "（可选实机）按 Ctrl+Shift+D 生成诊断包，确认提示仅本地；审阅导出结果。"
-          ],
           "notes": "t23 导出 4 项 + t24 诊断 1 项。"
         },
         {
