@@ -311,7 +311,7 @@
       "versionLabel": "v1.4.1 文档更正版候选（用户 m07516 2026-12-20 批准；仅修 DEF-005 手册状态文案；功能同 1.4.0）",
       "historicalAcceptance": "用户 m07516 2026-12-20 批准按计划执行；本 target 用于候选验收取证，不是已验收记录。",
       "expected": {
-        "commit": "0000000000000000000000000000000000000000",
+        "commit": "e327275633d05a0a2a2c913b1d649f1beeeee081",
         "commitNote": "待回填：候选提交 C1（docs/手册/版本号/验收工具）；C2 仅把本 manifest expected.commit 指向 C1 并重跑 acceptance-run T25。",
         "build": {
           "entry": "index-ClhHrtkQ.js",
