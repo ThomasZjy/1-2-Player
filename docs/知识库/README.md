@@ -13,6 +13,7 @@
 | 正式 PDF | [`1-2-Player-使用手册-1.4.1.pdf`](1-2-Player-使用手册-1.4.1.pdf) |
 | 可打印 HTML | [`1-2-Player-使用手册-1.4.1.html`](1-2-Player-使用手册-1.4.1.html) |
 | 截图目录 | [`assets/`](assets/) |
+| 发布回填 | 提交 `b9d4795`（回填 1.4.1 正式发布记录与产物）已推送 origin/main，CI run 50635603030 success（2026-12-20T14:10:33Z→14:11:47Z）；v1.4.1 已发布（[GitHub Release 490077525](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.1)） |
 
 ## 文件说明
 
