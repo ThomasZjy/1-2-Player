@@ -171,6 +171,14 @@
       "suites": [
         "full"
       ]
+    },
+    {
+      "name": "t25-verify",
+      "file": "demo/tools/t25-verify.mjs",
+      "defaultPort": 9498,
+      "suites": [
+        "full"
+      ]
     }
   ]
 }

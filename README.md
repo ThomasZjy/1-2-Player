@@ -1,5 +1,8 @@
 # 1-2-Player（本地审片 / 多轨剪辑）
 
+> **v1.4.1 文档更正版（候选，2026-12-20；尚未发布，待用户实机验收并明确同意）**：仅修正 1.4.0 手册 5/68 页（p1、p4、p64、p66、p68）残留的候选阶段发布状态文案并同步版本号；功能、工程格式、导出与旧撤销与 1.4.0 相同，相对 1.4.0 基线 `07d0640` 无产品源码改动。用户 m07516 2026-12-20「按你的建议和计划进行」批准该补丁与 T25 验收自动化；[1.4.1 更新公告（候选）](docs/更新公告/1.4.1-release-notes.md)；手册 [v1.4.1 PDF](docs/知识库/1-2-Player-使用手册-1.4.1.pdf)（21 章 / 68 页，旧 1.4.0 手册已归档）。对外最新发布仍为下方 v1.4.0。
+>
+
 > **对外最新发布：v1.4.0（2026-12-20）**：审片只读边界、旧工程自动升级与本地诊断包；统一收口 T17–T23 与 P2a→P2b→P3a→P3b。源码 tag `v1.4.0` → commit `5fd83a8`；[GitHub Release 489362770](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0)；详见 [CHANGELOG.md](CHANGELOG.md) 与 [1.4.0 更新公告](docs/更新公告/1.4.0-release-notes.md)。
 >
 > **1.4.0 已发布（2026-12-20；tag `v1.4.0` → `5fd83a8`，[GitHub Release 489362770](https://github.com/ThomasZjy/1-2-Player/releases/tag/v1.4.0)）**：在原 1.3.3 基础上收口内部 1.3.4 迭代与 P2a→P2b→P3a→P3b 全部已验收架构阶段：审片模式只读（时间线与检查器隐藏，保留标注与逐段导航）、统一命令入口 `executeCommand`/Result（91 条命令，ADR-0004）、编排抽取与 `src-react/platform/` 薄适配（ADR-0005）、统一渲染计划 `buildRenderPlan`（65/65 场景 RGBA 与旧实现全等，ADR-0006）、数据契约 `schemaVersion:2` + `migrateProject`/旧工程自动升级/过新或损坏会话不被静默覆盖 + 本地脱敏诊断包 + 性能预算门禁（30 样本基线，方案 B：启动 20%、其余 10%，ADR-0007）、T17 唯一独立置顶画笔窗与 T19 一键清除/局部橡皮擦。**使用手册 v1.4.0（21 章 / 68 页）**见 [使用手册 PDF](docs/知识库/1-2-Player-使用手册-1.4.0.pdf)；下载 [1-2-Player-1.4.0-win64.zip](https://github.com/ThomasZjy/1-2-Player/releases/download/v1.4.0/1-2-Player-1.4.0-win64.zip)（207,995,010 B，SHA256 `b0267c1257ae3685a53b7b6e0cb26cacd6aa4db056b156d0119594c6242d0645`，附 `.sha256`；终包解压真实任务冒烟 12/12），详见 [发布说明](docs/更新公告/1.4.0-release-notes.md)、[CHANGELOG.md](CHANGELOG.md) 与 [台账](docs/产品改造台账.md)。

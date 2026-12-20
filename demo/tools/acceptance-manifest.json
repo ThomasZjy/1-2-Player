@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "验收自动化阶段1（用户 m05864 选①）：T→U 项/断言/截图/人工项映射。工具只收集证据并起草摘要，不写「已验收」。",
+  "description": "验收自动化阶段1（用户 m05864 选①）：T→U 项/断言/截图/人工项映射。工具只收集证据并起草摘要，不写「已验收」。 2026-12-20 追加 T25（v1.4.1 文档更正版候选）。",
   "proposal": "docs/计划评审-2026-12-19-验收自动化与证据流程.md",
   "targets": {
     "T23": {
@@ -304,6 +304,593 @@
         "harness 运行期间不要操作键鼠或并发跑其他 E2E；阶段1 不做自动重试（失败/超时保留原证据，重跑会新建证据目录）。",
         "归档汇总（--archive）只读汇总既有证据、不重新执行 harness；Electron/Chrome 版本在归档无启动日志时标为「归档未记录」。",
         "性能预算 B 与 30 样本基线不由本工具重跑；仅在 U12 的人工复核中引用。"
+      ]
+    },
+    "T25": {
+      "title": "v1.4.1 文档更正版（候选，2026-12-20；未验收、未发布）",
+      "versionLabel": "v1.4.1 文档更正版候选（用户 m07516 2026-12-20 批准；仅修 DEF-005 手册状态文案；功能同 1.4.0）",
+      "historicalAcceptance": "用户 m07516 2026-12-20 批准按计划执行；本 target 用于候选验收取证，不是已验收记录。",
+      "expected": {
+        "commit": "0000000000000000000000000000000000000000",
+        "commitNote": "待回填：候选提交 C1（docs/手册/版本号/验收工具）；C2 仅把本 manifest expected.commit 指向 C1 并重跑 acceptance-run T25。",
+        "build": {
+          "entry": "index-ClhHrtkQ.js",
+          "sha256": "76fe8535977794644681d9df4de750f98ededaa53163047c9f65bfbd21a8fabb",
+          "css": "index-CDSPAsY6.css",
+          "cssSha256": "2b9a0cd6174446f3ff209cc99ba0ca3d9d892dbb416b9c0ef938c73bca51ed64"
+        }
+      },
+      "allowedPaths": [
+        "docs/",
+        "demo/tools/",
+        "tests/",
+        "README.md",
+        "CHANGELOG.md",
+        "AGENTS.md",
+        "使用手册.md",
+        "package.json"
+      ],
+      "harnesses": [
+        {
+          "name": "t25-verify",
+          "file": "demo/tools/t25-verify.mjs",
+          "outEnv": "T25_OUT",
+          "resultFile": "t25-verify-result.json",
+          "progressLog": "t25-progress.log",
+          "consoleLog": "t25-verify.console.log",
+          "timeoutMs": 180000
+        },
+        {
+          "name": "t24-verify",
+          "file": "demo/tools/t24-verify.mjs",
+          "outEnv": "T24_OUT",
+          "resultFile": "t24-verify-result.json",
+          "progressLog": "t24-progress.log",
+          "consoleLog": "t24-verify.console.log",
+          "runLog": "t24-run.log",
+          "exitCodeMarker": "T24_EXIT_CODE=",
+          "timeoutMs": 240000
+        },
+        {
+          "name": "t23-verify",
+          "file": "demo/tools/t23-verify.mjs",
+          "outEnv": "T23_OUT",
+          "resultFile": "t23-verify-result.json",
+          "progressLog": "t23-progress.log",
+          "consoleLog": "t23-verify.console.log",
+          "runLog": "t23-run.log",
+          "exitCodeMarker": "T23_EXIT_CODE=",
+          "timeoutMs": 180000
+        },
+        {
+          "name": "t19-verify",
+          "file": "demo/tools/t19-verify.mjs",
+          "outEnv": "T19_OUT",
+          "resultFile": "t19-verify-result.json",
+          "progressLog": "t19-progress.log",
+          "consoleLog": "t19-verify.console.log",
+          "timeoutMs": 240000
+        },
+        {
+          "name": "t20-verify",
+          "file": "demo/tools/t20-verify.mjs",
+          "outEnv": "T20_OUT",
+          "resultFile": "t20-verify-result.json",
+          "progressLog": "t20-progress.log",
+          "consoleLog": "t20-verify.console.log",
+          "timeoutMs": 180000
+        }
+      ],
+      "uItems": [
+        {
+          "id": "U1",
+          "text": "手册 DEF-005 已修：1.4.1 手册封面/4.1/21.14/21.15/末页不再出现候选/未发布旧状态文案，封面为 v1.4.1；旧 1.4.0 手册已归档；源/HTML/PDF 同步",
+          "assertions": [
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-sources-status-clean"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-sources-141-markers"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-html-present-and-matches-sources"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-html-status-clean"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-html-141-markers"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-pdf-141-readable"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-pdf-141-68-pages"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-pdf-status-clean"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-pdf-141-text-markers"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-pdf-five-previously-stale-pages-corrected"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-140-archived-and-root-cleared"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-141-pdf-differs-from-140"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-status-script-probe"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-manual-141-cover-screenshot"
+            }
+          ],
+          "screenshots": [
+            "t25-manual-141-cover"
+          ],
+          "manualSteps": [
+            "打开 docs/知识库/1-2-Player-使用手册-1.4.1.pdf，查看 p1 封面、p4 4.1 版本与兼容、p64 21.14、p66 21.15、p68 末页/页脚；确认无“候选版 / 尚未打 tag / 尚未发布 / 对外最新发布仍为 v1.3.3”等旧状态句。"
+          ],
+          "notes": "自动检查含四段源、完整 HTML、PDF 逐页与全量 BANNED 扫描；封面无头截图 t25-manual-141-cover。"
+        },
+        {
+          "id": "U2",
+          "text": "版本与边界：package.json 1.4.1；相对 1.4.0 基线 07d0640 无产品源码/运行时/门禁脚本改动；v1.4.0 tag 未变；发布/版本/交接/知识库文档同批含 1.4.1；manifest T25 完备且与当前构建一致",
+          "assertions": [
+            {
+              "harness": "t20-verify",
+              "check": "t25-package-version-141"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-no-product-runtime-or-gate-script-changes-since-140"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-tag-v140-commit-unchanged"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-release-docs-mention-141"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-ledger-and-notes-reference-def005"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t25-acceptance-manifest-t25-target-complete"
+            }
+          ],
+          "screenshots": [],
+          "manualSteps": [
+            "打开 package.json、完整包的 BUILD_INFO.txt 与 exe 文件属性，确认版本号 1.4.1；确认应用仍可正常启动。"
+          ],
+          "notes": "相对 07d0640 的 git diff 覆盖 src-react/main/shared/tests/scripts/runtime/pack-1-2-Player.ps1/.github，应为空；本轮仅 docs、package.json、demo/tools 变更。"
+        },
+        {
+          "id": "U3",
+          "text": "旧工程：1.3.0/1.2.5 打开自动升级并提示未找到素材；另存 v2 后重开无升级提示；过新/损坏 .ptproj 被拒且当前工程不变；TGA/TIF 旧工程重开/补建代理并起播",
+          "assertions": [
+            {
+              "harness": "t20-verify",
+              "check": "t24-ptproj-open-legacy-dialog-migrates"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-ptproj-save-via-dialog-writes-v2-envelope"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-ptproj-reopen-saved-v2-no-migration-note"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-ptproj-too-new-rejected-keeps-current-project"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-ptproj-corrupt-rejected-keeps-current-project"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-tga-session-cache-hit-rehydrates-userdata-and-temp"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-tga-missing-proxy-restore-generates-and-updates"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-tga-playback-not-stuck-pending-after-proxy-ready"
+            }
+          ],
+          "screenshots": [
+            "t24-ptproj-opened",
+            "t24-tga-proxy-playing"
+          ],
+          "manualSteps": [
+            "（可选实机）打开 tests/fixtures/projects/legacy-1.3.0.ptproj 与 legacy-1.2.5.ptproj 看升级提示；另存后重开。"
+          ],
+          "notes": "t24 自动覆盖；旧工程夹具无媒体文件，“素材未找到”属预期。"
+        },
+        {
+          "id": "U4",
+          "text": "旧会话迁移、自动保存与异常会话保护：v1 会话迁移后可撤销/重做并自动保存；重启恢复；过新/损坏会话不静默覆盖且有中文提示，显式忽略/丢弃才处理",
+          "assertions": [
+            {
+              "harness": "t20-verify",
+              "check": "t24-v1-session-migrated-without-data-loss"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-v1-session-edit-undo-redo-keeps-capability-and-nested"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-autosave-writes-v2-envelope-no-legacy-keys"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-restart-restores-v2-session-values"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-too-new-session-not-overwritten-with-hint"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-too-new-session-explicit-ignore-then-overwrites-v2"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-corrupt-session-not-overwritten-with-hint"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-corrupt-session-discard-clears-old-session"
+            }
+          ],
+          "screenshots": [
+            "t24-recovered-v2"
+          ],
+          "manualSteps": [],
+          "notes": "t24 隔离 userData 断言；不动真实用户 session-cache。"
+        },
+        {
+          "id": "U5",
+          "text": "审片只读边界与回归：审片不改时间线结构；仅审片/剪辑两模式（无 effects 工作模式）；标注/转场/集合单轨预览正常；旧撤销/重做与画笔撤销上一笔语义不变",
+          "assertions": [
+            {
+              "harness": "t20-verify",
+              "check": "t23-boot-seeded-main-project"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-preview-annotation-drawn"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-preview-dissolve-transition-and-normal-frames"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-preview-legacy-montage-2x2-four-quadrants"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-preview-legacy-montage-visible-ui-screenshot"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-review-mode-timeline-edit-still-forbidden"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-back-to-edit-after-review-check"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-effects-workspace-only-review-edit"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-effects-review-boundary-still-forbidden"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-brush-focused-ctrlz-undo"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-undo-last-stroke-button"
+            }
+          ],
+          "screenshots": [
+            "t23-preview-legacy-montage",
+            "t23-final"
+          ],
+          "manualSteps": [
+            "（可选实机）审片模式确认时间线/检查器隐藏、上/下一段禁用；切回剪辑后 Ctrl+Z / Ctrl+Shift+Z 正常。"
+          ],
+          "notes": "t23 预览/回归 + t24 effects/会话 undo + t19 画笔撤销。"
+        },
+        {
+          "id": "U6",
+          "text": "唯一独立置顶画笔窗（F8/画笔按钮开关、拖标题/边界恢复/最小化隐藏/关闭无孤窗）与 T19/T20：橡皮擦局部擦除、清空全部/清空当前帧、旧撤销/重做、设置持久",
+          "assertions": [
+            {
+              "harness": "t20-verify",
+              "check": "t19-cold-no-inapp-toolbox-no-window"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-single-entry-no-legacy-api-or-ui"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-open-failure-toast-no-window"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-open-failure-retry-succeeds-clean"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-native-brush-topmost-title-copy"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-settings-tool-color-width-start-end-sync"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-onion-duration-main-synced"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-draw-line-uses-native-settings"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-draw-does-not-change-timeline-frame"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-background-layer-line-stored"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-undo-only-current-layer-keeps-foreground"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-brush-f8-close-keeps-annotation"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-main-f8-opens-native-window"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-reopen-restores-settings-and-annotation"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-main-f8-closes-brush-keeps-annotation"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-rapid-toggle-never-more-than-one-window"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-rapid-toggle-final-state-consistent"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-opening-minimized-main-keeps-brush-hidden-until-restore"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-header-drag-to-outside-main-still-topmost"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-bounds-debounce-saved"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-bounds-reopen-restores-size-and-position"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-offscreen-bounds-clamped-into-workarea"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-corrupt-bounds-fall-back-to-visible-default"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-bounds-resize-before-restart-saved"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-minimize-main-hides-brush"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-restore-main-shows-brush-again"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-close-main-no-brush-target-no-orphan-window"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-restart-restores-brush-bounds"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-restart-restores-brush-settings"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-edit-mode-available"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-edit-mode-uses-same-single-native-brush-window"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t19-review-still-hides-edit-tools-after-switch-back"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-brush-window-has-eraser-and-two-clear-buttons"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-brush-window-fits-new-buttons-without-scroll"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-clear-all-removes-all-annotations"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-clear-all-existing-history-undo-restores-same-ids"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-clear-all-existing-history-redo-empties-again"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-clear-current-frame-removes-visible-background-and-crossing-only"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-clear-current-frame-existing-undo-restores-all-five"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-eraser-tool-selectable-not-new-annotation"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-eraser-adds-local-mask-keeps-original-geometry"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-eraser-removes-only-crossed-segment-keeps-line-elsewhere"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-eraser-on-foreground-layer-does-not-touch-background"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t20-background-layer-eraser-cuts-background-and-only-current-layer"
+            }
+          ],
+          "screenshots": [
+            "t19-native-brush-window",
+            "t20-brush-window-new-buttons",
+            "t20-eraser-window",
+            "t20-eraser-partial-gap",
+            "t20-clear-all-after"
+          ],
+          "manualSteps": [
+            "（可选实机）按 F8 或点「画笔」打开独立画笔窗；选橡皮擦画过洋红线中段；点「清空当前帧」/「清空全部标注」后 Ctrl+Z 看恢复。"
+          ],
+          "notes": "t19 34/34（其中 2 条撤销断言归 U5）+ t20 12/12；不启真实桌面，仅 Electron/CDP + Win32 只读。"
+        },
+        {
+          "id": "U7",
+          "text": "导出与本地诊断包回归：PNG 带标注、直通 MOV、带标注 MOV 烧录；Ctrl+Shift+D 诊断包仅本地、脱敏、不含媒体",
+          "assertions": [
+            {
+              "harness": "t20-verify",
+              "check": "t23-export-png-with-annotation-visible"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-export-direct-mov-logs-begin-finish-no-fallback"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-export-direct-mov-decodable-blue-video"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t23-export-annotated-mov-bypasses-direct-and-burns-annotation"
+            },
+            {
+              "harness": "t20-verify",
+              "check": "t24-diagnostics-zip-local-audited-sanitized"
+            }
+          ],
+          "screenshots": [],
+          "manualSteps": [
+            "（可选实机）按 Ctrl+Shift+D 生成诊断包，确认提示仅本地；审阅导出结果。"
+          ],
+          "notes": "t23 导出 4 项 + t24 诊断 1 项。"
+        },
+        {
+          "id": "U8",
+          "text": "（需人工）解压 1.4.1 候选包并从真实 1-2-Player.exe 启动；包内 使用说明.pdf 为 1.4.1 手册且无候选状态句；在真实桌面抽样点 1–2 项（审片只读/旧工程/画笔窗）",
+          "assertions": [],
+          "screenshots": [],
+          "manualSteps": [
+            "解压候选 zip 到独立目录（不要覆盖现有安装/用户数据），运行 1-2-Player.exe。",
+            "确认主界面正常加载、能进入审片/剪辑。",
+            "打开包内 使用说明.pdf：封面应为 v1.4.1 文档更正版；p1/p4/p64/p66/p68 无候选/未发布旧状态句。",
+            "按意愿抽样点 1–2 项：审片只读、旧工程打开，或 F8 画笔窗。",
+            "把结果（通过/有问题+截图）告诉 lead。"
+          ],
+          "notes": "自动 harness 用开发 runtime/Electron；真实解压包启动与人工观感需用户实机（或另行执行的解压冒烟，仅 D 证据）。"
+        },
+        {
+          "id": "U9",
+          "text": "（需人工）性能预算沿用：本轮不改产品源码，沿用 1.4.0 已确认方案 B（启动 20% + 30 样本；预览/4K 10%）与基线 eabd2be；无需重跑 bench 或重新确认",
+          "assertions": [],
+          "screenshots": [],
+          "manualSteps": [
+            "阅读 docs/质量/性能基准-1.4.0.md 顶部结论与预算表，确认沿用方案 B / 基线 eabd2be。",
+            "确认本轮仅文档/版本号/验收工具改动（见 U2）。",
+            "回复是否接受沿用；若希望重跑 bench 请明确说明（默认不重跑）。"
+          ],
+          "notes": "T25 不运行 bench；基线/预算文件未改。"
+        }
+      ],
+      "limitations": [
+        "T25 候选：自动取证通过不等于用户验收；本工具不写「已验收」、不自动关闭 DEF-005、不自动修改台账。",
+        "t25-verify 不启 Electron，调用 Python+pypdf 与 Edge 无头截图；需要本机 bundled Python（pypdf）与 Edge。",
+        "t19/t20 用开发 runtime/playbacktool.exe + 当前 dist-react，不是解压后的真实发布包；真实包启动与人工观感见 U8（需人工）。",
+        "T25 不重跑 bench/性能预算（沿用 1.4.0 方案 B 与基线 eabd2be）；U9 只读确认。",
+        "真实桌面/快捷键操作、真实旧工程 1.3.0 打开等观感仍需用户实机；harness 运行期间勿操作键鼠或并发 E2E。",
+        "阶段 2（HTML 报告、截图差异、自动重试、CI artifact 等）未批准未实施；候选阶段不创建 tag/Release，待用户 9 项实机验收并明确同意后才发布。"
       ]
     }
   }
