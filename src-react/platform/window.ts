@@ -35,3 +35,39 @@ export function createDiagnostics(payload?: { projectSummary?: unknown; display?
 export function logRendererEvent(operation: string, extra?: Record<string, unknown>) {
   return window.api?.logRendererEvent?.(operation, extra);
 }
+
+export function openPath(path: string) {
+  return window.api?.openPath(path);
+}
+
+export function showItemInFolder(path: string) {
+  return window.api?.showItemInFolder(path);
+}
+
+export function openLog() {
+  return window.api?.openLog();
+}
+
+export function getRecentLog() {
+  return window.api?.getRecentLog();
+}
+
+export function openUserGuide() {
+  return window.api?.openUserGuide();
+}
+
+export function defaultMovPath(defaultName: string) {
+  return window.api?.defaultMovPath(defaultName);
+}
+
+export function defaultPngDir() {
+  return window.api?.defaultPngDir();
+}
+
+export function chooseMovPath(defaultName: string) {
+  return window.api?.chooseMovPath(defaultName);
+}
+
+export function chooseDir() {
+  return window.api?.chooseDir();
+}

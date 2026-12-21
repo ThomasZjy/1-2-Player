@@ -90,3 +90,11 @@ export function clearSession() {
 export function restoreImageProxies(project: unknown) {
   return window.api?.p1.restoreImageProxies(project);
 }
+
+export function cacheStats() {
+  return window.api?.p1.cacheStats();
+}
+
+export function clearCache(keys: string[]) {
+  return window.api?.p1.clearCache(keys);
+}

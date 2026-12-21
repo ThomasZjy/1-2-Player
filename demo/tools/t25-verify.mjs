@@ -87,7 +87,14 @@ const ledger = read("docs/产品改造台账.md");
 const notes = read("docs/更新公告/1.4.1-release-notes.md");
 check("t25-ledger-and-notes-reference-def005", /DEF-005/.test(ledger) && /DEF-005/.test(notes) && /候选|未发布/.test(notes), { ledgerHasDef005: /DEF-005/.test(ledger), notesHasDef005: /DEF-005/.test(notes), notesHasCandidate: /候选|未发布/.test(notes) });
 
-// 4) 验收自动化 manifest 的 T25 target 完备且 expected.build 与当前 dist 构建一致。
+// 4) 验收自动化 manifest 的 T25 target 完备且 expected.build 与 1.4.1 冻结常量一致（历史事实防漂移，不读取当前 dist）。
+// S3 起渲染源码变化会改变 Vite 产物哈希；manifest 是 1.4.1 历史验收目标，按 ADR-0011 B1 改为冻结常量校验。
+const T25_FROZEN_BUILD = Object.freeze({
+  entry: "index-ClhHrtkQ.js",
+  sha256: "76fe8535977794644681d9df4de750f98ededaa53163047c9f65bfbd21a8fabb",
+  css: "index-CDSPAsY6.css",
+  cssSha256: "2b9a0cd6174446f3ff209cc99ba0ca3d9d892dbb416b9c0ef938c73bca51ed64",
+});
 let manifest = null;
 try { manifest = JSON.parse(read("demo/tools/acceptance-manifest.json")); } catch (e) { log("manifest parse failed " + String(e)); }
 const t25 = manifest && manifest.targets && manifest.targets.T25;
@@ -103,9 +110,9 @@ if (t25) {
   for (const x of u) for (const a of x.assertions || []) if (!hnames.includes(a.harness) || !a.check) badAssert.push({ id: x.id, a });
   let buildMatch = false; let buildDetail = null;
   try {
-    const b = t25.expected.build; const js = path.join(ROOT, "dist-react/assets", b.entry); const css = path.join(ROOT, "dist-react/assets", b.css);
-    buildDetail = { jsExists: fs.existsSync(js), cssExists: fs.existsSync(css), jsSha: fs.existsSync(js) ? sha256(js) : null, cssSha: fs.existsSync(css) ? sha256(css) : null };
-    buildMatch = buildDetail.jsExists && buildDetail.cssExists && buildDetail.jsSha === b.sha256 && buildDetail.cssSha === b.cssSha256;
+    const b = t25.expected.build || {};
+    buildDetail = { manifest: b, frozen: T25_FROZEN_BUILD, note: "1.4.1 historical build fingerprint; current dist not read" };
+    buildMatch = b.entry === T25_FROZEN_BUILD.entry && b.sha256 === T25_FROZEN_BUILD.sha256 && b.css === T25_FROZEN_BUILD.css && b.cssSha256 === T25_FROZEN_BUILD.cssSha256;
   } catch (e) { buildDetail = String(e); }
   mdetail = { has: true, versionLabel: t25.versionLabel, expectedCommit: t25.expected.commit, harnesses: hnames, missingHarnesses, missingHarnessFiles, uCount: u.length, badU: badU.map((x) => x.id), badAssert, buildMatch, buildDetail };
   check("t25-acceptance-manifest-t25-target-complete", !missingHarnesses.length && !missingHarnessFiles.length && u.length >= 8 && badU.length === 0 && badAssert.length === 0 && buildMatch, mdetail);

@@ -1,6 +1,26 @@
 import { create } from 'zustand';
+import { can as canCapability } from '../../shared/capabilities.js';
+import { normalizeChromaKey } from '../../shared/chromaKey.js';
+import { migrateProject } from '../../shared/projectMigration.js';
+import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
+import { normalizeTimeDisplay } from '../../shared/timecode.js';
+import type { Capability, CommandErrorState, CommandResult, ProjectCommand } from '../lib/commands';
+import { authorizeCommand, COMMAND_LIST, COMMANDS } from '../lib/commands';
+import { buildEffectPatch, type MirrorAxis, mirrorFlags, mirrorKey, resetEffectPatch, setMirror } from '../lib/effects';
+import type { PlacementOptions, PlacementOutcome } from '../lib/importPlacement';
+import { isVisualSource, sortSourcesForSequence } from '../lib/importPlacement';
+import { canEditTimeline, canStageMedia } from '../lib/modePermissions';
+import {
+  cropSize,
+  defaultProject,
+  imageDuration,
+  imageFrames,
+  isImageSource,
+  makeId,
+  timelineDuration,
+} from '../lib/timeline';
+import * as settingsApi from '../platform/settings';
 import type {
-  PsdLayerInput,
   AlignmentMode,
   Annotation,
   AnnotationErasure,
@@ -18,38 +38,19 @@ import type {
   FbxDisplay,
   ImageClip,
   ImageSource,
-  Marker,
   Keyframe,
   KeyframeProperty,
+  Marker,
   Project,
+  PsdLayerInput,
   ReviewSegment,
   Sequence,
   SequenceClip,
   Source,
-  Track,
   TimeDisplay,
+  Track,
   VideoClip,
 } from '../types';
-import {
-  cropSize,
-  defaultProject,
-  imageDuration,
-  imageFrames,
-  isImageSource,
-  makeId,
-  timelineDuration,
-} from '../lib/timeline';
-import { buildEffectPatch, mirrorFlags, mirrorKey, resetEffectPatch, setMirror, type MirrorAxis } from '../lib/effects';
-import { canEditTimeline, canStageMedia } from '../lib/modePermissions';
-import { can as canCapability } from '../../shared/capabilities.js';
-import { isVisualSource, sortSourcesForSequence } from '../lib/importPlacement';
-import type { PlacementOptions, PlacementOutcome } from '../lib/importPlacement';
-import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
-import { normalizeTimeDisplay } from '../../shared/timecode.js';
-import { normalizeChromaKey } from '../../shared/chromaKey.js';
-import { migrateProject } from '../../shared/projectMigration.js';
-import { COMMAND_LIST, COMMANDS, authorizeCommand } from '../lib/commands';
-import type { Capability, CommandErrorState, CommandResult, ProjectCommand } from '../lib/commands';
 
 interface HistoryEntry {
   project: Project;
@@ -1065,7 +1066,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     setTrackHeight: (height) => {
       const next = Math.max(32, Math.min(110, Math.round(Number(height) || 56)));
       window.localStorage.setItem('p12.trackHeight', String(next));
-      void window.api?.updateSettings({ ui: { trackHeight: next } });
+      void settingsApi.updateSettings({ ui: { trackHeight: next } });
       set({ trackHeight: next });
     },
     resetTrackHeights: () => {

@@ -15,6 +15,10 @@ import {
   shortcutsByScope,
 } from '../lib/shortcuts';
 import { applyTheme } from '../lib/theme';
+import * as filesApi from '../platform/files';
+import * as mayaApi from '../platform/maya';
+import * as settingsApi from '../platform/settings';
+import * as windowApi from '../platform/window';
 import { useEditorStore } from '../store/editorStore';
 import type { AppInfo, AppSettings, MayaBridgeStatus, MayaStatus, TimeDisplay } from '../types';
 
@@ -75,7 +79,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
   };
 
   useEffect(() => {
-    Promise.all([window.api?.getSettings(), window.api?.getAppInfo(), window.api?.getMayaStatus()])
+    Promise.all([settingsApi.getSettings(), settingsApi.getAppInfo(), mayaApi.getMayaStatus()])
       .then(([loaded, appInfo, status]) => {
         if (loaded) setSettings(loaded as AppSettings);
         if (appInfo) setInfo(appInfo as AppInfo);
@@ -85,9 +89,9 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
   }, []);
 
   useEffect(() => {
-    void window.api?.p1
+    void filesApi
       .cacheStats()
-      .then(setCacheInfo)
+      ?.then(setCacheInfo)
       .catch(() => {});
   }, []);
 
@@ -120,7 +124,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
           ? `${Math.round(value / 1024)} KB`
           : `${value} B`;
   const clearCache = async (keys: string[]) => {
-    const result = await window.api?.p1.clearCache(keys);
+    const result = await filesApi.clearCache(keys);
     if (result) setCacheInfo(result);
   };
   const patch = <K extends keyof AppSettings>(section: K, value: Partial<AppSettings[K]>) => {
@@ -139,16 +143,16 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
     setSaving(true);
     setError('');
     try {
-      const saved = (await window.api!.updateSettings(settings)) as AppSettings;
+      const saved = (await settingsApi.updateSettingsStrict(settings)) as AppSettings;
       setSettings(saved);
       onSaved(saved);
       onNotify(testMaya ? '设置已保存，正在测试 Maya 连接…' : '设置已保存', 'ok');
       if (testMaya) {
         setTesting(true);
-        await window.api!.reconnectMaya();
+        await mayaApi.reconnectMaya();
         window.setTimeout(async () => {
           try {
-            const status = (await window.api!.getMayaStatus()) as MayaStatus;
+            const status = (await mayaApi.getMayaStatusStrict()) as MayaStatus;
             setMayaStatus(status || { state: 'disconnected', message: 'Maya 未连接' });
             onNotify(
               status?.state === 'connected' ? 'Maya 已连接' : 'Maya 未连接：请检查 commandPort 与启动命令',
@@ -564,9 +568,9 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     disabled={probing}
                     onClick={() => {
                       setProbing(true);
-                      void window.api
-                        ?.probeMayaBridge?.(settings.maya.bridgePort ?? 17891)
-                        .then((result) => {
+                      void mayaApi
+                        .probeMayaBridge?.(settings.maya.bridgePort ?? 17891)
+                        ?.then((result) => {
                           setProbeResult(result);
                           toast(
                             result?.ok
@@ -600,7 +604,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     <button
                       className="mini-btn"
                       onClick={() => {
-                        void window.api?.disconnectMayaBridge();
+                        void mayaApi.disconnectMayaBridge();
                       }}
                     >
                       {tx('断开')}
@@ -645,7 +649,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     <button
                       className="mini-btn"
                       onClick={() => {
-                        void window.api?.getMayaBridgeStatus().then((status) => setBridgeDiag(status ?? undefined));
+                        void mayaApi.getMayaBridgeStatus()?.then((status) => setBridgeDiag(status ?? undefined));
                       }}
                     >
                       {tx('刷新诊断')}
@@ -935,13 +939,13 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                       if (zoomTimer.current) window.clearTimeout(zoomTimer.current);
                       zoomTimer.current = window.setTimeout(() => {
                         const target = pendingZoom.current;
-                        if (target) void window.api?.setZoom(target).catch(() => undefined);
+                        if (target) void windowApi.setZoom(target)?.catch(() => undefined);
                       }, 180);
                     }}
                     onPointerUp={() => {
                       const target = pendingZoom.current;
                       if (zoomTimer.current) window.clearTimeout(zoomTimer.current);
-                      if (target) void window.api?.setZoom(target).catch(() => undefined);
+                      if (target) void windowApi.setZoom(target)?.catch(() => undefined);
                     }}
                   />
                   <input
@@ -960,7 +964,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                       const clamped = Math.max(80, Math.min(150, Number.isFinite(raw) ? Math.round(raw) : 100));
                       event.currentTarget.value = String(clamped);
                       patch('ui', { scale: clamped / 100 });
-                      void window.api?.setZoom(clamped / 100).catch(() => undefined);
+                      void windowApi.setZoom(clamped / 100)?.catch(() => undefined);
                     }}
                   />
                   <b>%</b>
@@ -989,13 +993,13 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                   <span className={`muted small ${info?.userDataWritable ? '' : 'danger-text'}`}>
                     {info ? tx(info.userDataWritable ? '可写' : '不可写') : ''}
                   </span>
-                  <button className="mini-btn" onClick={() => info?.userData && window.api?.openPath(info.userData)}>
+                  <button className="mini-btn" onClick={() => info?.userData && windowApi.openPath(info.userData)}>
                     {tx('打开')}
                   </button>
                 </Row>
                 <Row label={tx('缓存目录')} desc={tx('缩略图、代理帧和导出临时文件；可手动清理。')}>
                   <input className="wide-input" readOnly value={info?.cache || tx('读取中…')} />
-                  <button className="mini-btn" onClick={() => info?.cache && window.api?.openPath(info.cache)}>
+                  <button className="mini-btn" onClick={() => info?.cache && windowApi.openPath(info.cache)}>
                     {tx('打开')}
                   </button>
                 </Row>
@@ -1042,7 +1046,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     readOnly
                     value={info ? info.userData + '\\logs\\error.log' : tx('读取中…')}
                   />
-                  <button className="mini-btn" onClick={() => void window.api?.openLog()}>
+                  <button className="mini-btn" onClick={() => void windowApi.openLog()}>
                     {tx('打开日志')}
                   </button>
                 </Row>
@@ -1057,8 +1061,8 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                         setDiagBusy(true);
                         const project = useEditorStore.getState().project;
                         const projectSummary = buildProjectSummary(project);
-                        void window.api
-                          ?.createDiagnostics({
+                        void windowApi
+                          .createDiagnostics({
                             projectSummary,
                             display: {
                               width: window.innerWidth,
@@ -1066,7 +1070,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                               dpr: window.devicePixelRatio,
                             },
                           })
-                          .then((result) => {
+                          ?.then((result) => {
                             setDiagPath(result?.path || '');
                             onNotify(tx('诊断包已生成，请连同操作描述一起发给开发者'), 'ok');
                           })
@@ -1082,7 +1086,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                     <p className="note-ok small">
                       {tx('已生成：')}
                       {diagPath}
-                      <button className="mini-btn" onClick={() => void window.api?.showItemInFolder(diagPath)}>
+                      <button className="mini-btn" onClick={() => void windowApi.showItemInFolder(diagPath)}>
                         {tx('在文件夹中显示')}
                       </button>
                     </p>
@@ -1091,7 +1095,7 @@ export default function SettingsDialog({ initialTab, mayaBridge, onClose, onSave
                 <div className="cache-cleaner">
                   <div className="section-head">
                     <h3>{tx('使用说明与许可')}</h3>
-                    <button className="mini-btn" onClick={() => void window.api?.openUserGuide()}>
+                    <button className="mini-btn" onClick={() => void windowApi.openUserGuide()}>
                       {tx('打开使用说明')}
                     </button>
                   </div>

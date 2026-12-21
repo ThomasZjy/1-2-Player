@@ -1,8 +1,10 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import * as windowApi from './platform/window';
 import './styles.css';
 import './orbit.css';
+
 // T10：裁剪/拼接/画笔/转码等独立工具窗口按路由懒加载，主窗口启动不再解析这些窗口的代码。
 const CropWindow = lazy(() => import('./components/CropWindow'));
 const MontageWindow = lazy(() => import('./components/MontageWindow'));
@@ -25,7 +27,7 @@ const ToolWindow =
 // 启动计时：经既有 rendererLog 通道写入主进程日志，供“先量后改”的性能回归使用。
 const bootMark = (operation: string, extra: Record<string, unknown> = {}) => {
   try {
-    window.api?.logRendererEvent?.(operation, { ms: Math.round(performance.now()), ...extra });
+    windowApi.logRendererEvent(operation, { ms: Math.round(performance.now()), ...extra });
   } catch {
     /* 计时失败不影响启动 */
   }

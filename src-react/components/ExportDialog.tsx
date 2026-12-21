@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AppSettings, Project } from '../types';
 import { Compositor } from '../lib/compositor';
-import { cropSize, timelineDuration } from '../lib/timeline';
-import { buildReviewPlan } from '../lib/reviewSequence';
-import { exportTimeline, pngFrameNames, reviewSequenceExportBase, sequenceExportBase } from '../lib/exporter';
 import type { ExportValidation } from '../lib/exporter';
+import { exportTimeline, pngFrameNames, reviewSequenceExportBase, sequenceExportBase } from '../lib/exporter';
 import { translatePhrase, useT } from '../lib/i18n';
+import { buildReviewPlan } from '../lib/reviewSequence';
+import { cropSize, timelineDuration } from '../lib/timeline';
+import * as exportApi from '../platform/export';
+import * as settingsApi from '../platform/settings';
+import * as windowApi from '../platform/window';
 import { useEditorStore } from '../store/editorStore';
+import type { AppSettings, Project } from '../types';
+
 const tx = translatePhrase;
 
 interface Props {
@@ -146,7 +150,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
     const loadDefault = async () => {
       try {
         const sequence = format === 'png' || format === 'exr' || format === 'tiff';
-        const path = !sequence ? await window.api?.defaultMovPath(movName) : await window.api?.defaultPngDir();
+        const path = !sequence ? await windowApi.defaultMovPath(movName) : await windowApi.defaultPngDir();
         if (active && path) setOutputPath((current) => current || path);
       } catch {
         // Ignore default path failure; user can still browse.
@@ -159,9 +163,9 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
   }, [format, movName]);
 
   useEffect(() => {
-    window.api
-      ?.getSettings()
-      .then((loaded) => {
+    settingsApi
+      .getSettings()
+      ?.then((loaded) => {
         if (loaded.export.codec === 'prores') setFormat('prores');
         if (loaded.export.proresProfile) setProresProfile(loaded.export.proresProfile);
         if (loaded.export.burnIn === 'frame' || loaded.export.burnIn === 'timecode') setBurnIn(loaded.export.burnIn);
@@ -185,9 +189,9 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
         compositor.setBackground((loaded as AppSettings).export.background);
       })
       .catch(() => undefined);
-    window.api
-      ?.getAppInfo()
-      .then((info) => {
+    settingsApi
+      .getAppInfo()
+      ?.then((info) => {
         const caps = info?.capabilities;
         setNvenc(typeof info?.nvenc === 'boolean' ? info.nvenc : !!caps?.h264_nvenc);
       })
@@ -203,9 +207,9 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
     }
     let active = true;
     setSeqPreviewError('');
-    window.api?.p1
+    exportApi
       .previewSequenceExport(seqRequest)
-      .then((preview) => {
+      ?.then((preview) => {
         if (active) setSeqPreview({ ...preview, key: seqKey });
       })
       .catch((err) => {
@@ -224,19 +228,19 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
     if (typeof next.crf === 'number') patch.movCrf = Math.max(0, Math.min(51, Math.round(next.crf)));
     if (next.preset) patch.movPreset = next.preset;
     if (next.pipeline) patch.pipeline = next.pipeline;
-    void window.api?.updateSettings({ export: patch }).catch(() => undefined);
+    void settingsApi.updateSettings({ export: patch })?.catch(() => undefined);
   };
 
   const saveSequenceOption = (patch: { pngNaming?: string; sequenceLayout?: string; sequenceCsv?: boolean }) => {
-    void window.api?.updateSettings({ export: patch }).catch(() => undefined);
+    void settingsApi.updateSettings({ export: patch })?.catch(() => undefined);
   };
 
   const choosePath = async () => {
     if (!sequenceFormat) {
-      const selected = await window.api?.chooseMovPath(movName);
+      const selected = await windowApi.chooseMovPath(movName);
       if (selected) setOutputPath(selected);
     } else {
-      const selected = await window.api?.chooseDir();
+      const selected = await windowApi.chooseDir();
       if (selected) setOutputPath(selected);
     }
   };
@@ -250,7 +254,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
     }
     let target = outputPath;
     if (!target && sequenceFormat) {
-      target = (await window.api?.defaultPngDir()) || '';
+      target = (await windowApi.defaultPngDir()) || '';
       if (target) setOutputPath(target);
     }
     if (!target) {
@@ -302,7 +306,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
       setDonePath(result.outputPath);
       setSeqStamp((previous) => nextExportStamp(previous));
       setValidation(result.validation || null);
-      const log = await window.api?.getRecentLog().catch(() => null);
+      const log = await windowApi.getRecentLog()?.catch(() => null);
       if (log) {
         setDetailedLog(log.text);
         setLogPath(log.path);
@@ -310,7 +314,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setStatus('导出失败');
-      const log = await window.api?.getRecentLog().catch(() => null);
+      const log = await windowApi.getRecentLog()?.catch(() => null);
       if (log) {
         setDetailedLog(log.text);
         setLogPath(log.path);
@@ -346,8 +350,8 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
                 setOutputPath('');
                 const sequence = next === 'png' || next === 'exr' || next === 'tiff';
                 const request = sequence
-                  ? window.api?.defaultPngDir()
-                  : window.api?.defaultMovPath(
+                  ? windowApi.defaultPngDir()
+                  : windowApi.defaultMovPath(
                       project.name.replace(/[\\/:*?"<>|]/g, '_') +
                         (next === 'mp4' ? '.mp4' : next === 'dnxhr' ? '.mxf' : '.mov'),
                     );
@@ -690,7 +694,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
             <button className="mini-btn" onClick={() => setShowLog((current) => !current)}>
               {tx(showLog ? '收起详细日志' : '查看详细日志')}
             </button>
-            <button className="mini-btn" onClick={() => void window.api?.openLog()}>
+            <button className="mini-btn" onClick={() => void windowApi.openLog()}>
               {tx('打开日志文件')}
             </button>
             <button
@@ -716,9 +720,7 @@ export default function ExportDialog({ project, compositor, onClose }: Props) {
               {donePath}
               <button
                 className="mini-btn"
-                onClick={() =>
-                  sequenceFormat ? window.api?.openPath(donePath) : window.api?.showItemInFolder(donePath)
-                }
+                onClick={() => (sequenceFormat ? windowApi.openPath(donePath) : windowApi.showItemInFolder(donePath))}
               >
                 {tx('打开')}
               </button>

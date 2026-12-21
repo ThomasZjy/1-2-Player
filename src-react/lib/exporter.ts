@@ -1,18 +1,19 @@
+import { buildDirectVideoPlan } from '../../shared/renderPlan.js';
+import { normalizeSequenceNaming, safeSequenceBase } from '../../shared/sequenceNaming.js';
+import * as exportApi from '../platform/export';
 import type { Montage, Project, Track } from '../types';
-import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
 import { Compositor, type PngExportOptions } from './compositor';
-import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
-import { SequentialFrameProvider } from './seqProvider';
 import {
   buildReviewPlan,
   compositeProjectForSegment,
+  type ReviewPlan,
   segmentAtSequenceFrame,
   soloProjectForSegment,
   transitionProjectForSegments,
-  type ReviewPlan,
 } from './reviewSequence';
-import { normalizeSequenceNaming, safeSequenceBase } from '../../shared/sequenceNaming.js';
-import { buildDirectVideoPlan } from '../../shared/renderPlan.js';
+import { SequentialFrameProvider } from './seqProvider';
+import { activeClips, cropSize, imageFrameAt, isImageSource } from './timeline';
+import { H264StreamEncoder, WebCodecsUnavailableError, webCodecsAvailable } from './webcodecsEncoder';
 
 interface ExportOptions {
   /** 导出加速：用顺序帧源替代逐帧 seek（默认开启，失败自动回退）。 */
@@ -313,7 +314,7 @@ async function exportWithWebCodecs(
   const width = Math.max(2, crop.width - (crop.width % 2));
   const height = Math.max(2, crop.height - (crop.height % 2));
   onProgress(0, total, '正在启动 WebCodecs 硬编管线…');
-  const begin = await window.api!.p1.beginStreamExport({
+  const begin = await exportApi.beginStreamExport({
     width,
     height,
     fps: project.fps,
@@ -334,7 +335,7 @@ async function exportWithWebCodecs(
       fps: project.fpsValue,
       quantizer: Math.max(1, Math.min(51, Number(options.crf) || 18)),
       onChunk: async (bytes) => {
-        await window.api!.p1.writeStreamChunk(jobId, bytes);
+        await exportApi.writeStreamChunk(jobId, bytes);
       },
     });
     await encoder.start();
@@ -360,7 +361,7 @@ async function exportWithWebCodecs(
     }
     const stats = await encoder.finish();
     onProgress(total, total, '正在封装并混音…');
-    const raw = await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses });
+    const raw = await exportApi.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses });
     const result = raw as {
       outputPath: string;
       frames: number;
@@ -374,7 +375,7 @@ async function exportWithWebCodecs(
       encoder: `webcodecs-${stats.encoder}`,
     };
   } catch (error) {
-    await window.api!.p1.cancelStreamExport(jobId).catch(() => undefined);
+    await exportApi.cancelStreamExport(jobId).catch(() => undefined);
     throw error;
   }
 }
@@ -403,7 +404,7 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
     : null;
   if (direct) {
     onProgress(0, total, '正在直接编码视频（无需逐帧渲染）…');
-    const result = await window.api!.p1.directVideoExport({ ...direct, outputPath });
+    const result = await exportApi.directVideoExport({ ...direct, outputPath });
     onProgress(total, total, '编码完成');
     return { outputPath: result.outputPath, frames: result.frames };
   }
@@ -417,7 +418,7 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
     }
   }
   const begin = streaming
-    ? await window.api!.p1.beginStreamExport({
+    ? await exportApi.beginStreamExport({
         width: crop.width,
         height: crop.height,
         fps: project.fps,
@@ -431,7 +432,7 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
         audioPlan,
         projectSummary: projectSummary(project, startFrame, startFrame + total),
       })
-    : await window.api!.p1.beginExport({
+    : await exportApi.beginExport({
         format,
         width: crop.width,
         height: crop.height,
@@ -475,18 +476,18 @@ export async function exportTimeline(compositor: Compositor, options: ExportOpti
         options.includeAnnotations !== false,
       );
       const buffer = await blob.arrayBuffer();
-      if (streaming) await window.api!.p1.writeStreamFrame(jobId, i + 1, buffer);
-      else await window.api!.p1.writeFrame(jobId, i + 1, buffer);
+      if (streaming) await exportApi.writeStreamFrame(jobId, i + 1, buffer);
+      else await exportApi.writeFrame(jobId, i + 1, buffer);
     }
     onProgress(total, total, streaming ? '正在流式编码并封装…' : '正在混音并封装…');
     const raw = streaming
-      ? await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses })
-      : await window.api!.p1.finishExport(jobId, total);
+      ? await exportApi.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses })
+      : await exportApi.finishExport(jobId, total);
     const result = raw as { outputPath: string; frames: number; validation?: ExportValidation };
     return { outputPath: result.outputPath, frames: result.frames, validation: result.validation };
   } catch (error) {
-    if (streaming) await window.api!.p1.cancelStreamExport(jobId).catch(() => undefined);
-    else await window.api!.p1.cancelExport(jobId).catch(() => undefined);
+    if (streaming) await exportApi.cancelStreamExport(jobId).catch(() => undefined);
+    else await exportApi.cancelExport(jobId).catch(() => undefined);
     throw error;
   }
 }
@@ -562,7 +563,7 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
       : reviewAudioPlan(project, plan, options.masterVolume ?? 100, options.muted ?? false);
   const streaming = format === 'mov';
   const begin = streaming
-    ? await window.api!.p1.beginStreamExport({
+    ? await exportApi.beginStreamExport({
         width: crop.width,
         height: crop.height,
         fps: project.fps,
@@ -576,7 +577,7 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
         audioPlan,
         projectSummary: projectSummary(project, 0, total),
       })
-    : await window.api!.p1.beginExport({
+    : await exportApi.beginExport({
         format,
         width: crop.width,
         height: crop.height,
@@ -631,18 +632,18 @@ export async function exportReviewSequence(compositor: Compositor, options: Expo
         options.includeAnnotations !== false,
       );
       const buffer = await blob.arrayBuffer();
-      if (streaming) await window.api!.p1.writeStreamFrame(jobId, i + 1, buffer);
-      else await window.api!.p1.writeFrame(jobId, i + 1, buffer);
+      if (streaming) await exportApi.writeStreamFrame(jobId, i + 1, buffer);
+      else await exportApi.writeFrame(jobId, i + 1, buffer);
     }
     onProgress(total, total, streaming ? '正在流式编码并封装审片序列…' : '正在混音并封装审片序列…');
     const raw = streaming
-      ? await window.api!.p1.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses })
-      : await window.api!.p1.finishExport(jobId, total);
+      ? await exportApi.finishStreamExport(jobId, total, { seekMisses: compositor.exportSeekMisses })
+      : await exportApi.finishExport(jobId, total);
     const result = raw as { outputPath: string; frames: number; validation?: ExportValidation };
     return { outputPath: result.outputPath, frames: result.frames, validation: result.validation };
   } catch (error) {
-    if (streaming) await window.api!.p1.cancelStreamExport(jobId).catch(() => undefined);
-    else await window.api!.p1.cancelExport(jobId).catch(() => undefined);
+    if (streaming) await exportApi.cancelStreamExport(jobId).catch(() => undefined);
+    else await exportApi.cancelExport(jobId).catch(() => undefined);
     throw error;
   }
 }
