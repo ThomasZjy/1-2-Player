@@ -25,6 +25,7 @@
 /demo/tools/p3a-parity.mjs @ThomasZjy
 /demo/tools/p3b-bench.mjs @ThomasZjy
 /demo/tools/fixtures/p3b-perf-* @ThomasZjy
+/demo/tools/archive/ @ThomasZjy
 /scripts/run-e2e-*.mjs @ThomasZjy
 /scripts/run-unit.mjs @ThomasZjy
 /scripts/check-shared-types.mjs @ThomasZjy

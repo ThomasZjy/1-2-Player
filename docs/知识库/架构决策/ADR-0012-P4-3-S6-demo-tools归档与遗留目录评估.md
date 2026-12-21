@@ -1,6 +1,6 @@
 # ADR-0012：P4-3 S6 — `demo/tools` 历史探针归档与遗留目录评估
 
-- 状态：**Proposed（方案阶段；独立设计评审第二轮【可进入实现】，无阻断；S6–S8 非阻断建议已采纳；待用户确认实施；尚未执行任何移动/删除）**。评审历程：第一轮「需修改后再评审」（B1–B3、S1–S5）→ 已全部采纳修订 → 第二轮【可进入实现】（无阻断；S6–S8 已采纳；见 §9）。
+- 状态：**Accepted（已实施：S6-1 已落盘；D1–D7 验证进行中（最终证据与结论由后续 docs CI 回填提交补记）；待用户验收）**。评审历程：第一轮「需修改后再评审」（B1–B3、S1–S5）→ 已全部采纳修订 → 第二轮【可进入实现】（无阻断；S6–S8 已采纳；见 §9）。用户 m14129 2026-12-21「确认」→ 按本 ADR 实施 S6-1；实施记录见 §12。
 - 日期：2026-12-21
 - 关联：台账 T30；[P4 方案](../../计划评审-2026-12-20-P4体系与知识持续治理方案.md) §8 S6；ADR-0008–0011；[demo/tools/README.md](../../../demo/tools/README.md)
 - 变更分级：L3（工程工具目录结构调整 + 文件移动；走 ADR + 独立设计评审 + 用户确认）
@@ -9,12 +9,12 @@
 
 ## 1. 决策摘要
 
-1. **S6-1（待用户确认后执行）**：把 `demo/tools/` 顶层 **138 个**非入口/历史探针文件用 `git mv` **扁平移入** `demo/tools/archive/<同名>`；把根 `.tmp-scan/` 的 **14 个** tracked 历史探针 `git mv` 到 `demo/tools/archive/tmp-scan/`。**不删除任何文件、不修改被移动文件的内容**。实施后 `archive/` 顶层 tracked 为 **139**（138 候选 + `archive/README.md`），递归 **153**（139 + `tmp-scan/` 14）。
+1. **S6-1（用户 m14129 2026-12-21 确认后执行；已落盘）**：把 `demo/tools/` 顶层 **138 个**非入口/历史探针文件用 `git mv` **扁平移入** `demo/tools/archive/<同名>`；把根 `.tmp-scan/` 的 **14 个** tracked 历史探针 `git mv` 到 `demo/tools/archive/tmp-scan/`。**不删除任何文件、不修改被移动文件的内容**。实施后 `archive/` 顶层 tracked 为 **139**（138 候选 + `archive/README.md`），递归 **153**（139 + `tmp-scan/` 14）。
 2. 顶层只保留 **33 个**文件：22 个 `e2e-registry.json` harness + 11 个当前入口/依赖（见 §3.2）；目录保留 `capture-app/`、`fixtures/`、`out/`（gitignored），新增 `archive/`。
 3. 新增 `demo/tools/archive/README.md`：分组列出 138 + 14 个归档项、说明「历史存档、不是门禁/入口、不保证可直接复跑」、给出旧文档路径映射（`demo/tools/<name>` → `demo/tools/archive/<name>`）；清单与映射仅用行内 code span，**不写相对 markdown 链接**（`p4s3-links.mjs` 跳过 archive 目录，见 §7 D2）。同步更新 `demo/tools/README.md` 与 `docs/知识库/架构与代码目录索引.md` 等当前事实来源。历史台账/交接里的旧路径叙述**不改写**（仅历史记录）。
 4. **`renderer/` 保留，不删不移**：实测 `main/main.js:608-612` 在 `PT_REACT=0` 时加载 `renderer/index.html`，根 `1-2-Player-P0兼容模式.cmd` 用 `PT_REACT=0` 启动；`docs/知识库/架构与代码目录索引.md:95` 旧描述「旧非 React 视图残留；源码/脚本中未检索到引用」**有误，本次更正**。
 5. `.backup-profile-desktop/`（5 个 tracked 文件 / 本地 1260 文件）与 `.backup-i18n/`（本地 ignored 10 文件）**本轮不移动、不删除、不 untrack**；仅给出后续单独确认的建议（§3.4）。`tools/`、根 `.cmd` 活动入口不动。
-6. 不改产品源码/行为/数据契约/IPC/能力矩阵/旧撤销/依赖/版本/CI/打包发布；**不 tag/Release**；不启动 S5、1a/1d、阶段 2/MMR/代理/外部工具。实施前需用户明确确认。
+6. 不改产品源码/行为/数据契约/IPC/能力矩阵/旧撤销/依赖/版本/CI/打包发布；**不 tag/Release**；不启动 S5、1a/1d、阶段 2/MMR/代理/外部工具。实施前需用户明确确认（已获用户 m14129 2026-12-21「确认」）。
 
 ## 2. 背景与目标
 
@@ -111,7 +111,7 @@ P4-3 S6 是结构治理的最后一块「低风险清理」：`demo/tools/` 顶�
 ## 7. D 验证计划（实施后取证）
 
 - **D1 归档不变量**：记录 `S6_BASE`（S6-1 父提交）与 `S6-1`（实现提交）。顶层 tracked 恰 33（22 registry + 11 入口/helper，其中 32 个 blob 与 `d9b0ac6` 相同、`demo/tools/README.md` 为白名单 M）；`archive/` 顶层恰 **139**（138 + `archive/README.md`）、递归恰 **153**（139 + `archive/tmp-scan/` 14）；`archive/tmp-scan/` 恰 14；根 `.tmp-scan` tracked 0。用 `git -c core.quotepath=false -c diff.renameLimit=0 diff -M --name-status $S6_BASE..S6-1`：152 条 **R100**，`--diff-filter=D` 为空（0 删除）；非 R 条目恰等于白名单（`A demo/tools/archive/README.md`、`M demo/tools/README.md`、`M .github/CODEOWNERS`、`docs/**` 的 M/A）。逐文件 `git rev-parse d9b0ac6:<old>` 与移动后 `git hash-object <new>` 相等（152 个）；32 个保留 blob 相等。脚本写 `out/s6-d1-*.json/.md`。
-- **D2 文档/引用**：`git diff --check` 0；`node demo/tools/out/p4s3-links.mjs` → **71 md / 443 links / dead=0（S6 方案 docs 树实测；实施后复跑按实测记录、要求 dead=0；该脚本跳过 archive 目录，不用于验证 archive/README.md）**；新增专用只读自检 `demo/tools/out/s6-check.mjs`：解析 `demo/tools/archive/README.md` 的 138 + 14 文件清单与 mapping，逐条核对实际存在、无重无漏、与 ADR §11 名单一致、README 计数一致，并断言 archive README 不含相对 markdown 链接（仅 code span）；`t25-verify` 20/20；`demo/tools/README.md` 计数与目录/实际一致。`acceptance-run --target T25 --archive` 仅只读尝试：基线已因产品 diff 被版本守卫阻断属预期；如仍 blocked 如实记录；不修改 manifest、不作为 S6 验收命令。
+- **D2 文档/引用**：`git diff --check` 0；`node demo/tools/out/p4s3-links.mjs` → **71 md / 450 links / dead=0（S6-1 实施树实测；S6 方案树时为 443 links；该脚本跳过 archive 目录，不用于验证 archive/README.md）**；新增专用只读自检 `demo/tools/out/s6-check.mjs`：解析 `demo/tools/archive/README.md` 的 138 + 14 文件清单与 mapping，逐条核对实际存在、无重无漏、与 ADR §11 名单一致、README 计数一致，并断言 archive README 不含相对 markdown 链接（仅 code span）；`t25-verify` 20/20；`demo/tools/README.md` 计数与目录/实际一致。`acceptance-run --target T25 --archive` 仅只读尝试：基线已因产品 diff 被版本守卫阻断属预期；如仍 blocked 如实记录；不修改 manifest、不作为 S6 验收命令。
 - **D3 静态/构建**：`pnpm verify` exit0（Biome 142 文件、typecheck、unit 24、c8、Vite build；因无源码改动，预期构建产物哈希与 `d9b0ac6` 相同，实测记录）。
 - **D4 运行回归**：`pnpm e2e:smoke` 43/43 + 本地 `pnpm e2e:full` 22/22（约 19–20 分钟；CI 只跑 smoke；证明 registry harness 及其 `t19-win.ps1`/`t24-dialog-win32.ps1`/fixtures/check-manual 等 helper 引用未受移动影响；未跑完不得写通过）。
 - **D5 范围审计**：对 `S6_BASE..S6-1` 用 `git -c core.quotepath=false -c diff.renameLimit=0 diff --name-status -M`：非白名单 0；即只允许 152 个 R100（138 `demo/tools/<name>` → `demo/tools/archive/<name>`、14 `.tmp-scan/<name>` → `demo/tools/archive/tmp-scan/<name>`）、`A demo/tools/archive/README.md`、`M demo/tools/README.md`、`M .github/CODEOWNERS`、`docs/**` 的 M/A；无 `main/shared/src-react/tests/scripts/package.json/.github/workflows/release` 等改动；`--diff-filter=D` 空；未 tag/Release；`git status --porcelain` 干净；S6-1 后的 docs CI 回填提交只允许 docs/。
@@ -143,12 +143,12 @@ P4-3 S6 是结构治理的最后一块「低风险清理」：`demo/tools/` 顶�
   - **B3（已采纳修订）**：候选相对 import 仅 1 条（`batch3-test.mjs:9 -> ./make-img-src.mjs`，目标基线及全历史缺失、`.catch` 吞掉）；i18n 两处是生成 import 字符串；删除「5 条/3 文件」「2 条基线失效」「扁平仍可解析」与「会拆散」等错误表述；C 选理由改为映射稳定/最小不变量/可整体 revert。
   - **S1–S5 已全部采纳**：S1 docs 提及 19 个候选（18 当前 + 历史档 `p4-mixed-test.mjs`）、4 个根级提及（§3.3）；S2 修正状态快照「S5/S6 未启动」与目录索引「无 CODEOWNERS」；S3 明确 `demo/tools/README.md` 需覆盖的旧文案（L4/L18/L19/L42/L94）；S4 定死 CODEOWNERS 纳入 S6-1（`M .github/CODEOWNERS` 加 `/demo/tools/archive/ @ThomasZjy`）；S5 D1/D5 用 `-c core.quotepath=false -c diff.renameLimit=0`，D4 注明约 19–20 分钟且未跑不得写通过。
 - **第二轮（2026-12-21）**：结论 **【可进入实现】**（无阻断 0 项）；报告 `demo/tools/out/p4s6-review/REVIEW-round2.md`。B1–B3 全部闭合、S1–S5 实质落实（独立复测：171=22+11+138、`.tmp-scan` 14、138 三方一致；当前链接扫描 71 md/443 links/dead=0；`batch3-test.mjs:9` 唯一候选自身 import、目标全历史缺失；未改 tracked/未构建/E2E）。非阻断建议 S6–S8 已采纳：S6 清理 `docs/状态快照.md:4` 历史/当前混写及 `docs/知识库/项目边界与拒绝清单.md:38`/`ADR-0008:43` 历史顺序措辞；S7 §6 第 7 步明写「先本地 S6-1 提交，再以该 sha 跑 D1/D5 与 D2–D4，全部通过后推送，最终证据对应最终 S6-1 SHA」；S8 `acceptance-run --archive` 补全 `--target T25 --archive`。
-- 当前状态：**第二轮【可进入实现】（无阻断；S6–S8 已采纳），待用户确认实施；尚未执行任何移动/删除**。
+- 当前状态（方案/评审阶段历史）：第二轮【可进入实现】（无阻断；S6–S8 已采纳）；随后用户 m14129 2026-12-21「确认」→ 已实施，见 §12。
 
 ## 10. 用户确认记录
 
-- 2026-12-21 用户 m13611：「先 S6，再 S5 的 i18n.ts 按你的建议」→ 选定顺序 S6 → S5-i18n；本 ADR/T30 为 S6 方案，**尚未执行归档**。
-- 待用户确认实施 S6 后执行 S6-1；S5 另行 ADR、独立评审与确认。
+- 2026-12-21 用户 m13611：「先 S6，再 S5 的 i18n.ts 按你的建议」→ 选定顺序 S6 → S5-i18n；本 ADR/T30 为 S6 方案（当时尚未执行归档）。
+- 2026-12-21 用户 m14129：「确认」→ 确认实施 S6，按本 ADR/T30 执行 S6-1（见 §12）；S5 另行 ADR、独立评审与确认。
 
 ## 11. 附录：138 个归档候选（按文件名排序）
 
@@ -179,3 +179,9 @@ t4-color-test.mjs t4-montage-test.mjs tl-feature-test.mjs transcoder-shot.mjs tr
 update_manual_125.py verify-fixes.mjs verify-interactions.mjs verify-paste.mjs video-test.mjs white-test.mjs
 wipeLeft-test.mjs zh-all.mjs zh-extract.mjs zh-missing.mjs
 ```
+
+## 12. 实施记录（2026-12-21，用户 m14129「确认」）
+
+- **实施基线**：`S6_BASE = 19517aad41dd0c879f4f876f816c2870cd4c7275`（S6-1 父提交）；清点基线 `d9b0ac6024c16c838dfae2a81fc1fa1e2c584247`。实施前 `git status --porcelain` 为空，`git diff --name-only d9b0ac6..S6_BASE -- demo/tools .tmp-scan` 为空。
+- **已落盘（S6-1 单提交，未推送时先本地提交再验证）**：138 个候选 `git mv` 扁平移入 `demo/tools/archive/`；`.tmp-scan/` 14 个 `git mv` 至 `demo/tools/archive/tmp-scan/`；新增 `demo/tools/archive/README.md`（分组清单 138 + 14 与 152 条旧路径映射，仅 code span，无 markdown 链接）；更新 `demo/tools/README.md`、`.github/CODEOWNERS`（追加 `/demo/tools/archive/ @ThomasZjy`）、`docs/知识库/架构与代码目录索引.md`、`docs/状态快照.md`、`docs/README.md`、`docs/知识库/README.md`、P4 方案、交接 §20、ADR-0008–0011 进展句、本 ADR 与台账 T30/变更记录。`renderer/`、`.backup-profile-desktop/`、`.backup-i18n/`、`tools/`、根 `.cmd`/`.ps1`、CI、registry、manifest、fixtures 均未动；0 删除。
+- **D 验证**：D1–D7 验证进行中。实施树预检（提交前）：`git diff --check` 0；`p4s3-links.mjs` → 71 md / 450 links / dead=0（`archive/README.md` 被跳过，其清单/映射由 `s6-check.mjs` 校验）；`t25-verify` 20/20；`s6-check.mjs` 通过（138 候选、14 tmp、152 映射、README 计数一致、archive README 0 markdown 链接）。最终 D1–D7 结果、S6-1 提交 SHA、PR/CI 由后续 docs CI 回填提交补记（证据在 gitignored `demo/tools/out/s6-*`）。未 tag/Release；S5、1a/1d、阶段2/MMR/代理/外部工具未启动；旧撤销未改。

@@ -1,9 +1,11 @@
 # demo/tools — 验证、验收与基准工具说明
 
-> 2026-12-20，P4 第一批 L0 新增。这里是**开发/验收工具**，不是产品运行时代码；产品入口仍是 `src-react/` + `main/`。
-> 活动 harness 的权威清单是 [`demo/tools/e2e-registry.json`](e2e-registry.json)；本页表由它生成（核对时 22 个）。`out/` 是 gitignored 的本地证据目录，不入库。
+> 2026-12-20 P4 第一批 L0 新增；2026-12-21 P4-3 S6-1 更新目录事实（历史探针已归档到 `archive/`）。这里是**开发/验收工具**，不是产品运行时代码；产品入口仍是 `src-react/` + `main/`。
+> 活动 harness 的权威清单是 [`demo/tools/e2e-registry.json`](e2e-registry.json)（当前 22 个：21 个 Electron harness + `t25-verify` 静态/手册检查）。`out/` 是 gitignored 的本地证据目录，不入库。
 
 ## 1. 目录里有什么
+
+当前 `demo/tools/` 顶层有 **33 个 tracked 文件** = 22 个 registry harness + 11 个入口/helper（`README.md`、`e2e-registry.json`、`acceptance-manifest.json`、`acceptance-run.mjs`、`check-manual-status.py`、`p3a-parity.mjs`、`p3b-bench.mjs`、`t19-win.ps1`、`t24-dialog-win32.ps1`、`serve.js`、`capture-cdp.mjs`）。目录保留 `capture-app/`、`fixtures/`、`out/`（ignored）并新增 `archive/`。
 
 | 路径 | 说明 |
 |---|---|
@@ -13,12 +15,12 @@
 | `acceptance-manifest.json` | T→U 项/断言/截图映射；当前 targets：`T23`（归档）、`T25`（v1.4.1，5 个 harness，96 条断言，9 个 U 项） |
 | `check-manual-status.py` | 手册状态文案/版本/归档只读检查（t25-verify 调用；bundled Python + pypdf） |
 | `p3a-parity.mjs` | P3a 渲染计划迁移的旧/新实现像素 parity（65 场景，对照 `fixtures/p3a-parity-baseline.json`） |
-| `p3b-bench.mjs` | P3b 性能基准/门禁（`fixtures/p3b-perf-baseline.json`、`p3b-perf-budget.json`、归档报告 `p3b-bench-report-1.4.0.json`） |
+| `p3b-bench.mjs` | P3b 性能基准/门禁（配套 `fixtures/` 下 perf 基线/预算/归档报告；只读基线） |
 | `fixtures/` | 测试夹具（parity 基线、性能基线/预算/报告）；测试/基准只读，不覆盖原件 |
-| `capture-app/`、`t*-win.ps1` 等 | 窗口截图/原生对话框辅助脚本（按 harness 说明使用） |
-| 其他 `*.mjs` / `*.ps1` / `*.py`（约 170 个顶层文件） | 大多数是历史阶段的一次性探针/试验脚本，**不是当前门禁入口**；不要把它们当作活动 harness |
+| `capture-app/`、`serve.js`、`capture-cdp.mjs` | FBX demo 截图壳与静态服务/采集入口（`demo/fbx/README.md`、`docs/FBX骨骼预研.md` 用） |
+| `t19-win.ps1`、`t24-dialog-win32.ps1` | 活动 harness 的窗口/输入与原生对话框 helper（t19/t20、t24 调用；不是历史探针） |
+| `archive/` | **历史探针存档（2026-12-21 P4-3 S6-1）**：顶层 138 个历史探针 + `archive/tmp-scan/` 14 个（原 `.tmp-scan/`），共 152 个文件只 `git mv`、不删除、内容零改；`archive/README.md` 有分组清单与旧路径映射（`demo/tools/<name>` → `demo/tools/archive/<name>`）。**历史存档、不是入口或门禁、不保证可直接复跑**；`archive/` 顶层 tracked 139（含 README）、递归 153 |
 | `out/` | gitignored：日志、result JSON、截图、acceptance 证据、干跑/解包/基准产物；`out/` 下文件名/目录可覆盖，但**已归档的验收证据不要改** |
-
 ## 2. 常用命令
 
 先确保已构建渲染端（`pnpm build:react` 或直接 `pnpm verify`）；本地 E2E 需要 `runtime/playbacktool.exe` 与 Electron 环境（见仓库 README/状态快照；CI 环境回退到 devDependency）。运行前确认没有其他 E2E 或桌面操作在跑。
@@ -39,7 +41,7 @@ node demo/tools/p3b-bench.mjs     # 性能基准/门禁（用法见 --help；报
 说明：
 
 - `pnpm e2e:full` 是本地发版前回归（约 19.5 分钟）；CI 只跑 `pnpm e2e:smoke`（见 `.github/workflows/ci.yml`）。
-- `scripts/run-e2e-full.mjs` 可接受 harness 名称参数，只跑指定项（头注释里的“16 个 harness”是陈旧数字，实际以 registry 为准；P4-1e 候选修正）。
+- `scripts/run-e2e-full.mjs` 可接受 harness 名称参数，只跑指定项（实际清单以 registry 为准；头注释数字已由 P4-1e 校正为 22）。
 - `acceptance-run` 有版本守卫：**阻断未提交的产品代码/配置改动**（`docs/`、`demo/tools/`、`tests/` 等非产品改动仅告警；目标可另加 `package.json` 等允许项），待验构建哈希须匹配 manifest；只写 `demo/tools/out/acceptance/<T>-<stamp>/`（`summary.md` + `result.json` + 证据副本）；不碰真实 `dist/1-2-Player/.user-data`、不杀非自身进程、不写“已验收”。`auto-pass` 只代表自动断言通过，仍需用户点选验收；`--archive` 的汇总不等于新的运行。
 
 ## 3. 活动 harness（22 个，来自 `e2e-registry.json`）
@@ -91,5 +93,6 @@ node demo/tools/p3b-bench.mjs     # 性能基准/门禁（用法见 --help；报
 
 ## 6. 历史与维护
 
-- 约 170 个顶层文件里只有 22 个在 registry；其余多为历史探针/一次性验证。**不要删除未知脚本**；P4-3 S6 会先清点引用，再决定归档到子目录或标注，移动不删除。
+- **2026-12-21 P4-3 S6-1 归档（[ADR-0012](../../docs/知识库/架构决策/ADR-0012-P4-3-S6-demo-tools归档与遗留目录评估.md) / 台账 T30；用户 m13611 选定先 S6 再 S5-i18n，m14129 确认实施）**：S6 清点基线 `d9b0ac6` 时顶层 171 = 22 registry harness + 11 入口/helper + 138 历史探针；138 个探针 `git mv` 扁平移入 `demo/tools/archive/`，根 `.tmp-scan/` 14 个移入 `demo/tools/archive/tmp-scan/`，不删除、不改内容（R100）；`renderer/` 经核实是 `PT_REACT=0` P0 兼容模式仍用、保留；`.backup-profile-desktop/`、`.backup-i18n/` 本轮不动；历史台账/交接里的旧 `demo/tools/<name>` 路径叙述不改写，由 `archive/README.md` 的映射覆盖。
+- 现在顶层只保留活动 harness 与 11 个入口/helper；不要在顶层堆一次性探针。新增/移动归档项须同步更新本页、`demo/tools/archive/README.md`、[架构与代码目录索引](../../docs/知识库/架构与代码目录索引.md) 与 ADR/T30，并重跑 S6 只读自检（`out/` 下脚本与证据，gitignored）；删除需另行确认。
 - 本目录说明属 P4 第一批 L0；目录/入口变化时更新本页，并在 `docs/README.md` 的知识库/工具索引中保持可发现。
