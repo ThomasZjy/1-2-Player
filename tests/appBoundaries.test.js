@@ -6,18 +6,31 @@ const { test } = require('node:test');
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-test('App 内 window.api 仅剩 12 个事件订阅 + 1 个守卫，并可静态核对计数', () => {
+test('App 内 window.api 归零：12 个事件订阅经 eventsApi.on，hasApi 守卫 1 处', () => {
   const app = read('src-react/App.tsx');
-  const total = (app.match(/window\.api/g) || []).length;
-  assert.ok(total <= 30, 'App window.api 数应 <=30，实际 ' + total);
-  const lines = app.split(/\r?\n/).filter((line) => line.includes('window.api'));
-  for (const line of lines) {
-    assert.match(line, /^\s*(if \(!window\.api\) return;|const off\w+ = window\.api\.on\()/, line);
-  }
-  assert.strictEqual((app.match(/window\.api\.on\(/g) || []).length, 12);
-  assert.strictEqual((app.match(/if \(!window\.api\) return;/g) || []).length, 1);
-  assert.strictEqual(total, 13);
-  assert.ok(app.includes("window.api.on('p1:open-psd'"));
+  assert.strictEqual((app.match(/window\.api/g) || []).length, 0);
+  const channels = [...app.matchAll(/eventsApi\.on\('([^']+)'/g)].map((match) => match[1]);
+  assert.strictEqual(channels.length, 12);
+  assert.deepStrictEqual(
+    new Set(channels),
+    new Set([
+      'proxy:updates',
+      'proxy:progress',
+      'proxy:error',
+      'video:derivative',
+      'maya:status',
+      'maya:bridge',
+      'p1:maya-frame',
+      'p1:safe-mode',
+      'p1:crop-apply',
+      'p1:paint-apply',
+      'p1:montage-apply',
+      'p1:open-psd',
+    ]),
+  );
+  assert.strictEqual((app.match(/if \(!filesApi\.hasApi\(\)\) return;/g) || []).length, 1);
+  assert.match(app, /import \* as eventsApi from '\.\/platform\/events';/);
+  assert.ok(!/if \(!window\.api\) return;/.test(app));
 });
 
 test('App 内 window.localStorage / 裸 localStorage 归零，存储走 platform/storage', () => {
@@ -128,7 +141,11 @@ test('hook 无 window.api/localStorage 直连；9 个入口保留 hasApi 守卫�
   }
 });
 
-test('platform 六模块与 shared/importRules 文件、导出符号齐全', () => {
+test('platform 九模块与 shared/importRules 文件、导出符号齐全', () => {
+  for (const name of ['files', 'settings', 'window', 'maya', 'transcode', 'storage', 'export', 'events', 'tools']) {
+    assert.ok(fs.existsSync(path.join(ROOT, `src-react/platform/${name}.ts`)), '缺少 platform/' + name + '.ts');
+  }
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src-react/platform/index.ts')), 'platform 不建 index 桶');
   const files = read('src-react/platform/files.ts');
   for (const name of [
     'hasApi',
@@ -147,17 +164,36 @@ test('platform 六模块与 shared/importRules 文件、导出符号齐全', () 
     'importSingleImage',
     'getImageSource',
     'getPathForFile',
+    'getPathForFileStrict',
+    'importVideoStrict',
+    'importSingleImageStrict',
+    'importAudio',
+    'separateAudio',
+    'analyzeImages',
+    'detectNaming',
+    'commitImages',
+    'readFbx',
+    'waveform',
+    'hasSeqApi',
+    'seqOpen',
+    'seqNext',
+    'seqClose',
     'saveProject',
     'openProject',
     'loadSession',
     'saveSession',
     'clearSession',
+    'restoreImageProxies',
+    'cacheStats',
+    'clearCache',
   ]) {
     assert.match(files, new RegExp(`export (?:async )?function ${name}\\b`), 'files.ts 缺少 ' + name);
   }
   assert.match(files, /export function hasApi\(\): boolean/);
-  for (const name of ['getSettings', 'updateSettings'])
-    assert.match(read('src-react/platform/settings.ts'), new RegExp(`export function ${name}\\b`));
+  assert.match(files, /export function hasSeqApi\(\): boolean/);
+  const settingsTs = read('src-react/platform/settings.ts');
+  for (const name of ['getSettings', 'updateSettings', 'getAppInfo', 'updateSettingsStrict'])
+    assert.match(settingsTs, new RegExp(`export function ${name}\\b`), 'settings.ts 缺少 ' + name);
   const windowTs = read('src-react/platform/window.ts');
   for (const name of [
     'toggleFullscreen',
@@ -168,15 +204,90 @@ test('platform 六模块与 shared/importRules 文件、导出符号齐全', () 
     'windowControl',
     'createDiagnostics',
     'logRendererEvent',
+    'openPath',
+    'showItemInFolder',
+    'openLog',
+    'getRecentLog',
+    'openUserGuide',
+    'defaultMovPath',
+    'defaultPngDir',
+    'chooseMovPath',
+    'chooseDir',
   ])
     assert.match(windowTs, new RegExp(`export function ${name}\\b`), 'window.ts 缺少 ' + name);
   assert.match(
     windowTs,
     /export interface WindowStateInfo \{[\s\S]*?fullscreen: boolean;[\s\S]*?alwaysOnTop: boolean;/,
   );
-  for (const name of ['getMayaStatus', 'getMayaBridgeStatus'])
-    assert.match(read('src-react/platform/maya.ts'), new RegExp(`export function ${name}\\b`));
-  assert.match(read('src-react/platform/transcode.ts'), /export function openTranscoder\b/);
+  const mayaTs = read('src-react/platform/maya.ts');
+  for (const name of [
+    'setMayaFrame',
+    'getMayaStatus',
+    'getMayaBridgeStatus',
+    'reconnectMaya',
+    'getMayaStatusStrict',
+    'disconnectMayaBridge',
+    'probeMayaBridge',
+  ])
+    assert.match(mayaTs, new RegExp(`export function ${name}\\b`), 'maya.ts 缺少 ' + name);
+  const transcodeTs = read('src-react/platform/transcode.ts');
+  for (const name of [
+    'openTranscoder',
+    'transcodePlan',
+    'pickTranscodeSource',
+    'pickTranscodeImages',
+    'pickTranscodeOutput',
+    'pickTranscodeFolder',
+    'startImageConvert',
+    'startTranscode',
+    'cancelTranscode',
+    'renamePickFiles',
+    'renamePickFolder',
+    'renamePickOutputDir',
+    'renameCheckTargets',
+    'renameExecute',
+  ])
+    assert.match(transcodeTs, new RegExp(`export function ${name}\\b`), 'transcode.ts 缺少 ' + name);
+  const exportTs = read('src-react/platform/export.ts');
+  for (const name of [
+    'beginExport',
+    'writeFrame',
+    'finishExport',
+    'cancelExport',
+    'beginStreamExport',
+    'writeStreamFrame',
+    'writeStreamChunk',
+    'finishStreamExport',
+    'cancelStreamExport',
+    'directVideoExport',
+    'previewSequenceExport',
+    'defaultMovPath',
+    'defaultPngDir',
+    'chooseMovPath',
+    'chooseDir',
+    'saveMarkersCsv',
+  ])
+    assert.match(exportTs, new RegExp(`export function ${name}\\b`), 'export.ts 缺少 ' + name);
+  const eventsTs = read('src-react/platform/events.ts');
+  assert.match(eventsTs, /export const EVENT_CHANNELS = \[/);
+  assert.match(eventsTs, /export function on\(/);
+  const toolsTs = read('src-react/platform/tools.ts');
+  for (const name of [
+    'openCropWindow',
+    'cropPreview',
+    'applyCropWindow',
+    'cancelCropWindow',
+    'openMontageWindow',
+    'applyMontageWindow',
+    'cancelMontageWindow',
+    'brushToggle',
+    'brushClose',
+    'getBrushState',
+    'sendBrushCommand',
+    'applyPaintWindow',
+    'cancelPaintWindow',
+  ])
+    assert.match(toolsTs, new RegExp(`export function ${name}\\b`), 'tools.ts 缺少 ' + name);
   for (const name of ['getItem', 'setItem', 'removeItem'])
     assert.match(read('src-react/platform/storage.ts'), new RegExp(`export function ${name}\\b`));
   const shared = read('shared/importRules.js');

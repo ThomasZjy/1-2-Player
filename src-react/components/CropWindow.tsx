@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import CropDialog from './CropDialog';
-import type { CropRect, CropWindowPayload } from '../types';
 import { translatePhrase } from '../lib/i18n';
+import * as eventsApi from '../platform/events';
+import * as toolsApi from '../platform/tools';
+import type { CropRect, CropWindowPayload } from '../types';
+import CropDialog from './CropDialog';
+
 const tx = translatePhrase;
 
 export default function CropWindow() {
   const [payload, setPayload] = useState<CropWindowPayload | null>(null);
 
   useEffect(() => {
-    const off = window.api?.on('p1:crop-payload', (data) => {
+    const off = eventsApi.on('p1:crop-payload', (data) => {
       setPayload(data as CropWindowPayload);
     });
     return () => {
@@ -31,9 +34,9 @@ export default function CropWindow() {
       source={payload.source as never}
       frame={payload.frame}
       fps={payload.fps}
-      onClose={() => window.api?.p1.cancelCropWindow()}
-      onPreview={(crop: CropRect) => window.api?.p1.cropPreview({ clipId: payload.clipId, crop })}
-      onApply={(crop: CropRect) => window.api?.p1.applyCropWindow({ clipId: payload.clipId, crop })}
+      onClose={() => toolsApi.cancelCropWindow()}
+      onPreview={(crop: CropRect) => toolsApi.cropPreview({ clipId: payload.clipId, crop })}
+      onApply={(crop: CropRect) => toolsApi.applyCropWindow({ clipId: payload.clipId, crop })}
     />
   );
 }

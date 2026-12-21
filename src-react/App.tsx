@@ -13,6 +13,7 @@ import { useApplyPreset } from './lib/presets';
 import { buildReviewPlan, segmentAtSourceFrame } from './lib/reviewSequence';
 import { applyTheme, isOrbitTheme, nextToggleTheme } from './lib/theme';
 import { timelineDuration } from './lib/timeline';
+import * as eventsApi from './platform/events';
 import * as filesApi from './platform/files';
 import * as mayaApi from './platform/maya';
 import * as settingsApi from './platform/settings';
@@ -829,8 +830,8 @@ export default function App() {
 
   // 代理更新与视频缩略图/代理。
   useEffect(() => {
-    if (!window.api) return;
-    const offProxy = window.api.on('proxy:updates', (payload) => {
+    if (!filesApi.hasApi()) return;
+    const offProxy = eventsApi.on('proxy:updates', (payload) => {
       const data = payload as { sequenceId: string; updates: ProxyUpdate[] };
       const state = useEditorStore.getState();
       setProxyFailures((current) => {
@@ -856,11 +857,11 @@ export default function App() {
         updateSource(source.id, { assets } as Partial<ImageSource>);
       }
     });
-    const offProgress = window.api.on('proxy:progress', (payload) => {
+    const offProgress = eventsApi.on('proxy:progress', (payload) => {
       const data = payload as { sequenceId: string; done: number; total: number };
       setProxyStatus((current) => ({ ...current, [data.sequenceId]: { done: data.done, total: data.total } }));
     });
-    const offError = window.api.on('proxy:error', (payload) => {
+    const offError = eventsApi.on('proxy:error', (payload) => {
       const data = payload as { sequenceId?: string; message?: string };
       setPendingPlay(false);
       if (data.sequenceId) {
@@ -868,7 +869,7 @@ export default function App() {
       }
       notify(data.message || '代理生成失败', 'error');
     });
-    const offVideo = window.api.on('video:derivative', (payload) => {
+    const offVideo = eventsApi.on('video:derivative', (payload) => {
       const data = payload as {
         sourceId: string;
         thumbUrl?: string;
@@ -883,10 +884,10 @@ export default function App() {
         proxyPath: data.proxyPath || null,
       } as Partial<Source>);
     });
-    const offMaya = window.api.on('maya:status', (payload) => {
+    const offMaya = eventsApi.on('maya:status', (payload) => {
       if (payload) setMayaStatus(payload as MayaStatus);
     });
-    const offMayaBridge = window.api.on('maya:bridge', (payload) => {
+    const offMayaBridge = eventsApi.on('maya:bridge', (payload) => {
       if (payload) setMayaBridge(payload as MayaBridgeStatus);
     });
     // Maya 推帧跟随：不再「每帧暂停+seek」，也不自动进入播放状态（那条路会让 Maya
@@ -917,7 +918,7 @@ export default function App() {
         mayaScrubLogAt = now;
       }
     };
-    const offMayaFrame = window.api.on('p1:maya-frame', (payload) => {
+    const offMayaFrame = eventsApi.on('p1:maya-frame', (payload) => {
       const data = payload as { frame?: number; playing?: boolean };
       if (!data || typeof data.frame !== 'number') return;
       const target = Math.max(0, Math.round(data.frame) - 1);
@@ -927,14 +928,14 @@ export default function App() {
       mayaScrub.received += 1;
       if (!mayaScrub.raf) mayaScrub.raf = window.requestAnimationFrame(flushMayaScrub);
     });
-    const offSafe = window.api.on('p1:safe-mode', (payload) => {
+    const offSafe = eventsApi.on('p1:safe-mode', (payload) => {
       setSafeMode(!!(payload as { enabled?: boolean } | null)?.enabled);
     });
-    const offCrop = window.api.on('p1:crop-apply', (payload) => {
+    const offCrop = eventsApi.on('p1:crop-apply', (payload) => {
       const data = payload as { clipId?: string; crop?: CropRect };
       if (data.clipId && data.crop) setClipCrop(data.clipId, data.crop);
     });
-    const offPaint = window.api.on('p1:paint-apply', (payload) => {
+    const offPaint = eventsApi.on('p1:paint-apply', (payload) => {
       const data = payload as {
         tool?: import('./types').AnnotationTool;
         color?: string;
@@ -954,11 +955,11 @@ export default function App() {
       });
       notify('画笔标注已应用');
     });
-    const offMontage = window.api.on('p1:montage-apply', (payload) => {
+    const offMontage = eventsApi.on('p1:montage-apply', (payload) => {
       setMontageConfig((payload || null) as import('./types').Montage | null);
       notify('多画面构图已应用');
     });
-    const offPsd = window.api.on('p1:open-psd', (payload) => {
+    const offPsd = eventsApi.on('p1:open-psd', (payload) => {
       if (typeof payload === 'string' && payload) importPsdRef.current(payload);
     });
     return () => {

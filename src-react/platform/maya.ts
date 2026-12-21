@@ -1,5 +1,9 @@
 import type { MayaBridgeStatus, MayaStatus } from '../types';
 
+export function setMayaFrame(frame: number): Promise<boolean> | undefined {
+  return window.api?.setMayaFrame(frame);
+}
+
 export function getMayaStatus(): Promise<MayaStatus | null> | undefined {
   return window.api?.getMayaStatus();
 }

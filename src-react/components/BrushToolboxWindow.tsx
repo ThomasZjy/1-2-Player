@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import * as toolsApi from '../platform/tools';
 import type { AnnotationLayer, BrushTool } from '../types';
 
 const COLORS = ['#ff4d4f', '#ffd166', '#4ade80', '#38bdf8', '#ffffff', '#111827'];
@@ -65,7 +66,7 @@ export default function BrushToolboxWindow() {
     winY: number;
     moved: boolean;
   } | null>(null);
-  const send = (command: { type: string; value?: unknown }) => window.api?.p1.sendBrushCommand(command);
+  const send = (command: { type: string; value?: unknown }) => toolsApi.sendBrushCommand(command);
 
   useEffect(() => {
     window.localStorage.setItem('p12.brushState', JSON.stringify(state));
@@ -80,8 +81,8 @@ export default function BrushToolboxWindow() {
   }, []);
 
   const closeBrush = () => {
-    const api = window.api?.p1;
-    if (api?.brushClose) void api.brushClose();
+    const closing = toolsApi.brushClose?.();
+    if (closing) void closing;
     else window.close();
   };
 

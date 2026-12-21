@@ -1,4 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  centroid,
+  MONTAGE_PRESETS,
+  type MontagePresetId,
+  makeLine,
+  type Point,
+  pointInPolygon,
+  polygonPoints,
+  presetLines,
+  rebuildRegions,
+  snapToBorder,
+  splitRect,
+} from '../lib/montage';
+import * as eventsApi from '../platform/events';
+import * as toolsApi from '../platform/tools';
 import type {
   Montage,
   MontageLine,
@@ -8,19 +23,6 @@ import type {
   MontageWindowClip,
   MontageWindowPayload,
 } from '../types';
-import {
-  MONTAGE_PRESETS,
-  centroid,
-  makeLine,
-  pointInPolygon,
-  polygonPoints,
-  presetLines,
-  rebuildRegions,
-  snapToBorder,
-  splitRect,
-  type MontagePresetId,
-  type Point,
-} from '../lib/montage';
 
 type Drag =
   | { kind: 'new'; line: MontageLine; start: Point }
@@ -211,7 +213,7 @@ export default function MontageWindow() {
   }, []);
 
   useEffect(() => {
-    const off = window.api?.on('p1:montage-payload', (data) => initFrom(data as MontageWindowPayload));
+    const off = eventsApi.on('p1:montage-payload', (data) => initFrom(data as MontageWindowPayload));
     return () => {
       off?.();
     };
@@ -377,7 +379,7 @@ export default function MontageWindow() {
         : mode === 'pip'
           ? { mode, baseClipId, pip, lines: [], regions: [] }
           : { mode, baseClipId, lines: [], regions: [] };
-    window.api?.p1.applyMontageWindow(montage);
+    toolsApi.applyMontageWindow(montage);
   };
 
   const dragPip = (event: React.PointerEvent, resizing = false) => {
@@ -429,7 +431,7 @@ export default function MontageWindow() {
           </span>
         </div>
         <div className="montage-head-actions">
-          <button className="mini-btn" onClick={() => window.api?.p1.cancelMontageWindow()}>
+          <button className="mini-btn" onClick={() => toolsApi.cancelMontageWindow()}>
             取消
           </button>
           <button className="mini-btn" onClick={apply}>

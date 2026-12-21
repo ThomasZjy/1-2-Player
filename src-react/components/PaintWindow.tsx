@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import * as eventsApi from '../platform/events';
+import * as filesApi from '../platform/files';
+import * as toolsApi from '../platform/tools';
 import type { AnnotationPoint, AnnotationTool } from '../types';
 
 interface PaintPayload {
@@ -33,9 +36,8 @@ export default function PaintWindow() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const api = window.api;
-    if (!api) return;
-    const off = api.on('p1:paint-payload', (raw) => {
+    if (!filesApi.hasApi()) return;
+    const off = eventsApi.on('p1:paint-payload', (raw) => {
       const data = raw as PaintPayload | null;
       if (!data || !data.background) return;
       setPayload(data);
@@ -164,7 +166,7 @@ export default function PaintWindow() {
       window.close();
       return;
     }
-    window.api?.p1.applyPaintWindow({
+    toolsApi.applyPaintWindow({
       tool,
       color,
       width,
@@ -198,7 +200,7 @@ export default function PaintWindow() {
           <button className="mini-btn" onClick={() => setPoints([])} disabled={!points.length}>
             清空
           </button>
-          <button className="mini-btn" onClick={() => window.api?.p1.cancelPaintWindow()}>
+          <button className="mini-btn" onClick={() => toolsApi.cancelPaintWindow()}>
             取消
           </button>
           <button className="mini-btn primary" onClick={apply}>

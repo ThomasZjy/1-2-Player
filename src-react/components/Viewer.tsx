@@ -1,16 +1,16 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Compositor } from '../lib/compositor';
 import { AudioEngine } from '../lib/audioEngine';
 import { setAudioMeterLevel } from '../lib/audioMeter';
+import { Compositor } from '../lib/compositor';
+
 // T10：three/FBX 体积大且默认工程没有 FBX 片段；按需加载，避免每次启动都解析并创建 WebGL 渲染器。
 const FbxLayer = lazy(() => import('./FbxLayer'));
-import PerfOverlay from './PerfOverlay';
-import PaintOverlay from './PaintOverlay';
-import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
+
+import { translatePhrase, useT } from '../lib/i18n';
 import { notePushedFrame, shouldPushFrameToMaya } from '../lib/mayaSync';
-import { cropSize, timelineDuration } from '../lib/timeline';
+import { recordPerfFrame, resetPerfStats } from '../lib/perfStats';
 import {
   buildReviewPlan,
   compositeProjectForSegment,
@@ -19,11 +19,16 @@ import {
   transitionProjectForSegments,
 } from '../lib/reviewSequence';
 import { comboLabel } from '../lib/shortcuts';
+import { cropSize, timelineDuration } from '../lib/timeline';
+import { type CompareMode, compareModeLabel } from '../lib/viewerCompare';
+import * as eventsApi from '../platform/events';
+import * as mayaApi from '../platform/maya';
+import * as toolsApi from '../platform/tools';
 import { useEditorStore } from '../store/editorStore';
 import type { AnnotationLayer, AnnotationTool, BrushTool } from '../types';
-import { useT } from '../lib/i18n';
-import { translatePhrase } from '../lib/i18n';
-import { compareModeLabel, type CompareMode } from '../lib/viewerCompare';
+import PaintOverlay from './PaintOverlay';
+import PerfOverlay from './PerfOverlay';
+
 const tx = translatePhrase;
 
 function loadBrushState(): Record<string, unknown> {
@@ -341,14 +346,13 @@ export default function Viewer({
   }, [brushError]);
 
   const togglePaint = () => {
-    const api = window.api?.p1;
-    if (!api?.brushToggle) {
+    const request = toolsApi.brushToggle?.();
+    if (!request) {
       setBrushError('画笔工具箱未能打开：主进程接口不可用；请重启应用后重试');
       return;
     }
     setBrushError(null);
-    void api
-      .brushToggle()
+    void request
       .then((result) => {
         if (!result?.ok) setBrushError(`画笔工具箱未能打开：${result?.message || '未知错误'}；可重试`);
       })
@@ -368,16 +372,16 @@ export default function Viewer({
       }
       setPaintActive(!!state?.active);
     };
-    const off = window.api?.on('p1:brush-state', applyBrushState);
-    void window.api?.p1
+    const off = eventsApi.on('p1:brush-state', applyBrushState);
+    void toolsApi
       .getBrushState?.()
-      .then(applyBrushState)
-      .catch(() => {});
+      ?.then(applyBrushState)
+      ?.catch(() => {});
     return off;
   }, []);
 
   useEffect(() => {
-    const off = window.api?.on('p1:brush-command', (data) => {
+    const off = eventsApi.on('p1:brush-command', (data) => {
       const command = data as { type?: string; value?: unknown };
       if (command?.type === 'tool') setPaintTool(command.value as BrushTool);
       else if (command?.type === 'color') setPaintColor(String(command.value || '#ff4d4f'));
@@ -745,7 +749,7 @@ export default function Viewer({
     const frame = project.currentFrame;
     if (!shouldPushFrameToMaya(frame)) return;
     notePushedFrame(frame);
-    window.api?.setMayaFrame(frame + 1).catch(() => undefined);
+    mayaApi.setMayaFrame(frame + 1)?.catch(() => undefined);
   }, [project.currentFrame, playing]);
 
   // 滚轮：视图模式缩放；关闭视图模式时恢复滚轮调速。

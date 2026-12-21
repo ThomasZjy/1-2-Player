@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AlignmentMode, BlendMode, CropRect, EasingMode, ImageClip, MontagePreset, VideoClip } from '../types';
-import { cropSize, imageFrames, isImageSource } from '../lib/timeline';
-import { montageBoxes } from '../lib/compositor';
-import { selectedClip, useEditorStore } from '../store/editorStore';
-import { audioMeter } from '../lib/audioMeter';
-import { translatePhrase, useT } from '../lib/i18n';
 import { parse as parseExposureCsv } from '../../shared/exposureCsv.js';
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
+import { audioMeter } from '../lib/audioMeter';
+import { montageBoxes } from '../lib/compositor';
+import { translatePhrase, useT } from '../lib/i18n';
 import { canEditEffects, canEditTimeline } from '../lib/modePermissions';
-import EffectsPanel from './EffectsPanel';
+import { cropSize, imageFrames, isImageSource } from '../lib/timeline';
+import * as exportApi from '../platform/export';
+import * as filesApi from '../platform/files';
+import * as toolsApi from '../platform/tools';
+import * as windowApi from '../platform/window';
+import { selectedClip, useEditorStore } from '../store/editorStore';
+import type { AlignmentMode, BlendMode, CropRect, EasingMode, ImageClip, MontagePreset, VideoClip } from '../types';
 import ChromaKeyPanel from './ChromaKeyPanel';
+import EffectsPanel from './EffectsPanel';
+
 const tx = translatePhrase;
 
 interface SavedRatio {
@@ -333,7 +338,7 @@ export default function Inspector({
   const selectedMontageClips = montageClipOptions.filter((item) => selectedClipIds.includes(item.id));
   const openMontageWindow = (selectionOnly = false) => {
     const clips = selectionOnly && selectedMontageClips.length >= 2 ? selectedMontageClips : montageClipOptions;
-    void window.api?.p1.openMontageWindow({
+    void toolsApi.openMontageWindow({
       projectName: project.name,
       width: project.width,
       height: project.height,
@@ -476,7 +481,7 @@ export default function Inspector({
   const updateSourceAlign = (sourceId: string, alignment: AlignmentMode) => setSourceAlignment(sourceId, alignment);
 
   const separateAudio = async (source: { id: string; path?: string; duration?: number; name: string }) => {
-    if (!window.api) return;
+    if (!filesApi.hasApi()) return;
     if (!canEditTimeline(useEditorStore.getState().editorMode)) {
       setDiagnostic({ message: '审片模式不改时间线；请切到「剪辑」后再分离音频' });
       return;
@@ -488,7 +493,7 @@ export default function Inspector({
         .find((clip) => clip.sourceId === source.id && clip.type === 'video');
       const start = related ? related.start : project.currentFrame;
       const duration = source.duration || (related ? related.duration / project.fpsValue : 1);
-      const result = (await window.api.p1.separateAudio({
+      const result = (await filesApi.separateAudio({
         sourceId: source.id,
         path: source.path,
         duration,
@@ -603,7 +608,7 @@ export default function Inspector({
   const importExposureCsv = async () => {
     if (!selected || selected.type !== 'images' || !isImageSource(source)) return;
     try {
-      const picked = await window.api?.p1.pickExposureCsv();
+      const picked = await filesApi.pickExposureCsv();
       if (!picked) return;
       const parsed = parseExposureCsv(picked.text);
       const byFrame = new Map(imageFrameList.map((frame) => [frame.frameNumber, frame.assetId]));
@@ -1576,7 +1581,7 @@ export default function Inspector({
                                     originalUrl: asset.originalUrl || null,
                                   }))
                                 : [];
-                            void window.api?.p1.openCropWindow({
+                            void toolsApi.openCropWindow({
                               clipId: selected.id,
                               clip: selected,
                               source: {
@@ -1831,7 +1836,7 @@ export default function Inspector({
                   type="button"
                   disabled={!project.markers?.length}
                   onClick={async () => {
-                    const res = await window.api?.p1.saveMarkersCsv({
+                    const res = await exportApi.saveMarkersCsv({
                       name: project.name,
                       fps: project.fpsValue,
                       markers: (project.markers || []).map((marker) => ({ frame: marker.frame, note: marker.note })),
@@ -2106,7 +2111,7 @@ export default function Inspector({
               >
                 {tx('复制诊断')}
               </button>
-              <button className="mini-btn" onClick={() => void window.api?.openLog()}>
+              <button className="mini-btn" onClick={() => void windowApi.openLog()}>
                 {tx('打开日志文件')}
               </button>
               <button className="mini-btn" onClick={() => setDiagnostic(null)}>
