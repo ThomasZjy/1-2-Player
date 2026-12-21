@@ -1,6 +1,6 @@
 # ADR-0011：P4-3 S3 —— `window.api` 收口到 `src-react/platform` 适配层
 
-> 状态：**Proposed（方案 / 独立设计评审阶段，未实现）** · 日期：2026-12-21 · 依据：用户 m11611「S2 通过，启动 S3」；`docs/计划评审-2026-12-20-P4体系与知识持续治理方案.md` §8 S3；ADR-0008/0009/0010。用户确认实施前不改源码。
+> 状态：**Accepted（2026-12-21 用户 m12352「确认实施 S3」；已按本 ADR/T29 三步 S3-1→S3-3 实现并合入 main，D1–D8 通过，待用户验收）** · 日期：2026-12-21 · 依据：用户 m11611「S2 通过，启动 S3」；`docs/计划评审-2026-12-20-P4体系与知识持续治理方案.md` §8 S3；ADR-0008/0009/0010。用户 m11611「S2 通过，启动 S3」→ 四轮独立设计评审通过【可进入实现】→ 用户 m12352「确认实施 S3」→ 已实现、D1–D8 通过、待用户验收（见 §9.5；未写用户验收）。
 > 关联：台账 T29；基线 `9c19ed40f1069d692e24d4f58a7d597025bdc8f3`（S2 最终回填，S2 已验收）。
 
 ## 1. 背景与问题
@@ -259,4 +259,12 @@
 - **评审人**：同 `p4s3-design-reviewer`（独立只读；报告 `demo/tools/out/p4s3-review/REVIEW-round4.md`，55 行；未改 tracked 文件、未构建/E2E/Electron）。
 - **结论**：**【可进入实现】**（无新阻断）。B7 闭合（断言已限定为无 `SeqApi` / 无 `window.api as unknown as`；9 处/8 文件无关合法强转不在断言范围、不得顺手改）；B8 闭合（`hasSeqApi`/`seqClose` 用 `window.api?.seq*`，`seqOpen`/`seqNext` 用 `window.api!.seq*` 严格）；S19 闭合（18 点外局部变量链交 D3 逐点）；S18 已改 5 份 docs，仅 `docs/知识库/README.md:122` 一处简写遗留（非阻断，已按建议顺手改为「platform 5/6 文件含 36 处（storage 0）、platform 外 138 处/19 文件」）。
 - **非阻断备注**：§9.2/§9.3 的历史评审摘要保留当时表述（历史记录），以现行条文与本节为准；D3 逐点表将写明含 3 守卫与无新增结论。
-- **边界**：评审通过 ≠ 实现/验收；未写 S3 源码；用户确认实施前不写 S3 代码。
+- **边界（评审时点）**：评审通过 ≠ 实现/验收；当时未写 S3 源码；用户确认实施前不写 S3 代码。后于 2026-12-21 用户 m12352「确认实施 S3」→ 已实现并合入 main，见 §9.5。
+
+### 9.5 实现与 D 证据（2026-12-21；用户 m12352「确认实施 S3」）
+
+- **状态**：**Accepted / 已实现、D1–D8 通过并合入 main，待用户验收**。用户 m12352 2026-12-21「确认实施 S3」→ 按本 ADR/T29 三步落盘（S3-1 60 处 → S3-2 41 处 → S3-3 37 处），最终 platform 外 `window.api` 0 处（138/138）、9 个 platform 模块（files/settings/window/maya/transcode/storage/export/events/tools，无 index 桶）；未改行为/文案/数据契约/旧撤销/版本；未 tag/Release。
+- **实现提交/CI**：S3-1 `5d48908`（`feat(p4-3): S3-1 收口导出/设置/系统 window.api`；PR #29 校验 CI `50802769062`、main push CI `50803032050` success）→ S3-2 `6ee5cc9`（`refactor(p4-3): S3-2 媒体/导入/转码与事件适配器收口`；PR #30 校验 CI `50806944305`、main push CI `50807195691` success）→ S3-3 `cbf0024`（`refactor(p4-3): S3-3 window.api 收口到 events/tools 适配器与边界单测`；PR #31 校验 CI `50810828284`、main push CI `50811028564` success；PR 自动 merged、临时分支已删）。
+- **实现注记（与设计文本的等价差异；不改语义）**：① `hasSeqApi` 因 TypeScript TS2774 对 `Boolean(window.api?.seqOpen && ...)` 报「函数恒定义」→ 实现为 `return [window.api?.seqOpen, window.api?.seqNext, window.api?.seqClose].every(Boolean);`（同为 truthy 语义、无强转；`seqOpen`/`seqNext` 仍严格 `window.api!.seq*`，`seqClose` 可选）；② D1-G 的可选链贯穿断言针对**可选返回适配器**；严格适配器 `src-react/lib/fbx.ts` 的 `filesApi.readFbx(filePath).then(...)`（实现内 `window.api!`）保留基线裸链并列入豁免；③ platform 实测白名单（剥注释/字符串后）optional 86 / nonNull 25 / value 1（`files.ts` `Boolean(window.api)`）/ bare 0，platform 外 0；`SeqApi` / `window.api as unknown as` 0 处，9 处无关 `as unknown as` 未动。
+- **D 证据**：D1 `node --test tests/windowApiBoundary.test.js tests/appBoundaries.test.js` → 14/14 pass（`windowApiBoundary` 8 项 D1-A..G+正例：负向 23 类、正例 ≥12；`appBoundaries` 6 项；日志 `out/p4s3-d1-tests-s3-3.log`）；`pnpm test` → `UNIT_SUMMARY files=24 failed=0`。D2 `pnpm typecheck` exit0 + `SHARED_TYPES_OK modules=16 declarations=16 valueExports=105 tsc=0 program=ok`；仅变更文件 Biome；只读 `biome check .` 142 文件（既有 assist 非门禁）。D3 `S3_EQUIVALENCE step=S3-3 base=9c19ed4 mapped=78/78 priorS3-1=60/60 total=138/138 adapters=52/52 normalized=14/14 problems=0 baselineOutside=138 currentOutside=0`（`out/p4s3-d3-s3-3.json/.md`；18 链点/5 方法级点/19 channel+App 12/6 守卫/SettingsDialog 3 严格点/try-catch/文案分支逐点核对）。D4 `pnpm verify` exit0（`out/p4s3-verify-s3-3.log`：Biome 142、unit 24、c8、build `index-B4uWrZ6t.js` 649.62 kB / `index-CDSPAsy6.css` 134.10 kB；新构建哈希仅作 D4 证据，不回写 manifest）+ `pnpm e2e:smoke` 43/43（`out/p4s3-smoke-s3-3.log`，12.1s）。D5 每步合入前本地 `pnpm e2e:full` 22/22 exit0：S3-1 totalSec 1170.5、S3-2 1170.6、S3-3 DONE `2026-12-21T13:25:30.333Z` scripts=22 bad=0 totalSec=1168.9（`out/p4s3-e2e-full-s3-{1,2,3}.log`）；L3 发布干跑不适用（不改打包/发布/版本，不 tag/Release）。D6 diff check 0 / 相对链接 0 死链 / `t25-verify` 20/20。D7 范围：相对 `9c19ed4` 共 41 files（30 代码/测试/工具：`M demo/tools/t25-verify.mjs`；platform 5 修改 + 3 新增；19 调用方；`tests/appBoundaries.test.js` + `A tests/windowApiBoundary.test.js`；11 docs 回填另计），不改 `main/**`、`shared/**`、`main/preload.js`、IPC/数据契约/导出格式/能力矩阵/旧撤销/UI 布局与文案/依赖/版本/CI/打包发布脚本。
+- **验收状态**：**待用户验收**（本 ADR 与 T29 不写“已验收”；开发/D 证据不是用户验收）。
