@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | **Accepted（2026-12-21 用户 m10336「确认实施 S4」；S4 已实现并合入 main，D1–D7 通过，待用户验收）**：用户 m09985 2026-12-21「s1通过，启动下一片s4」→ 记录 S1 验收并启动 S4 方案；独立设计评审 `p4s4-design-reviewer`（只读）结论【可进入实现】（无阻断；3 处基线事实/口径已按评审 S1–S3、S6 修订，见 §9），**历史：用户确认实施前不写 S4 实现代码；后于 2026-12-21 用户 m10336「确认实施 S4」确认实施并落地，见 §9.1**。S2/S3/S5/S6、1a/1d 未启动未确认。设计评审/docs 提交 `746b3e7`（PR #12 校验 CI `50655111747`、main push CI `50655228615` success）；回填 `a49fc9f`（PR #13 校验 CI `50655494987`、main push CI `50655614888` success）。实现提交 `8c97f00`（PR #15 校验 CI `50659797222`、main push CI `50659931536` success）；文档回填提交 `919852d`（PR #16 校验 CI `50660621219`、main push CI `50660750015` success）；D1–D7 见 §9.1。 |
+| 状态 | **Accepted（2026-12-21 用户 m10336「确认实施 S4」；S4 已实现并合入 main，D1–D7 通过，已验收——用户 m10710 2026-12-21「S4 通过，启动 S2」）**：用户 m09985 2026-12-21「s1通过，启动下一片s4」→ 记录 S1 验收并启动 S4 方案；独立设计评审 `p4s4-design-reviewer`（只读）结论【可进入实现】（无阻断；3 处基线事实/口径已按评审 S1–S3、S6 修订，见 §9），**历史：用户确认实施前不写 S4 实现代码；后于 2026-12-21 用户 m10336「确认实施 S4」确认实施并落地，见 §9.1**。用户 m10710 2026-12-21「S4 通过，启动 S2」→ S4 已验收（验证人：用户；未逐项实机——L3 纯类型重构）；S2 已启动方案阶段（[ADR-0010](ADR-0010-P4-3-S2-main-p1按域拆分与兼容桶.md) Proposed + T28，未实现，独立设计评审通过【可进入实现】，待用户确认实施）；S3/S5/S6、1a/1d 未启动未确认。设计评审/docs 提交 `746b3e7`（PR #12 校验 CI `50655111747`、main push CI `50655228615` success）；回填 `a49fc9f`（PR #13 校验 CI `50655494987`、main push CI `50655614888` success）。实现提交 `8c97f00`（PR #15 校验 CI `50659797222`、main push CI `50659931536` success）；文档回填提交 `919852d`（PR #16 校验 CI `50660621219`、main push CI `50660750015` success）；D1–D7 见 §9.1。 |
 | 日期 | 2026-12-21 |
 | 相关 | [ADR-0008（P4-3 总纲 + S1）](ADR-0008-P4-3-结构治理总纲与S1-shared声明契约.md)；[P4 体系与知识持续治理方案](../../计划评审-2026-12-20-P4体系与知识持续治理方案.md)；[架构与代码目录索引](../架构与代码目录索引.md)；[状态快照](../../状态快照.md)；[产品改造台账](../../产品改造台账.md) T27 执行卡；[项目边界与拒绝清单](../项目边界与拒绝清单.md)；[ADR-0003](ADR-0003-质量门禁工具链.md)；AGENTS.md 变更分级 L3 |
 
@@ -13,7 +13,7 @@
 - **兼容保证**：所有现有 `./types`、`../types`、`../src-react/types` 导入原样可用；66 个导出名字与归属兼容（导出顺序无语义后果，不承诺与原文件顺序一致）；`ClipBase` 仍保持私有、不新增导出；构建产物哈希应与 1.4.1 完全相同。
 - **成本/风险**：约 0.75–1 人日；低—中风险（纯类型重构，`tsc` 可验证）。主要风险：漏导出/重复导出、`types.ts` 与 `types/` 目录解析歧义、移动时误改语义、循环依赖 → 用「结构快照单测 + 负向自测 + 严格 `tsc`/`typecheck` + 基线纯搬迁移校验 + 构建哈希 + 全量 E2E」缓解。
 - **不改什么**：不改运行时 JS/TSX、样式、行为、数据模型、能力矩阵、IPC、导出格式、依赖、版本（仍 1.4.1）、发布脚本或已发布 tag/资产；不启动 S2/S3/S5/S6/1a/1d、阶段 2/MMR/代理/外部工具；不做界面布局/功能区重分配（那是另行立项的产品需求，与 S4 无关）。
-- **状态**：已落地（用户 m10336 2026-12-21「确认实施 S4」后实施）；设计评审【可进入实现】见 §9；实现与 D1–D7 证据见 §9.1；待用户验收与是否启动下一片 S2。
+- **状态**：已落地（用户 m10336 2026-12-21「确认实施 S4」后实施）；设计评审【可进入实现】见 §9；实现与 D1–D7 证据见 §9.1；**用户 m10710 2026-12-21「S4 通过，启动 S2」→ S4 已验收（验证人：用户；未逐项实机——L3 纯类型重构）**；同日启动 S2 方案阶段（[ADR-0010](ADR-0010-P4-3-S2-main-p1按域拆分与兼容桶.md) Proposed + T28，未实现，独立设计评审通过【可进入实现】，待用户确认实施）。
 
 ## 1. 背景与基线证据
 
@@ -173,11 +173,11 @@ export type {
   - S5（格式工具，已改）：落盘用 `pnpm exec biome check --write src-react/types.ts src-react/types tests/typesSplit.test.js`（不只 format）。
   - S6（文档，已改）：`docs/知识库/README.md` 的「P4-3 仅 S1」旧口径改为「P4-3 先做 S1（S4 方案评审通过、待用户确认实施）」；本 ADR 与台账的残留旧口径同步修正（该口径为当时历史，后 S4 已实现，见 §9.1）。
   - S7（避免扩项）：不需要额外门禁脚本；D1–D7 已覆盖，维持 D7 范围。
-- **下一步**：S4 已按用户 m10336 2026-12-21「确认实施 S4」实现并合入 main；请用户验收 S4 并确认是否启动下一片 S2（`main/p1.js` 按域拆，另行 ADR + 独立设计评审 + 用户确认实施）；未确认前不启动 S2/S3/S5/S6、1a/1d；未 tag/Release。
+- **下一步**：用户 m10710 2026-12-21「S4 通过，启动 S2」→ S4 已验收（验证人：用户；未逐项实机——L3 纯类型重构），并启动 S2 方案阶段（`main/p1.js` 按域拆，[ADR-0010](ADR-0010-P4-3-S2-main-p1按域拆分与兼容桶.md) Proposed + T28，未实现，独立设计评审通过【可进入实现】，待用户确认实施）；S3/S5/S6、1a/1d 未启动；未 tag/Release。
 
 ## 9.1 实现与验证记录（2026-12-21；用户 m10336「确认实施 S4」）
 
-- **状态**：**已实现、D1–D7 通过，已合入 main；待用户验收**（开发/D 证据，不是用户验收）。
+- **状态**：**已实现、D1–D7 通过，已合入 main；后于 2026-12-21 用户 m10710「S4 通过，启动 S2」验收（验证人：用户；未逐项实机——L3 纯类型重构）**（实现/D 证据本身不是用户验收）。
 - **实现提交**：`8c97f00a4a4111fbfb33d87337b458306542aa4a`（`refactor(types): 拆分 src-react/types.ts 为按域类型模块`，10 files +1360/−703）：`M src-react/types.ts`；`A src-react/types/{annotation,app,montage,project,review,scan,sources,timeline}.ts`；`A tests/typesSplit.test.js`（547 行，第 22 个单测）。未改导入方、运行时、数据、UI、依赖、版本（仍 1.4.1）或发布脚本。
 - **受保护 main 合入**：临时分支 `p4-3-s4-impl` → PR **#15**（https://github.com/ThomasZjy/1-2-Player/pull/15）→ PR 校验 CI run **50659797222 success**（17:56:35Z→17:57:50Z）→ `PATCH /git/refs/heads/main` 200 快进 → PR 自动 merged（`merged_at` 2026-12-20T17:57:54Z、`merge_commit_sha=8c97f00`）→ 临时分支 DELETE 204 → main push CI run **50659931536 success**（17:57:55Z→17:59:21Z）。
 - **D1（单测）**：`tests/typesSplit.test.js` 24 tests pass；`pnpm test` → `UNIT_SUMMARY files=22 failed=0 seconds=1.4`（`out/p4s4-impl/unit-test.log`）；含结构快照/桶/域归属/DAG/私有 ClipBase 与负向变异自测。
@@ -189,7 +189,7 @@ export type {
 - **D7（范围）**：`git -c core.quotepath=false diff --name-status 97cb4a0 HEAD` → 仅 10 文件（`M src-react/types.ts`；`A src-react/types/` 8 文件；`A tests/typesSplit.test.js`）；`git diff --check 97cb4a0 HEAD` 0。未改导入方/package/tsconfig/biome/.c8rc/.github/shared/main/scripts/pack/release。
 - **文档回填提交（C2）**：`919852d8b80e86f64488844593fe60effa39fb1c`（`docs(p4-3): 回填 S4 实现与 D 证据`，9 files +69/−38）：经受保护 main 流程 PR **#16**（https://github.com/ThomasZjy/1-2-Player/pull/16）校验 CI `50660621219` success → 快进 main（PR 自动 merged，`merge_commit_sha=919852d`）→ 临时分支 DELETE → main push CI `50660750015` success；回填后链接扫描 65 md / 357 处 / 79 unique / 0 死链、`t25-verify` 20/20、`git diff --check` 0。
 - **回滚**：单 commit revert 实现提交（恢复 `src-react/types.ts` 单文件、删除 `src-react/types/` 与 `tests/typesSplit.test.js`）；文档提交单独 revert；无迁移、无数据兼容层、无已发布资产改动。
-- **下一步**：请用户验收 S4 并确认是否启动下一片 S2；S2/S3/S5/S6、1a/1d 未启动；未 tag/Release。
+- **验收记录（2026-12-21）**：用户 m10710「S4 通过，启动 S2」→ **S4 已验收（验证人：用户；未逐项实机——L3 纯类型重构）**；同日启动 S2 方案阶段（[ADR-0010](ADR-0010-P4-3-S2-main-p1按域拆分与兼容桶.md) Proposed + T28，未实现，独立设计评审通过【可进入实现】，待用户确认实施）；S3/S5/S6、1a/1d 未启动；未 tag/Release。
 
 ## 10. 参考
 
