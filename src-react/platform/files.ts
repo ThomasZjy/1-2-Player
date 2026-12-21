@@ -67,6 +67,71 @@ export function getPathForFile(file: File): string | undefined {
   return window.api?.getPathForFile(file);
 }
 
+export function getPathForFileStrict(file: File): string {
+  return window.api!.getPathForFile(file);
+}
+
+export function importVideoStrict(filePath: string) {
+  return window.api!.p1.importVideo(filePath);
+}
+
+export function importSingleImageStrict(filePath: string) {
+  return window.api!.p1.importSingleImage(filePath);
+}
+
+export function importAudio(payload: { path: string; fps: number }) {
+  return window.api!.p1.importAudio(payload);
+}
+
+export function separateAudio(payload: unknown) {
+  return window.api!.p1.separateAudio(payload);
+}
+
+export function analyzeImages(sessionId: string, rule: unknown) {
+  return window.api!.p1.analyzeImages(sessionId, rule);
+}
+
+export function detectNaming(sessionId: string, mode: 'last' | 'secondLast' | number) {
+  return window.api!.p1.detectNaming(sessionId, mode);
+}
+
+export function commitImages(payload: unknown) {
+  return window.api!.p1.commitImages(payload);
+}
+
+export function readFbx(filePath: string) {
+  return window.api!.p1.readFbx(filePath);
+}
+
+export function waveform(filePath: string) {
+  return window.api!.p1.waveform(filePath);
+}
+
+export function hasSeqApi(): boolean {
+  // TS2774：声明为必选方法时 `&&` 条件恒真；数组 `.every(Boolean)` 保留原 truthy 语义。
+  return [window.api?.seqOpen, window.api?.seqNext, window.api?.seqClose].every(Boolean);
+}
+
+export function seqOpen(payload: {
+  source: string;
+  startSec: number;
+  count: number;
+  fps: number;
+  quality?: number;
+  width?: number;
+  height?: number;
+}) {
+  return window.api!.seqOpen(payload);
+}
+
+export function seqNext(id: string) {
+  return window.api!.seqNext(id);
+}
+
+export function seqClose(id: string) {
+  return window.api?.seqClose(id);
+}
+
 export function saveProject(project: unknown) {
   return window.api?.saveProject(project);
 }

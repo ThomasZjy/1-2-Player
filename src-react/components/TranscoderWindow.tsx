@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
-import type { TranscodePlan } from '../types';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   RenameExecuteResult,
   RenameFileEntry,
@@ -8,7 +7,12 @@ import type {
   RenamePlan,
   RenameRules,
 } from '../../shared/renameRules.js';
-import { DEFAULT_RENAME_RULES, RULE_ORDER_HINT, normalizeRenameRules } from '../../shared/renameRules.js';
+import { DEFAULT_RENAME_RULES, normalizeRenameRules, RULE_ORDER_HINT } from '../../shared/renameRules.js';
+import * as eventsApi from '../platform/events';
+import * as filesApi from '../platform/files';
+import * as transcodeApi from '../platform/transcode';
+import * as windowApi from '../platform/window';
+import type { TranscodePlan } from '../types';
 import '../t15-rename.css';
 
 type Kind = 'video' | 'audio' | 'images' | 'image' | 'rename';
@@ -98,12 +102,12 @@ export default function TranscoderWindow() {
   const formats = kind === 'audio' ? AUDIO_FORMATS : kind === 'image' ? IMAGE_FORMATS : VIDEO_FORMATS;
 
   useEffect(() => {
-    const offProgress = window.api?.on('p1:transcode-progress', (data) => {
+    const offProgress = eventsApi.on('p1:transcode-progress', (data) => {
       const info = data as { percent?: number; jobId?: string; name?: string };
       if (info && typeof info.percent === 'number') setPercent(info.percent);
       if (info?.name) setMessage(`正在转换：${info.name}`);
     });
-    const offDone = window.api?.on('p1:transcode-done', (data) => {
+    const offDone = eventsApi.on('p1:transcode-done', (data) => {
       const info = data as { ok?: boolean; output?: string; message?: string; cancelled?: boolean; size?: number };
       setBusy(false);
       setJobId(null);
@@ -142,7 +146,7 @@ export default function TranscoderWindow() {
     }
     let alive = true;
     const timer = window.setTimeout(() => {
-      const request = window.api?.p1.transcodePlan({ kind, source, format, mode });
+      const request = transcodeApi.transcodePlan({ kind, source, format, mode });
       if (!request) return;
       request
         .then((next) => {
@@ -185,7 +189,7 @@ export default function TranscoderWindow() {
 
   const pickSource = async () => {
     if (kind === 'image') {
-      const picked = await window.api?.p1.pickTranscodeImages();
+      const picked = await transcodeApi.pickTranscodeImages();
       if (!picked || !picked.length) return;
       setFiles(picked);
       if (!outputDir) setOutputDir(String(picked[0]).replace(/[\\/][^\\/]+$/, ''));
@@ -194,19 +198,19 @@ export default function TranscoderWindow() {
       setPercent(0);
       return;
     }
-    const picked = await window.api?.p1.pickTranscodeSource(
+    const picked = await transcodeApi.pickTranscodeSource(
       kind === 'audio' ? 'audio' : kind === 'images' ? 'images' : 'video',
     );
     applySource(picked || null);
   };
 
   const pickOutput = async () => {
-    const picked = await window.api?.p1.pickTranscodeOutput({ defaultPath: output });
+    const picked = await transcodeApi.pickTranscodeOutput({ defaultPath: output });
     if (picked) setOutput(picked);
   };
 
   const pickOutputDir = async () => {
-    const picked = await window.api?.p1.pickTranscodeFolder({ defaultPath: outputDir });
+    const picked = await transcodeApi.pickTranscodeFolder({ defaultPath: outputDir });
     if (picked) setOutputDir(picked);
   };
 
@@ -222,12 +226,12 @@ export default function TranscoderWindow() {
     setElapsed(0);
     try {
       if (kind === 'image') {
-        const result = await window.api?.p1.startImageConvert({ files, format, quality, outputDir });
+        const result = await transcodeApi.startImageConvert({ files, format, quality, outputDir });
         if (result?.jobId) setJobId(result.jobId);
         setMessage(files.length === 1 ? '转换中…' : `转换中…（共 ${files.length} 张）`);
         return;
       }
-      const result = await window.api?.p1.startTranscode({ kind, source, format, mode, fps, output });
+      const result = await transcodeApi.startTranscode({ kind, source, format, mode, fps, output });
       if (result?.jobId) setJobId(result.jobId);
       if (result?.output) setOutput(result.output);
       setMessage('转换中…');
@@ -238,7 +242,7 @@ export default function TranscoderWindow() {
   };
 
   const cancel = async () => {
-    if (jobId) await window.api?.p1.cancelTranscode(jobId);
+    if (jobId) await transcodeApi.cancelTranscode(jobId);
   };
 
   const codecHint = useMemo(() => {
@@ -482,11 +486,10 @@ function renameDisplayDir(f: RenameFileEntry): string {
 function renameInputEntries(list: FileList | null, directory: boolean): RenameFileEntry[] {
   const out: RenameFileEntry[] = [];
   if (!list) return out;
-  const api = window.api;
   for (const file of Array.from(list)) {
     let full = '';
     try {
-      full = api && typeof api.getPathForFile === 'function' ? api.getPathForFile(file) : '';
+      full = filesApi.getPathForFileStrict(file);
     } catch {
       full = '';
     }
@@ -573,7 +576,7 @@ function useRenameTool(active: boolean) {
     const seq = ++seqRef.current;
     setChecking(true);
     const timer = window.setTimeout(() => {
-      const request = window.api?.p1.renameCheckTargets({
+      const request = transcodeApi.renameCheckTargets({
         files,
         rules: cleanRules,
         mode,
@@ -662,7 +665,7 @@ function useRenameTool(active: boolean) {
     if (picking || busy) return;
     setPicking(true);
     try {
-      const picked = await window.api?.p1.renamePickFiles();
+      const picked = await transcodeApi.renamePickFiles();
       addEntries(picked || []);
     } catch (err) {
       setError(readableError(err));
@@ -675,7 +678,7 @@ function useRenameTool(active: boolean) {
     if (picking || busy) return;
     setPicking(true);
     try {
-      const picked = await window.api?.p1.renamePickFolder();
+      const picked = await transcodeApi.renamePickFolder();
       if (picked && Array.isArray(picked.files)) addEntries(picked.files);
     } catch (err) {
       setError(readableError(err));
@@ -688,7 +691,7 @@ function useRenameTool(active: boolean) {
     if (picking || busy) return;
     setPicking(true);
     try {
-      const picked = await window.api?.p1.renamePickOutputDir({ defaultPath: outputDir || undefined });
+      const picked = await transcodeApi.renamePickOutputDir({ defaultPath: outputDir || undefined });
       if (picked) {
         setOutputDirState(picked);
         touch();
@@ -769,7 +772,7 @@ function useRenameTool(active: boolean) {
     setResult(null);
     setConfirmOpen(false);
     try {
-      const res = await window.api?.p1.renameExecute({
+      const res = await transcodeApi.renameExecute({
         files,
         rules: cleanRules,
         mode,
@@ -800,7 +803,7 @@ function useRenameTool(active: boolean) {
   const openOutput = async () => {
     if (!result || !result.openDir) return;
     try {
-      await window.api?.openPath(result.openDir);
+      await windowApi.openPath(result.openDir);
     } catch (err) {
       setError(readableError(err));
     }

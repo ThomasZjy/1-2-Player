@@ -1,6 +1,7 @@
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import type { AnimationClip, Group, Object3D } from 'three';
 import { Bone, Mesh } from 'three';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import * as filesApi from '../platform/files';
 
 export interface FbxMeta {
   duration: number;
@@ -22,7 +23,7 @@ const loader = new FBXLoader();
 export function readFbxBuffer(filePath: string): Promise<ArrayBuffer> {
   let cached = buffers.get(filePath);
   if (!cached) {
-    cached = window.api!.p1.readFbx(filePath).then((result) => {
+    cached = filesApi.readFbx(filePath).then((result) => {
       const bytes = result.data;
       return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     });

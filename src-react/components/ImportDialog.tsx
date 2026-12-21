@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AppSettings, ImageSource, NamingDetection, ScanGroup, ScanResult, ScanRule, Source } from '../types';
 import { translatePhrase } from '../lib/i18n';
-import { useEditorStore } from '../store/editorStore';
 import {
-  pendingKindLabel,
-  placementSummary,
   type PendingKind,
   type PlacementMode,
   type PlacementOptions,
   type PlacementTarget,
+  pendingKindLabel,
+  placementSummary,
 } from '../lib/importPlacement';
+import * as filesApi from '../platform/files';
+import * as settingsApi from '../platform/settings';
+import { useEditorStore } from '../store/editorStore';
+import type { AppSettings, ImageSource, NamingDetection, ScanGroup, ScanResult, ScanRule, Source } from '../types';
+
 const tx = translatePhrase;
 
 interface ScanProps {
@@ -345,16 +348,16 @@ function ScanImportDialog({ scan, onClose, onImported }: ScanProps) {
   }, [customFrameGroup, customPrefixGroup, customRegex, detection, result.autoRule, result.rules, ruleId]);
 
   useEffect(() => {
-    window.api
-      ?.getSettings()
-      .then((settings: AppSettings) => {
+    settingsApi
+      .getSettings()
+      ?.then((settings: AppSettings) => {
         if (settings.import?.defaultHold) setHold(settings.import.defaultHold);
         if (settings.import?.fps) setFps(settings.import.fps);
         if (settings.import?.customRegex) setCustomRegex(settings.import.customRegex);
         if (settings.import?.customFrameGroup) setCustomFrameGroup(settings.import.customFrameGroup);
         if (settings.import?.customPrefixGroup != null) setCustomPrefixGroup(settings.import.customPrefixGroup);
       })
-      .catch(() => undefined);
+      ?.catch(() => undefined);
   }, []);
 
   const applyScan = (next: ScanResult) => {
@@ -368,7 +371,7 @@ function ScanImportDialog({ scan, onClose, onImported }: ScanProps) {
     setAnalyzing(true);
     setError('');
     try {
-      const next = await window.api!.p1.analyzeImages(result.sessionId, nextRule);
+      const next = await filesApi.analyzeImages(result.sessionId, nextRule);
       setResult(next);
       setGroupPrefix(next.groups[0]?.prefix || '');
       if (!next.groups.length) setError('该规则没有匹配到任何文件，请检查正则与捕获组。');
@@ -382,11 +385,11 @@ function ScanImportDialog({ scan, onClose, onImported }: ScanProps) {
   };
 
   const runDetection = async (nextMode: number) => {
-    if (!window.api) return;
+    if (!filesApi.hasApi()) return;
     setAnalyzing(true);
     setError('');
     try {
-      const next = await window.api.p1.detectNaming(result.sessionId, nextMode);
+      const next = await filesApi.detectNaming(result.sessionId, nextMode);
       applyScan(next);
       setMode(nextMode);
       setRuleId('auto');
@@ -423,7 +426,7 @@ function ScanImportDialog({ scan, onClose, onImported }: ScanProps) {
     setBusy(true);
     setError('');
     try {
-      const source = (await window.api!.p1.commitImages({
+      const source = (await filesApi.commitImages({
         sessionId: result.sessionId,
         prefix: group.prefix,
         rule,
@@ -431,11 +434,11 @@ function ScanImportDialog({ scan, onClose, onImported }: ScanProps) {
         fps,
       })) as ImageSource;
       if (ruleId === 'custom') {
-        window.api
-          ?.updateSettings({
+        settingsApi
+          .updateSettings({
             import: { customRegex, customFrameGroup, customPrefixGroup },
           })
-          .catch(() => undefined);
+          ?.catch(() => undefined);
       }
       onImported(source);
     } catch (err) {

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AlignmentMode, AudioSource, Source } from '../types';
-import { translatePhrase, useT } from '../lib/i18n';
 import { collectUsedSourceIds } from '../../shared/sourceUsage.js';
-import { useEditorStore } from '../store/editorStore';
+import { translatePhrase, useT } from '../lib/i18n';
 import { canEditTimeline } from '../lib/modePermissions';
+import * as filesApi from '../platform/files';
+import { useEditorStore } from '../store/editorStore';
+import type { AlignmentMode, AudioSource, Source } from '../types';
 
 const tx = translatePhrase;
 
@@ -102,7 +103,7 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
       onNotify?.('审片模式不改时间线；请切到「剪辑」后再分离音频', 'error');
       return;
     }
-    if (!window.api || source.type !== 'video') return;
+    if (!filesApi.hasApi() || source.type !== 'video') return;
     try {
       setSeparating(source.id);
       const related = project.tracks
@@ -110,7 +111,7 @@ export default function MaterialLibrary({ onImport, onNotify, draggable = true }
         .find((clip) => clip.sourceId === source.id && clip.type === 'video');
       const start = related ? related.start : project.currentFrame;
       const duration = source.duration || (related ? related.duration / project.fpsValue : 1);
-      const result = (await window.api.p1.separateAudio({
+      const result = (await filesApi.separateAudio({
         sourceId: source.id,
         path: source.path,
         duration,

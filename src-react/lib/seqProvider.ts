@@ -1,5 +1,7 @@
 // 导出用的顺序帧源提供者：每个视频片段一条 FFmpeg mjpeg 流，按时间线帧顺序取帧。
 // 只前向推进；遇到回退或大幅跳帧时返回 null，由调用方回退到原有逐帧 seek 路径。
+
+import * as filesApi from '../platform/files';
 import type { Clip, Project, VideoSource } from '../types';
 
 type Stream = {
@@ -45,14 +47,9 @@ export class SequentialFrameProvider {
   }
 
   private async open(clip: Clip, source: VideoSource): Promise<Stream | null> {
-    const api = window.api as unknown as {
-      seqOpen?: (payload: Record<string, unknown>) => Promise<{ id: string } | null>;
-      seqNext?: (id: string) => Promise<ArrayBuffer | null>;
-      seqClose?: (id: string) => Promise<boolean>;
-    };
-    if (this.failed || !api?.seqOpen || !api.seqNext || !api.seqClose) return null;
+    if (this.failed || !filesApi.hasSeqApi()) return null;
     const fps = this.project.fpsValue || 24;
-    const opened = await api.seqOpen({
+    const opened = await filesApi.seqOpen({
       source: source.path,
       startSec: Math.max(0, clip.inFrame) / fps,
       count: Math.max(1, clip.duration),
@@ -89,17 +86,13 @@ export class SequentialFrameProvider {
     if (want < stream.consumed) return null; // 需要回退：交给兜底路径
     let skipped = 0;
     while (stream.consumed < want && skipped < MAX_SKIP) {
-      const dropped = await (window.api as unknown as { seqNext: (id: string) => Promise<ArrayBuffer | null> }).seqNext(
-        stream.apiId,
-      );
+      const dropped = await filesApi.seqNext(stream.apiId);
       if (!dropped) return null;
       stream.consumed += 1;
       skipped += 1;
     }
     if (stream.consumed !== want) return null;
-    const jpeg = await (window.api as unknown as { seqNext: (id: string) => Promise<ArrayBuffer | null> }).seqNext(
-      stream.apiId,
-    );
+    const jpeg = await filesApi.seqNext(stream.apiId);
     if (!jpeg) return null;
     stream.consumed += 1;
     try {
@@ -114,7 +107,7 @@ export class SequentialFrameProvider {
       if (!stream.closed) {
         stream.closed = true;
         try {
-          await (window.api as unknown as { seqClose?: (id: string) => Promise<boolean> }).seqClose?.(stream.apiId);
+          await filesApi.seqClose(stream.apiId);
         } catch {
           /* ignore */
         }
