@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | **Accepted（2026-12-21；用户 m11132「确认实施 S2」→ 按本 ADR/T28 三步实现并合入 main）**。S2 已实现、D1–D8 通过、**待用户验收**（验收前不写已验收）。用户 m10710 2026-12-21「S4 通过，启动 S2」→ 记录 S4 验收并启动 S2 方案；独立设计评审通过【可进入实现】；方案 docs 提交 `200c172`（PR #18 校验 CI `50728104019`、main push CI `50728245741` success）；回填 `240b7b7`（PR #19 校验 CI `50728573066`、main push CI `50728746350` success）；实现/D 证据见 §9.1；S3/S5/S6、1a/1d 未启动；未 tag/Release。 |
+| 状态 | **Accepted（2026-12-21；用户 m11132「确认实施 S2」→ 按本 ADR/T28 三步实现并合入 main）**。S2 已实现、D1–D8 通过、**待用户验收**（验收前不写已验收）。用户 m10710 2026-12-21「S4 通过，启动 S2」→ 记录 S4 验收并启动 S2 方案；独立设计评审通过【可进入实现】；方案 docs 提交 `200c172`（PR #18 校验 CI `50728104019`、main push CI `50728245741` success）；回填 `240b7b7`（PR #19 校验 CI `50728573066`、main push CI `50728746350` success）；实现/D 证据见 §9.1；S3/S5/S6、1a/1d 未启动；未 tag/Release；S2 docs 回填 `b0167ba`（PR #24 校验 CI `50740169569`、main push CI `50740305582` success）。 |
 | 日期 | 2026-12-21 |
 | 相关 | [ADR-0008（P4-3 总纲 + S1）](ADR-0008-P4-3-结构治理总纲与S1-shared声明契约.md)；[ADR-0009（S4）](ADR-0009-P4-3-S4-types域拆分与类型桶兼容.md)；[P4 体系与知识持续治理方案](../../计划评审-2026-12-20-P4体系与知识持续治理方案.md)；[架构与代码目录索引](../架构与代码目录索引.md)；[状态快照](../../状态快照.md)；[产品改造台账](../../产品改造台账.md) T28 执行卡；[项目边界与拒绝清单](../项目边界与拒绝清单.md)；[ADR-0003](ADR-0003-质量门禁工具链.md)；AGENTS.md 变更分级 L3 |
 
@@ -14,7 +14,7 @@
 - **兼容保证**：`require('./p1')` 仍解析到 `main/p1.js`（不建 `main/p1/index.js`）；25 个导出名、顺序、取值与基线逐一相同（`main.js` 实际用了 24 个，`rehydrateProject` 仅桶内/内部使用）；`resolveSequenceExportPlan`、`parseVideoInfo`、`probeVideo`、`makeVideoDerivatives`、`hydrateCachedSource`、`sessionPath`、`timestamp` 与 4 个 common 工具**仍不对外导出**；不改任何函数体逻辑、错误文案/错误码、日志事件名、事件顺序。
 - **成本/风险**：约 2–3 人日（含 3 轮全量 E2E 约 1 小时）；中—高风险（隐藏耦合、require 相对路径、状态归属、时序）。缓解：单写者状态审计 + 导出/桶结构快照 + 负向变异 + 对照基线 `3b174ca` 的纯搬迁等价审计（35 个函数 + 7 项初始化表达式逐字比对，含 SAFE_MODE）+ 构建哈希不变 + 每步全量 E2E 22/22。
 - **不改什么**：不改 `main/main.js`、`main/preload.js`、其它 `main/*.js`、`shared/**`、`src-react/**`、`scripts/**`、`package.json`、`tsconfig.json`、`biome.json`、`.c8rc.json`、`.github/**`、打包/发布脚本、版本（仍 1.4.1）或已发布 tag/资产；不启动 S3/S5/S6、1a/1d、阶段 2/MMR/代理/外部工具；不做界面布局/功能区重分配。**L3 发布干跑不适用**：本切片不改打包/发布脚本、不打包、不发版、不 tag/Release；新 `main/p1/` 会被现有 `pack-1-2-Player.ps1:61` 的 `main` 目录递归复制纳入（只读核对），下次发版仍走完整发布门槛。
-- **状态**：已实现（2026-12-21；用户 m11132「确认实施 S2」；三步 S2-1→S2-2→S2-3 已合入 main，D1–D8 通过，见 §9.1）；**待用户验收**；S3/S5/S6、1a/1d 未启动；未 tag/Release。
+- **状态**：已实现（2026-12-21；用户 m11132「确认实施 S2」；三步 S2-1→S2-2→S2-3 已合入 main，D1–D8 通过，见 §9.1）；**待用户验收**；S3/S5/S6、1a/1d 未启动；未 tag/Release；S2 docs 回填 `b0167ba`（PR #24 校验 CI `50740169569`、main push CI `50740305582` success）。
 
 ## 1. 背景与基线证据
 
@@ -203,7 +203,7 @@ finishStreamExport, cancelStreamExport, writeFrame, finishFrameExport, cancelFra
 
 ## 9.1 实现与验证记录（2026-12-21；用户 m11132「确认实施 S2」）
 
-- **状态**：**S2 已实现、D1–D8 通过并合入 main；待用户验收**（开发/D 证据不是用户验收）。用户 m11132 2026-12-21「确认实施 S2」→ 按本 ADR/T28 三步落盘；每步单独 commit、单独经受保护 main（临时分支 → PR → 同一 commit `verify` success → 快进 main → 临时分支删除 → main push CI success），每步合入前本地 `pnpm verify` + `pnpm e2e:smoke` + `pnpm e2e:full` 22/22。
+- **状态**：**S2 已实现、D1–D8 通过并合入 main；待用户验收**（开发/D 证据不是用户验收）。用户 m11132 2026-12-21「确认实施 S2」→ 按本 ADR/T28 三步落盘；每步单独 commit、单独经受保护 main（临时分支 → PR → 同一 commit `verify` success → 快进 main → 临时分支删除 → main push CI success），每步合入前本地 `pnpm verify` + `pnpm e2e:smoke` + `pnpm e2e:full` 22/22。 文档回填提交 `b0167ba`（PR #24 校验 CI `50740169569`、main push CI `50740305582` success）。
 - **实现与提交（三步）**：
   - **S2-1** `0aa5b39fbe369db4d2dc52405f121faff4ae6a5e`（`refactor(p1): 拆分帧/流/直通导出与共享工具（S2-1）`，5 files +1112/−1046）：新增 `main/p1/common.js`（69 行）、`directExport.js`（133 行）、`frameExport.js`（527 行）、`streamExport.js`（344 行）；`main/p1.js` 531 行暂留 imports/session 并转出；PR **#21** 校验 CI `50732816262` success → main push CI `50732995609` success；`pnpm verify` exit0（Biome 135、unit 22、c8、build 同 1.4.1）；smoke 43/43；本地 `e2e:full` 22/22 exit0（START `2026-12-21T04:47:26.040Z` → DONE `2026-12-21T05:06:54.780Z`，scripts=22 bad=0 totalSec=1168.7，`out/p4s2-impl/e2e-full-s21.log`）；阶段等价审计 mismatch=0。
   - **S2-2** `51d925feba262f0c7880ec6c3bbcba79f8e71e40`（`refactor(p1): 抽出导入域模块 imports.js（S2-2）`，2 files +377/−352）：新增 `main/p1/imports.js`（366 行）；`main/p1.js` 204 行仅剩 session；PR **#22** 校验 CI `50735815025` success → main push CI `50735977082` success；`pnpm verify` exit0（Biome 136、unit 22、build 同 1.4.1）；smoke 43/43；本地 `e2e:full` 22/22 exit0（START `2026-12-21T05:11:08.689Z` → DONE `2026-12-21T05:30:37.027Z`，bad=0 totalSec=1168.3，`out/p4s2-impl/e2e-full-s22.log`）。
